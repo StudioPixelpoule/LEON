@@ -8,10 +8,6 @@ import path from 'path'
 const USER_STATE = path.resolve(__dirname, '../../.auth/user.json')
 const ADMIN_STATE = path.resolve(__dirname, '../../.auth/admin.json')
 
-// Detecter si le user de test est aussi admin (meme email)
-const userIsAlsoAdmin =
-  process.env.TEST_USER_EMAIL?.toLowerCase() === process.env.TEST_ADMIN_EMAIL?.toLowerCase()
-
 test.describe('Protection des routes - sans authentification', () => {
   test('/films redirige vers /login', async ({ page }) => {
     await page.goto('/films')
@@ -55,12 +51,6 @@ test.describe('Protection des routes - utilisateur standard', () => {
   })
 
   test('/admin redirige vers /films pour un non-admin', async ({ page }) => {
-    // Ce test ne peut pas fonctionner si le user de test EST aussi admin
-    if (userIsAlsoAdmin) {
-      test.skip(true, 'Le compte de test est aussi admin — pas de non-admin a tester')
-      return
-    }
-
     await page.goto('/admin')
     // Le middleware redirige les non-admin vers /films
     await page.waitForURL('**/films', { timeout: 10_000 })

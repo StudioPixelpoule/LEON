@@ -10,10 +10,6 @@ const BASE_URL = process.env.TEST_BASE_URL || 'http://localhost:3000'
 const ADMIN_STATE = path.resolve(__dirname, '../../.auth/admin.json')
 const SAMPLE_PATH = encodeURIComponent('/leon/media/films/sample.mkv')
 
-// Same account for both roles: there is no non-admin user to test with
-const userIsAlsoAdmin =
-  process.env.TEST_USER_EMAIL?.toLowerCase() === process.env.TEST_ADMIN_EMAIL?.toLowerCase()
-
 interface ProtectedRoute {
   method: 'GET' | 'POST' | 'DELETE'
   url: string
@@ -109,8 +105,6 @@ test.describe('API with the test user', () => {
 
   for (const route of ADMIN_ROUTES) {
     test(`${route.method} ${route.url.split('?')[0]} answers 403 to a non-admin`, async ({ page }) => {
-      test.skip(userIsAlsoAdmin, 'The test user is also an admin: no non-admin account to test with')
-
       const response = await send(page.request, route)
       expect(response.status()).toBe(403)
     })
