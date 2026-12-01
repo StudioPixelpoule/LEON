@@ -81,3 +81,8 @@
 - Pourquoi : savoir en quelques minutes, sans y penser, si une mise en ligne a cassé la connexion, le catalogue ou la lecture. En cas d'échec, GitHub envoie son courriel habituel.
 - Contreparties : les journaux ne montrent ni titre ni chemin (identifiants tronqués). Le contrôle lit le début d'un film, donc LEON se déclare « occupé » pendant 3 minutes après lui.
 - Prise par : session B.
+
+## 2026-12-01 : une position de lecture par titre et par personne
+- Décision : retrait immédiat, directement dans la base de production, de la contrainte qui limitait chaque titre à une seule position tous utilisateurs confondus.
+- Pourquoi : seul le premier spectateur d'un titre avait sa reprise de lecture enregistrée. Le retrait répare le défaut sans redémarrage ni perte de données, et le code en place n'en dépend pas.
+- Prise par : Lionel (accord explicite), exécutée par l'orchestration.
