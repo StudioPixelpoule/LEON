@@ -12,8 +12,6 @@
  */
 
 import { spawn } from 'child_process'
-import { promisify } from 'util'
-import { exec } from 'child_process'
 import { mkdir, rm, writeFile } from 'fs/promises'
 import path from 'path'
 import crypto from 'crypto'
@@ -30,6 +28,7 @@ import { cleanupIncomplete as cleanupIncompleteService } from './cleanup-service
 import { markAsTranscoded, syncTranscodedStatus as syncTranscodedStatusService } from './db-sync'
 import { transcodeFile as transcodeFileService } from './ffmpeg-executor'
 import { listTranscoded as listTranscodedService, invalidateTranscodedCache } from './transcoded-lister'
+import { createDiskUsageTracker } from './disk-usage'
 import {
   addToQueue as addToQueueService,
   cancelJob as cancelJobService,
@@ -41,8 +40,6 @@ import {
   removeJobs as removeJobsService,
   type QueueContext
 } from './queue-manager'
-
-const execAsync = promisify(exec)
 
 // Déclaration globale pour le singleton
 declare global {
@@ -61,9 +58,8 @@ class TranscodingService {
   private autoStartEnabled: boolean = true
   private initialized: boolean = false
 
-  // Cache diskUsage
-  private diskUsageCache: { value: string; timestamp: number } | null = null
-  private readonly DISK_CACHE_TTL = 10 * 60 * 1000
+  // Transcoded directory size: single-flight, low priority, see disk-usage.ts
+  private readonly diskUsageTracker = createDiskUsageTracker({ directory: TRANSCODED_DIR })
 
   constructor() {
     console.log('[TRANSCODE] Initialisation TranscodingService')
@@ -429,14 +425,8 @@ class TranscodingService {
   // ─── Stats ──────────────────────────────────────────────────────────────
 
   async getStats(): Promise<TranscodeStats> {
-    let diskUsage = this.diskUsageCache?.value || 'N/A'
-    const now = Date.now()
-
-    if (!this.diskUsageCache || (now - this.diskUsageCache.timestamp) > this.DISK_CACHE_TTL) {
-      execAsync(`du -sh ${TRANSCODED_DIR} 2>/dev/null`).then(({ stdout }) => {
-        this.diskUsageCache = { value: stdout.split('\t')[0], timestamp: Date.now() }
-      }).catch(() => {})
-    }
+    // Never waits: returns the last known value and refreshes in the background.
+    const diskUsage = this.diskUsageTracker.getDiskUsage()
 
     let estimatedTimeRemaining: number | undefined
     const activeJobsArray = Array.from(this.activeJobs.values())
