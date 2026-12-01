@@ -1,0 +1,256 @@
+/**
+ * Playback position routes: a position is strictly personal.
+ * The user always comes from the verified session; a userId sent by the
+ * client is ignored. Supabase is replaced by a small in-memory fake that
+ * enforces the unique (media_id, user_id) index.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { NextRequest } from 'next/server'
+
+type Row = Record<string, unknown>
+type Tables = Record<string, Row[]>
+interface FakeError { code: string; message: string }
+interface FakeResult { data: Row[] | Row | null; error: FakeError | null; count: number | null }
+
+const state = vi.hoisted(() => ({
+  tables: {} as Record<string, Record<string, unknown>[]>,
+  sessionUserId: 'user-a',
+}))
+
+class FakeQuery implements PromiseLike<FakeResult> {
+  private operation: 'select' | 'insert' | 'update' | 'delete' = 'select'
+  private filters: Array<(row: Row) => boolean> = []
+  private payload: Row = {}
+  private single = false
+  private max: number | null = null
+
+  constructor(private readonly tables: Tables, private readonly table: string) {}
+
+  select(): this { return this }
+  insert(row: Row): this { this.operation = 'insert'; this.payload = row; return this }
+  update(row: Row): this { this.operation = 'update'; this.payload = row; return this }
+  delete(): this { this.operation = 'delete'; return this }
+  eq(column: string, value: unknown): this { this.filters.push((row) => row[column] === value); return this }
+  is(column: string, value: null): this { this.filters.push((row) => (row[column] ?? null) === value); return this }
+  in(column: string, values: unknown[]): this { this.filters.push((row) => values.includes(row[column])); return this }
+  gt(column: string, value: number): this { this.filters.push((row) => Number(row[column]) > value); return this }
+  order(): this { return this }
+  limit(count: number): this { this.max = count; return this }
+  maybeSingle(): this { this.single = true; return this }
+
+  private run(): FakeResult {
+    const rows = (this.tables[this.table] ??= [])
+    const matches = (row: Row) => this.filters.every((filter) => filter(row))
+
+    if (this.operation === 'insert') {
+      const duplicate = this.table === 'playback_positions' && rows.some(
+        (row) => row.media_id === this.payload.media_id && (row.user_id ?? null) === (this.payload.user_id ?? null)
+      )
+      if (duplicate) return { data: null, error: { code: '23505', message: 'duplicate key' }, count: null }
+      rows.push({ id: `row-${rows.length + 1}`, ...this.payload })
+      return { data: null, error: null, count: null }
+    }
+    if (this.operation === 'update') {
+      rows.filter(matches).forEach((row) => Object.assign(row, this.payload))
+      return { data: null, error: null, count: null }
+    }
+    if (this.operation === 'delete') {
+      const kept = rows.filter((row) => !matches(row))
+      const count = rows.length - kept.length
+      this.tables[this.table] = kept
+      return { data: null, error: null, count }
+    }
+    const selected = rows.filter(matches).slice(0, this.max ?? undefined)
+    if (this.single) {
+      if (selected.length > 1) return { data: null, error: { code: 'PGRST116', message: 'multiple rows' }, count: null }
+      return { data: selected[0] ?? null, error: null, count: null }
+    }
+    return { data: selected, error: null, count: null }
+  }
+
+  then<TResult1 = FakeResult, TResult2 = never>(
+    onfulfilled?: ((value: FakeResult) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
+  ): PromiseLike<TResult1 | TResult2> {
+    return Promise.resolve(this.run()).then(onfulfilled, onrejected)
+  }
+}
+
+vi.mock('@/lib/supabase', () => {
+  const client = { from: (table: string) => new FakeQuery(state.tables, table) }
+  return {
+    createSupabaseAdmin: () => client,
+    // The anonymous client must not be used by these routes any more
+    createSupabaseClient: () => { throw new Error('anonymous client used') },
+  }
+})
+
+vi.mock('@/lib/api-auth', () => ({
+  requireAuth: async () => (
+    state.sessionUserId
+      ? { user: { id: state.sessionUserId, email: `${state.sessionUserId}@example.test` }, error: null }
+      : { user: null, error: 'Non authentifié', status: 401 }
+  ),
+  authErrorResponse: (message: string, status = 401) => Response.json({ error: message }, { status }),
+}))
+
+import { GET, POST, DELETE } from '@/app/api/playback-position/route'
+import { POST as BEACON } from '@/app/api/playback-position/beacon/route'
+import { GET as BATCH } from '@/app/api/playback-position/batch/route'
+import { GET as IN_PROGRESS } from '@/app/api/media/in-progress/route'
+import { resolvePositionAction } from '@/lib/playback-positions'
+
+const BASE = 'http://localhost:3000'
+const MEDIA = 'media-1'
+
+function positions(): Row[] {
+  return state.tables.playback_positions ?? []
+}
+
+function asUser(userId: string): void {
+  state.sessionUserId = userId
+}
+
+function post(body: Row): Promise<Response> {
+  return POST(new NextRequest(`${BASE}/api/playback-position`, { method: 'POST', body: JSON.stringify(body) }))
+}
+
+function get(query: string): Promise<Response> {
+  return GET(new NextRequest(`${BASE}/api/playback-position?${query}`))
+}
+
+function del(query: string): Promise<Response> {
+  return DELETE(new NextRequest(`${BASE}/api/playback-position?${query}`, { method: 'DELETE' }))
+}
+
+describe('playback position routes', () => {
+  beforeEach(() => {
+    state.tables = { playback_positions: [], watch_history: [], media: [], episodes: [] }
+    asUser('user-a')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  it('saves the position under the session user, never anonymously', async () => {
+    const response = await post({ mediaId: MEDIA, currentTime: 120, duration: 7200 })
+    expect(response.status).toBe(200)
+    expect(positions()).toEqual([expect.objectContaining({ media_id: MEDIA, user_id: 'user-a', position: 120 })])
+  })
+
+  it('ignores a userId sent in the body', async () => {
+    await post({ mediaId: MEDIA, currentTime: 120, duration: 7200, userId: 'user-b' })
+    expect(positions().map((row) => row.user_id)).toEqual(['user-a'])
+  })
+
+  it('keeps one position per user for the same media', async () => {
+    await post({ mediaId: MEDIA, currentTime: 100, duration: 7200 })
+    asUser('user-b')
+    await post({ mediaId: MEDIA, currentTime: 900, duration: 7200 })
+    await post({ mediaId: MEDIA, currentTime: 950, duration: 7200 })
+
+    expect(positions()).toHaveLength(2)
+    expect((await (await get(`mediaId=${MEDIA}`)).json()).currentTime).toBe(950)
+    asUser('user-a')
+    expect((await (await get(`mediaId=${MEDIA}`)).json()).currentTime).toBe(100)
+  })
+
+  it('never reads the position of another user, even with their userId', async () => {
+    asUser('user-b')
+    await post({ mediaId: MEDIA, currentTime: 900, duration: 7200 })
+    asUser('user-a')
+
+    const body = await (await get(`mediaId=${MEDIA}&userId=user-b`)).json()
+    expect(body).toEqual({ currentTime: null })
+  })
+
+  it('never overwrites or deletes the position of another user', async () => {
+    asUser('user-b')
+    await post({ mediaId: MEDIA, currentTime: 900, duration: 7200 })
+    asUser('user-a')
+
+    await post({ mediaId: MEDIA, currentTime: 0, userId: 'user-b' })
+    const response = await del(`mediaId=${MEDIA}&userId=user-b`)
+
+    expect((await response.json()).deleted).toBe(0)
+    expect(positions()).toEqual([expect.objectContaining({ user_id: 'user-b', position: 900 })])
+  })
+
+  it('deletes the own position without a userId parameter', async () => {
+    await post({ mediaId: MEDIA, currentTime: 120, duration: 7200 })
+    const response = await del(`mediaId=${MEDIA}`)
+    expect(response.status).toBe(200)
+    expect((await response.json()).deleted).toBe(1)
+    expect(positions()).toHaveLength(0)
+  })
+
+  it('records the watch history under the session user when the media is finished', async () => {
+    await post({ mediaId: MEDIA, currentTime: 120, duration: 7200 })
+    const body = await (await post({ mediaId: MEDIA, currentTime: 7000, duration: 7200, userId: 'user-b' })).json()
+
+    expect(body).toMatchObject({ success: true, action: 'completed' })
+    expect(positions()).toHaveLength(0)
+    expect(state.tables.watch_history).toEqual([expect.objectContaining({ user_id: 'user-a', media_id: MEDIA })])
+  })
+
+  it('rejects an invalid position', async () => {
+    expect((await post({ mediaId: MEDIA, currentTime: -5 })).status).toBe(400)
+    expect((await post({ currentTime: 5 })).status).toBe(400)
+  })
+
+  it('answers 401 without a session', async () => {
+    asUser('')
+    expect((await post({ mediaId: MEDIA, currentTime: 120 })).status).toBe(401)
+    expect((await get(`mediaId=${MEDIA}`)).status).toBe(401)
+    expect(positions()).toHaveLength(0)
+  })
+
+  it('beacon saves under the session user and ignores a userId in the body', async () => {
+    const send = (position: number) => BEACON(new NextRequest(`${BASE}/api/playback-position/beacon`, {
+      method: 'POST',
+      body: JSON.stringify({ mediaId: MEDIA, position, duration: 7200, userId: 'user-b' }),
+    }))
+
+    expect((await send(300)).status).toBe(204)
+    expect((await send(400)).status).toBe(204)
+    expect(positions()).toEqual([expect.objectContaining({ user_id: 'user-a', position: 400 })])
+  })
+
+  it('batch returns only the positions of the session user', async () => {
+    await post({ mediaId: 'media-1', currentTime: 100, duration: 7200 })
+    asUser('user-b')
+    await post({ mediaId: 'media-1', currentTime: 900, duration: 7200 })
+    await post({ mediaId: 'media-2', currentTime: 500, duration: 7200 })
+    asUser('user-a')
+
+    const response = await BATCH(new NextRequest(`${BASE}/api/playback-position/batch?mediaIds=media-1,media-2&userId=user-b`))
+    const body = await response.json()
+    expect(Object.keys(body.positions)).toEqual(['media-1'])
+    expect(body.positions['media-1'].currentTime).toBe(100)
+  })
+
+  it('in-progress returns only the titles of the session user', async () => {
+    state.tables.media = [
+      { id: 'media-1', title: 'One', is_transcoded: true },
+      { id: 'media-2', title: 'Two', is_transcoded: true },
+    ]
+    await post({ mediaId: 'media-1', currentTime: 600, duration: 7200 })
+    asUser('user-b')
+    await post({ mediaId: 'media-2', currentTime: 700, duration: 7200 })
+    asUser('user-a')
+
+    const response = await IN_PROGRESS(new NextRequest(`${BASE}/api/media/in-progress?userId=user-b`))
+    const body = await response.json()
+    expect(body.media.map((item: Row) => item.id)).toEqual(['media-1'])
+  })
+})
+
+describe('resolvePositionAction', () => {
+  it('distinguishes a finished media, a reset and a position to keep', () => {
+    expect(resolvePositionAction(6900, 7200)).toBe('completed')
+    expect(resolvePositionAction(0, 7200)).toBe('deleted')
+    expect(resolvePositionAction(0, null)).toBe('deleted')
+    expect(resolvePositionAction(120, 7200)).toBe('saved')
+    expect(resolvePositionAction(120, null)).toBe('saved')
+  })
+})
