@@ -37,8 +37,8 @@ Mise à jour : 2026-12-01
 
 - Fait : A1 en production depuis le 2026-12-01 à 14 h 36 (commit 3aa92c1). Contrôlé : LEON redémarré, premier calcul terminé seul (2.8T affichés), charge du NAS revenue de 108 à environ 2. Version précédente pour retour arrière : f6f3802.
 - Fait : A1b fusionnée le 2026-12-01 vers 15 h (pull request n° 1). Tests automatiques réparés, les changements de documentation et de tests ne redémarrent plus LEON (à observer à la prochaine fusion de ce type).
-- En cours : A2, pull request n° 2 (branche `fix/api-auth`). Connexion exigée sur les 21 services ouverts, vérification gardée en mémoire, marge de lecture de 4 heures. Tests : 68 unitaires et 106 de bout en bout réussis. Complément demandé avant fusion : retirer les lignes de journal écrites à chaque vérification. La lecture réelle n'est pas testable avant mise en ligne : essai sur ordinateur, téléphone et télé juste après la fusion.
-- Suivante : mise en ligne de A2 aux heures creuses, avec essai immédiat sur ordinateur, téléphone et télé, puis étape B.
+- En cours : A2, pull request n° 2 (branche `fix/api-auth`), code relu et accepté, journaux de débogage retirés. Bloquée par les tests de bout en bout : le compte `test@test.com` a été supprimé de Supabase par Lionel le 2026-12-01 (c'était un administrateur sur la production). Tâche A2d confiée à la session A : créer deux comptes de test dédiés et mettre à jour les secrets GitHub. Ensuite : fusion de A2, puis essai de lecture sur ordinateur, téléphone et télé.
+- Suivante : automatisation du circuit (fusion automatique quand les tests sont verts, mise à jour de LEON la nuit seulement, contrôle automatique après chaque mise en ligne, dossier remis à jour par la session), puis A3 (invitations depuis l'admin), puis étape B.
 
 ## Points en suspens (décisions de Lionel)
 
@@ -47,8 +47,8 @@ Mise à jour : 2026-12-01
 3. Accord de principe sur le ménage du code (éléments jamais utilisés listés à l'audit).
 4. Admin en 4 entrées : direction à valider avant maquette.
 
-5. Inscription publique : à fermer dans Supabase (réglage « Allow new users to sign up »), en attente de confirmation de Lionel. « Toujours utiliser HTTPS » activé dans Cloudflare le 2026-12-01 et vérifié.
-6. Compte `test@test.com`, administrateur, utilisé par les tests automatiques sur la production : le garder, le rendre non administrateur, ou le remplacer.
+5. Fait le 2026-12-01 : inscription publique fermée dans Supabase (confirmé par Lionel), « Toujours utiliser HTTPS » activé dans Cloudflare (vérifié).
+6. `test@test.com` figure encore dans la liste des administrateurs du fichier `.env` du NAS : à retirer lors d'une prochaine intervention sur le NAS (le compte n'existe plus et l'inscription est fermée, donc sans risque immédiat).
 
 ## Constats de l'admin vue en production (2026-12-01)
 

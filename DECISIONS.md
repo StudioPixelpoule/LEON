@@ -49,3 +49,13 @@
 - Décision : « Toujours utiliser HTTPS » activé dans Cloudflare.
 - Pourquoi : le site répondait aussi en http, un mot de passe pouvait circuler en clair.
 - Prise par : Lionel, sur recommandation de l'orchestration.
+
+## 2026-12-01 : automatisation du circuit
+- Décision : après A2, automatiser la fusion quand les tests sont verts, limiter la mise à jour de LEON à la nuit, ajouter un contrôle automatique après chaque mise en ligne, et laisser la session remettre le dossier à jour. Lionel garde un clic de validation sur les changements sensibles (connexion, données).
+- Pourquoi : trop d'étapes manuelles pour Lionel, et le circuit a fait ses preuves.
+- Prise par : Lionel, sur proposition de l'orchestration.
+
+## 2026-12-01 : comptes de test
+- Décision : deux comptes dédiés aux tests automatiques, `e2e-user@leon.direct` (simple utilisateur) et `e2e-admin@leon.direct` (administrateur dans les tests seulement, jamais dans la liste des administrateurs de la production). Mots de passe aléatoires, conservés uniquement dans les secrets GitHub et dans le fichier local `.env.test`.
+- Pourquoi : l'ancien compte unique `test@test.com` était administrateur sur la production et empêchait de tester le refus d'accès d'un non-administrateur.
+- Prise par : orchestration, compte supprimé par Lionel.
