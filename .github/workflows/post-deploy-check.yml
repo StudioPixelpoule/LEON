@@ -1,0 +1,82 @@
+name: Post-deploy check
+
+# Checks production after each deployment: waits until LEON reports the
+# deployed version (Watchtower postpones the update while somebody is
+# watching), then runs scripts/smoke-test.mjs against it.
+# A failure sends the usual GitHub notification email.
+
+on:
+  workflow_run:
+    workflows: ["Build and Deploy LEON"]
+    types: [completed]
+  workflow_dispatch:  # Manual run: smoke test only, no version wait
+
+permissions:
+  contents: read
+
+# A newer deployment supersedes the wait for an older one
+concurrency:
+  group: post-deploy-check-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  BASE_URL: https://leon.direct
+
+jobs:
+  post-deploy-check:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Wait for the deployed version
+        id: wait
+        if: ${{ github.event_name == 'workflow_run' }}
+        env:
+          DEPLOYED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          expected="$(printf '%s' "$DEPLOYED_SHA" | cut -c1-7)"
+          max_attempts=90   # 90 x 30 s = 45 minutes
+          attempt=1
+          version=""
+          busy=""
+          echo "Waiting for version $expected on $BASE_URL"
+          while [ "$attempt" -le "$max_attempts" ]; do
+            # LEON may be restarting: an unreachable server is not an error here
+            body="$(curl --silent --max-time 10 "$BASE_URL/api/health" || true)"
+            version="$(printf '%s' "$body" | jq -r '.version // empty' 2>/dev/null || true)"
+            busy="$(printf '%s' "$body" | jq -r '.busy // empty' 2>/dev/null || true)"
+            if [ "$version" = "$expected" ]; then
+              echo "Version $expected is live (attempt $attempt)"
+              echo "deferred=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Attempt $attempt/$max_attempts: version=${version:-unreachable} busy=${busy:-unknown}"
+            attempt=$((attempt + 1))
+            sleep 30
+          done
+          if [ "$busy" = "true" ]; then
+            echo "::warning title=Post-deploy check::mise à jour différée, lecture en cours (version $expected attendue, ${version:-inconnue} en service)"
+            echo "deferred=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::error title=Post-deploy check::version non déployée alors que personne ne regarde (version $expected attendue, ${version:-inconnue} en service)"
+          exit 1
+
+      - name: Smoke test
+        if: ${{ steps.wait.outputs.deferred != 'true' }}
+        env:
+          SMOKE_BASE_URL: ${{ env.BASE_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
+          TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+        run: node scripts/smoke-test.mjs

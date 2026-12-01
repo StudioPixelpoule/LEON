@@ -75,3 +75,9 @@
 - Pourquoi : 3 minutes couvrent largement l'écart entre deux morceaux, sans bloquer longtemps après la fin d'un film. Une application en panne doit pouvoir être réparée par une mise à jour.
 - Constat : Watchtower 1.7.1 reporte la mise à jour pour tout code de sortie non nul du script (et s'il dépasse son délai), pas seulement pour le code 75, contrairement à sa documentation. Le script est donc écrit pour ne jamais sortir autrement que par 0 ou 75.
 - Prise par : session B.
+
+## 2026-12-01 : contrôle automatique après chaque mise en ligne (AUTO-2)
+- Décision : après chaque déploiement, GitHub attend jusqu'à 45 minutes que LEON annonce la nouvelle version, puis vérifie la production avec le compte de test : santé, refus d'un inconnu, page de connexion, connexion, catalogue, début de lecture d'un film (trois films essayés au plus, parmi les plus récents). Si la mise à jour est différée parce que quelqu'un regarde, le contrôle se termine en succès avec un avertissement et ne teste pas l'ancienne version. Un nouveau déploiement annule l'attente du précédent.
+- Pourquoi : savoir en quelques minutes, sans y penser, si une mise en ligne a cassé la connexion, le catalogue ou la lecture. En cas d'échec, GitHub envoie son courriel habituel.
+- Contreparties : les journaux ne montrent ni titre ni chemin (identifiants tronqués). Le contrôle lit le début d'un film, donc LEON se déclare « occupé » pendant 3 minutes après lui.
+- Prise par : session B.
