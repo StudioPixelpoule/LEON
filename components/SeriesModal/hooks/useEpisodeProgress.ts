@@ -92,9 +92,7 @@ export function useEpisodeProgress(userId?: string): UseEpisodeProgressResult {
         // Exécuter tous les chunks en parallèle
         const results = await Promise.allSettled(
           chunks.map(async (chunk) => {
-            const url = userId
-              ? `/api/playback-position/batch?mediaIds=${chunk.join(',')}&userId=${userId}`
-              : `/api/playback-position/batch?mediaIds=${chunk.join(',')}`
+            const url = `/api/playback-position/batch?mediaIds=${chunk.join(',')}`
 
             const response = await fetch(url)
             if (!response.ok) {
@@ -165,6 +163,9 @@ export function useEpisodeProgress(userId?: string): UseEpisodeProgressResult {
       console.error('[EPISODE_PROGRESS] Erreur chargement progression:', error)
       setHasError(true)
     }
+    // userId is not sent any more (the server reads the session), but a new
+    // session must still reload the progress.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId])
 
   const getEpisodeProgressPercent = useCallback((episodeId: string): number => {

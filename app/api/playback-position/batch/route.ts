@@ -1,22 +1,25 @@
 /**
  * API Route: Récupérer les positions de lecture en batch
- * GET /api/playback-position/batch?mediaIds=id1,id2,id3&userId=xxx
+ * GET /api/playback-position/batch?mediaIds=id1,id2,id3
  * Retourne toutes les positions en une seule requête
+ *
+ * Only the positions of the signed-in user: a userId in the query string is ignored.
  */
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth, authErrorResponse } from '@/lib/api-auth'
-import { createSupabaseClient } from '@/lib/supabase'
+import { createSupabaseAdmin } from '@/lib/supabase'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
-  const { user: authUser, error: authError } = await requireAuth(request)
-  if (authError || !authUser) return authErrorResponse(authError || 'Non authentifié')
-  
-  const searchParams = request.nextUrl.searchParams
-  const mediaIdsRaw = searchParams.get('mediaIds')
-  const userId = searchParams.get('userId')
+  const authResult = await requireAuth(request)
+  if (!authResult.user) {
+    return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
+  }
+  const userId = authResult.user.id
+
+  const mediaIdsRaw = request.nextUrl.searchParams.get('mediaIds')
 
   if (!mediaIdsRaw) {
     return NextResponse.json({ error: 'mediaIds requis' }, { status: 400 })
@@ -29,18 +32,12 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const supabase = createSupabaseClient()
-    
-    let query = supabase
+    // Service-role client (RLS bypassed): the user_id filter is mandatory
+    const { data, error } = await createSupabaseAdmin()
       .from('playback_positions')
       .select('media_id, position, duration, updated_at')
       .in('media_id', mediaIds)
-    
-    if (userId) {
-      query = query.eq('user_id', userId)
-    }
-
-    const { data, error } = await query
+      .eq('user_id', userId)
 
     if (error) {
       console.error('[API] Erreur batch positions:', error)
