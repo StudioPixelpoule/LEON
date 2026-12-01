@@ -7,6 +7,8 @@ on:
     paths-ignore:
       - '**/*.md'
       - '.github/workflows/e2e-tests.yml'
+      - '.github/workflows/post-deploy-check.yml'
+      - 'scripts/smoke-test.mjs'
       - 'e2e/**'
       - '__tests__/**'
       - '.cursor/**'
