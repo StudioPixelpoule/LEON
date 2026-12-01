@@ -3,6 +3,14 @@ name: Build and Deploy LEON
 on:
   push:
     branches: [main]
+    # Changes that never reach the Docker image must not rebuild and restart production
+    paths-ignore:
+      - '**/*.md'
+      - '.github/workflows/e2e-tests.yml'
+      - 'e2e/**'
+      - '__tests__/**'
+      - '.cursor/**'
+      - 'vitest.config.ts'
   workflow_dispatch:  # Permet de lancer manuellement
 
 env:
@@ -11,7 +19,8 @@ env:
 
 jobs:
   build-and-push:
-    runs-on: ubuntu-latest
+    # Pinned so a new ubuntu-latest image cannot break deployments unexpectedly
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write

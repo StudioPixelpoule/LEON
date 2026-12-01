@@ -12,7 +12,8 @@ env:
 
 jobs:
   e2e-tests:
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.58.2 does not support the Ubuntu 26.04 image behind ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     steps:
