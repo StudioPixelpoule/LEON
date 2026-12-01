@@ -6,6 +6,12 @@
 import { createClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
+import {
+  getAuthVerificationCache,
+  type AuthUser,
+  type TokenVerification,
+  type VerifyOptions
+} from './auth-cache'
 
 // Liste des emails admin (depuis les variables d'environnement)
 // Lue dynamiquement pour supporter les changements sans rebuild
@@ -18,13 +24,13 @@ function getAdminEmails(): string[] {
 const SUPABASE_PROJECT_REF = process.env.NEXT_PUBLIC_SUPABASE_URL?.match(/https:\/\/([^.]+)/)?.[1] || ''
 
 export type AuthResult = {
-  user: {
-    id: string
-    email: string
-    displayName?: string
-  } | null
+  user: AuthUser | null
   error: string | null
+  /** HTTP status to answer with on failure: 401 not signed in, 403 signed in but not allowed. */
+  status?: 401 | 403
 }
+
+export type AuthOptions = VerifyOptions
 
 /**
  * Créer un client Supabase pour les routes API
@@ -48,13 +54,36 @@ function createAPIClient() {
 }
 
 /**
+ * Verify a token with Supabase (one network call).
+ * Only reached on a cache miss, see lib/auth-cache.ts.
+ */
+async function verifyTokenWithSupabase(token: string): Promise<TokenVerification> {
+  const supabase = createAPIClient()
+  const { data: { user }, error } = await supabase.auth.getUser(token)
+
+  if (error || !user) {
+    return { user: null, error: error?.message || 'Token invalide' }
+  }
+
+  return {
+    user: {
+      id: user.id,
+      email: user.email || '',
+      displayName: user.user_metadata?.display_name || user.email?.split('@')[0]
+    },
+    error: null
+  }
+}
+
+/**
  * Vérifier que l'utilisateur est authentifié
  * Extrait le token JWT depuis les cookies ou le header Authorization
+ *
+ * The verification result is cached in memory (lib/auth-cache.ts). Media
+ * routes pass `allowPlaybackGrace` so playback survives an expired session.
  */
-export async function requireAuth(request?: Request): Promise<AuthResult> {
+export async function requireAuth(request?: Request, options: AuthOptions = {}): Promise<AuthResult> {
   try {
-    const supabase = createAPIClient()
-    
     // Essayer d'obtenir le token depuis le header Authorization
     let token: string | null = null
     
@@ -69,11 +98,6 @@ export async function requireAuth(request?: Request): Promise<AuthResult> {
     if (!token) {
       try {
         const cookieStore = await cookies()
-        const allCookies = cookieStore.getAll()
-        
-        // Debug: lister tous les cookies disponibles
-        const cookieNames = allCookies.map(c => c.name)
-        console.log(`[AUTH] Cookies disponibles: [${cookieNames.join(', ')}]`)
         
         // Format Supabase SSR: les cookies peuvent être en chunks
         // sb-<ref>-auth-token ou sb-<ref>-auth-token.0, sb-<ref>-auth-token.1, etc.
@@ -159,27 +183,20 @@ export async function requireAuth(request?: Request): Promise<AuthResult> {
     }
     
     if (!token) {
-      return { user: null, error: 'Non authentifié - Token manquant' }
+      return { user: null, error: 'Non authentifié - Token manquant', status: 401 }
     }
     
-    // Vérifier le token
-    const { data: { user }, error } = await supabase.auth.getUser(token)
+    // Vérifier le token (cached, at most one network call per token every 5 minutes)
+    const result = await getAuthVerificationCache().verify(token, verifyTokenWithSupabase, options)
     
-    if (error || !user) {
-      return { user: null, error: error?.message || 'Token invalide' }
+    if (!result.user) {
+      return { user: null, error: result.error, status: 401 }
     }
     
-    return {
-      user: {
-        id: user.id,
-        email: user.email || '',
-        displayName: user.user_metadata?.display_name || user.email?.split('@')[0]
-      },
-      error: null
-    }
+    return { user: result.user, error: null }
   } catch (error) {
     console.error('[AUTH] Erreur authentification:', error instanceof Error ? error.message : error)
-    return { user: null, error: 'Erreur serveur authentification' }
+    return { user: null, error: 'Erreur serveur authentification', status: 401 }
   }
 }
 
@@ -197,7 +214,7 @@ export async function requireAdmin(request?: Request): Promise<AuthResult> {
   
   if (!authResult.user) {
     console.log('[AUTH] Pas d\'utilisateur authentifié')
-    return { user: null, error: 'Non authentifié' }
+    return { user: null, error: 'Non authentifié', status: 401 }
   }
   
   // Vérifier si l'email est dans la liste des admins
@@ -205,11 +222,9 @@ export async function requireAdmin(request?: Request): Promise<AuthResult> {
   const userEmail = authResult.user.email.toLowerCase()
   const isAdmin = adminEmails.includes(userEmail)
   
-  console.log(`[AUTH] User: ${userEmail}, Admin emails: [${adminEmails.join(', ')}], isAdmin: ${isAdmin}`)
-  
   if (!isAdmin) {
     console.warn(`[AUTH] Accès admin refusé pour: ${userEmail}`)
-    return { user: null, error: 'Accès réservé aux administrateurs' }
+    return { user: null, error: 'Accès réservé aux administrateurs', status: 403 }
   }
   
   return authResult
