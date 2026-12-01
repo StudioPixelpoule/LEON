@@ -9,11 +9,18 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 import { supabase } from '@/lib/supabase'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
+  // Signed-in users only
+  const authResult = await requireAuth(request)
+  if (!authResult.user) {
+    return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
+  }
+
   try {
     const { searchParams } = new URL(request.url)
     const showName = searchParams.get('show_name')

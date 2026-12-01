@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 import { spawn } from 'child_process'
 import { validateMediaPath } from '@/lib/path-validator'
 
@@ -28,6 +29,12 @@ function runFFprobe(args: string[], filepath: string): Promise<string> {
 }
 
 export async function GET(request: NextRequest) {
+  // Signed-in users only
+  const authResult = await requireAuth(request)
+  if (!authResult.user) {
+    return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
+  }
+
   const searchParams = request.nextUrl.searchParams
   const filepathRaw = searchParams.get('path')
 

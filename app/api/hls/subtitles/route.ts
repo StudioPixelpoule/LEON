@@ -4,6 +4,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 import { readFile } from 'fs/promises'
 import { existsSync } from 'fs'
 import path from 'path'
@@ -35,6 +36,13 @@ function getPreTranscodedDir(filepath: string): { dir: string; found: boolean } 
 }
 
 export async function GET(request: NextRequest) {
+  // Signed-in users only. Media route: a verified session keeps playing
+  // through the playback grace period (see lib/auth-cache.ts).
+  const authResult = await requireAuth(request, { allowPlaybackGrace: true })
+  if (!authResult.user) {
+    return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
+  }
+
   const searchParams = request.nextUrl.searchParams
   const filepath = searchParams.get('path')
   const vttFile = searchParams.get('file') // ex: sub_fre_0.vtt

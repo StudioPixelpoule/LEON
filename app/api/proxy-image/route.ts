@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
+  // Signed-in users only
+  const authResult = await requireAuth(request)
+  if (!authResult.user) {
+    return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
+  }
+
   const searchParams = request.nextUrl.searchParams
   const imageUrl = searchParams.get('url')
 

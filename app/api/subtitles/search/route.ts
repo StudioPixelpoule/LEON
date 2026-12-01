@@ -7,6 +7,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 import path from 'path'
 import { validateMediaPath } from '@/lib/path-validator'
 
@@ -36,6 +37,12 @@ function extractTitleFromFilename(filename: string): string {
 }
 
 export async function GET(request: NextRequest) {
+  // Signed-in users only
+  const authResult = await requireAuth(request)
+  if (!authResult.user) {
+    return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
+  }
+
   const searchParams = request.nextUrl.searchParams
   const filepathRaw = searchParams.get('path')
   const lang = searchParams.get('lang') || 'fr'

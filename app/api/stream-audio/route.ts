@@ -6,6 +6,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
@@ -47,6 +48,13 @@ import crypto from 'crypto'
 import { validateMediaPath } from '@/lib/path-validator'
 
 export async function GET(request: NextRequest) {
+  // Signed-in users only. Media route: a verified session keeps playing
+  // through the playback grace period (see lib/auth-cache.ts).
+  const authResult = await requireAuth(request, { allowPlaybackGrace: true })
+  if (!authResult.user) {
+    return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
+  }
+
   try {
     const searchParams = request.nextUrl.searchParams
     const filepathRaw = searchParams.get('path')
