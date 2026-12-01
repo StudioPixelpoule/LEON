@@ -69,3 +69,9 @@
 - Décision : la session fusionne elle-même quand les tests sont verts, sauf pour les changements sensibles où Lionel garde le clic après relecture de l'orchestration.
 - Pourquoi : pas besoin de réglage GitHub particulier, et le garde-fou humain reste là où une erreur toucherait tout le monde.
 - Prise par : Lionel, sur proposition de l'orchestration.
+
+## 2026-12-01 : détails de la mise à jour quand personne ne regarde (AUTO-1)
+- Décision : LEON se déclare « occupé » pendant 3 minutes après le dernier morceau ou flux vidéo servi à un utilisateur connecté (lecture normale, lecture directe et changement de piste audio). Le test de santé public n'ajoute que la version et ce oui/non, rien sur les personnes ni sur les films. Si LEON ne répond pas, la mise à jour passe.
+- Pourquoi : 3 minutes couvrent largement l'écart entre deux morceaux, sans bloquer longtemps après la fin d'un film. Une application en panne doit pouvoir être réparée par une mise à jour.
+- Constat : Watchtower 1.7.1 reporte la mise à jour pour tout code de sortie non nul du script (et s'il dépasse son délai), pas seulement pour le code 75, contrairement à sa documentation. Le script est donc écrit pour ne jamais sortir autrement que par 0 ou 75.
+- Prise par : session B.

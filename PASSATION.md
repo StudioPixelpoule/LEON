@@ -42,7 +42,7 @@ Mise à jour : 2026-12-01
 - Fait : A1 en production depuis le 2026-12-01 à 14 h 36 (commit 3aa92c1). Contrôlé : LEON redémarré, premier calcul terminé seul (2.8T affichés), charge du NAS revenue de 108 à environ 2. Version précédente pour retour arrière : f6f3802.
 - Fait : A1b fusionnée le 2026-12-01 vers 15 h (pull request n° 1). Tests automatiques réparés, les changements de documentation et de tests ne redémarrent plus LEON (à observer à la prochaine fusion de ce type).
 - Fait : A2 en production depuis le 2026-12-01 à 16 h 40 (commit de fusion d55c62e). Contrôlé de l'extérieur : dix services refusent un inconnu, le test de santé et la page de connexion répondent. Essai de lecture par Lionel réussi (catalogue, lecture, avance rapide, pistes audio et sous-titres). Essai sur télé Samsung à confirmer.
-- En cours : AUTO-1, mise à jour de LEON seulement quand personne ne regarde (le test de santé indique la version et si une lecture est en cours, Watchtower consulte LEON avant de le redémarrer). Branche `feat/update-when-idle`. Après fusion : un réglage à activer sur le NAS par Lionel (crochets de Watchtower).
+- En cours : AUTO-1, mise à jour de LEON seulement quand personne ne regarde. Code terminé sur la branche `feat/update-when-idle`, pull request ouverte, à relire par l'orchestration puis à fusionner par Lionel (changement sensible, la fusion déclenche un déploiement). Après fusion, sur le NAS : ajouter `WATCHTOWER_LIFECYCLE_HOOKS=true` au service watchtower (voir `docker-compose.nas.yml`) et recréer ce conteneur. La protection ne joue qu'à partir de la mise à jour suivante : celle qui livre AUTO-1 redémarre LEON comme avant.
 - Ensuite : AUTO-2, contrôle automatique après chaque mise en ligne (connexion, catalogue, début d'un film, refus d'un inconnu), avec alerte par courriel GitHub en cas d'échec.
 - Suivante : automatisation du circuit (fusion automatique quand les tests sont verts, mise à jour de LEON la nuit seulement, contrôle automatique après chaque mise en ligne, dossier remis à jour par la session), puis A3 (invitations depuis l'admin), puis étape B.
 
@@ -73,7 +73,7 @@ Mise à jour : 2026-12-01
 
 ## Copies de travail conservées
 
-Aucune copie de travail. Branche locale `fix/api-auth` fusionnée, à supprimer à la prochaine tâche.
+Aucune copie de travail. Branche locale `fix/api-auth` supprimée. Branche `feat/update-when-idle` en attente de fusion.
 
 ## Dossiers et accès nécessaires
 
