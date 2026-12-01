@@ -30,14 +30,14 @@ Mise à jour : 2026-12-01
 
 | Lettre | Mandat | État |
 |---|---|---|
-| A | Étape A : protéger et désengorger | Ouverte. A1 en production. A1b confiée |
+| A | Étape A : protéger et désengorger | Ouverte. A1 et A1b en production. A2 confiée |
 
 ## Tâche en cours et suivante
 
 - Fait : A1 en production depuis le 2026-12-01 à 14 h 36 (commit 3aa92c1). Contrôlé : LEON redémarré, premier calcul terminé seul (2.8T affichés), charge du NAS revenue de 108 à environ 2. Version précédente pour retour arrière : f6f3802.
-- En cours : A1b (voir ci-dessous).
-- A1b : réparer les tests automatiques de bout en bout sur GitHub (échec d'installation de Playwright depuis que GitHub fournit Ubuntu 26.04, sans lien avec le code de LEON). À faire avant A2, car ces tests couvrent la connexion.
-- Ensuite : A2, exiger la connexion sur les services ouverts, sans appel extérieur à chaque morceau de vidéo.
+- Fait : A1b fusionnée le 2026-12-01 vers 15 h (pull request n° 1). Tests automatiques réparés, les changements de documentation et de tests ne redémarrent plus LEON (à observer à la prochaine fusion de ce type).
+- En cours : A2, connexion obligatoire sur les 20 services ouverts (le test de santé reste public), avec vérification gardée en mémoire pour ne pas ralentir la lecture. Branche `fix/api-auth`, livrée par pull request.
+- Suivante : mise en ligne de A2 aux heures creuses, avec essai immédiat sur ordinateur, téléphone et télé, puis étape B.
 
 ## Points en suspens (décisions de Lionel)
 
@@ -48,7 +48,7 @@ Mise à jour : 2026-12-01
 
 ## Copies de travail conservées
 
-Aucune. La branche `fix/disk-usage-single-flight` est fusionnée, elle peut être supprimée.
+Aucune copie de travail. Branches locales à supprimer une fois fusionnées : `fix/disk-usage-single-flight` (fusionnée), `ci/fix-e2e-runner` (après fusion de la pull request n° 1).
 
 ## Dossiers et accès nécessaires
 

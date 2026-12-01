@@ -29,3 +29,13 @@
 - Décision : l'admin et le front de LEON suivent l'identité graphique Pixel Poule (compétence `brand-pixel-poule`).
 - Pourquoi : cohérence avec la marque, et fin de la palette actuelle de l'admin (87 couleurs, accents vert, bleu, orange, violet).
 - Prise par : Lionel.
+
+## 2026-12-01 : circuit de livraison
+- Décision : chaque tâche est livrée par une pull request depuis une branche à part. Les tests automatiques tournent dessus, Lionel fusionne lui-même. Chaque tâche commence par enregistrer les fichiers de suivi en attente.
+- Pourquoi : rien n'arrive en production sans tests verts, et le dossier de travail ne reste jamais dans un état intermédiaire.
+- Prise par : orchestration.
+
+## 2026-12-01 : vérification de la connexion (tâche A2)
+- Décision : la connexion est vérifiée auprès de Supabase une fois, puis gardée en mémoire 5 minutes. Pour la lecture des vidéos, une connexion vérifiée reste valable 4 heures.
+- Pourquoi : sans mémoire, chaque morceau de vidéo déclencherait un appel extérieur (environ un par seconde et par spectateur). Les 4 heures évitent qu'un film soit coupé si la connexion expire en cours de route. Contrepartie acceptée : un accès retiré peut rester actif jusqu'à 4 heures pour la lecture.
+- Prise par : orchestration, à confirmer par Lionel.
