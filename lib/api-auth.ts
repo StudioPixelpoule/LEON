@@ -120,7 +120,6 @@ export async function requireAuth(request?: Request, options: AuthOptions = {}):
         
         // Combiner tous les chunks
         const combinedCookie = chunks.filter(Boolean).join('')
-        console.log(`[AUTH] Cookie chunks: ${chunks.length}, taille combinée: ${combinedCookie.length}`)
         
         if (combinedCookie) {
           // Le cookie Supabase SSR peut avoir plusieurs formats :
@@ -133,7 +132,6 @@ export async function requireAuth(request?: Request, options: AuthOptions = {}):
           // Enlever le préfixe "base64-" si présent
           if (cookieData.startsWith('base64-')) {
             cookieData = cookieData.substring(7) // Enlever "base64-"
-            console.log('[AUTH] Préfixe base64- détecté et enlevé')
           }
           
           try {
@@ -141,28 +139,21 @@ export async function requireAuth(request?: Request, options: AuthOptions = {}):
             const decoded = Buffer.from(cookieData, 'base64').toString('utf-8')
             const parsed = JSON.parse(decoded)
             token = parsed.access_token || parsed[0]?.access_token
-            console.log(`[AUTH] Token extrait du Base64: ${token ? 'oui' : 'non'}`)
           } catch {
             try {
               // Essai 2: JSON direct
               const parsed = JSON.parse(cookieData)
               token = parsed.access_token || parsed[0]?.access_token
-              console.log(`[AUTH] Token extrait du JSON direct: ${token ? 'oui' : 'non'}`)
             } catch {
               try {
                 // Essai 3: URL decoded puis JSON
                 const decoded = decodeURIComponent(cookieData)
                 const parsed = JSON.parse(decoded)
                 token = parsed.access_token || parsed[0]?.access_token
-                console.log(`[AUTH] Token extrait du URL-decoded: ${token ? 'oui' : 'non'}`)
               } catch {
                 // Essai 4: C'est peut-être déjà un JWT (commence par eyJ)
                 if (cookieData.startsWith('eyJ')) {
                   token = cookieData
-                  console.log('[AUTH] Cookie est déjà un JWT')
-                } else {
-                  // Log le début du cookie pour debug
-                  console.log(`[AUTH] Format cookie inconnu, début: ${cookieData.substring(0, 50)}...`)
                 }
               }
             }
@@ -174,7 +165,6 @@ export async function requireAuth(request?: Request, options: AuthOptions = {}):
           const accessToken = cookieStore.get('sb-access-token')?.value
           if (accessToken) {
             token = accessToken
-            console.log('[AUTH] Token trouvé dans sb-access-token')
           }
         }
       } catch (cookieError) {
@@ -208,12 +198,10 @@ export async function requireAdmin(request?: Request): Promise<AuthResult> {
   const authResult = await requireAuth(request)
   
   if (authResult.error) {
-    console.log(`[AUTH] Erreur auth: ${authResult.error}`)
     return authResult
   }
   
   if (!authResult.user) {
-    console.log('[AUTH] Pas d\'utilisateur authentifié')
     return { user: null, error: 'Non authentifié', status: 401 }
   }
   
