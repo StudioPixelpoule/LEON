@@ -53,7 +53,8 @@ jobs:
             # LEON may be restarting: an unreachable server is not an error here
             body="$(curl --silent --max-time 10 "$BASE_URL/api/health" || true)"
             version="$(printf '%s' "$body" | jq -r '.version // empty' 2>/dev/null || true)"
-            busy="$(printf '%s' "$body" | jq -r '.busy // empty' 2>/dev/null || true)"
+            # Not `.busy // empty`: jq's // also discards false
+            busy="$(printf '%s' "$body" | jq -r 'if has("busy") then (.busy | tostring) else empty end' 2>/dev/null || true)"
             if [ "$version" = "$expected" ]; then
               echo "Version $expected is live (attempt $attempt)"
               echo "deferred=false" >> "$GITHUB_OUTPUT"

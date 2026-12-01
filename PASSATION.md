@@ -35,15 +35,15 @@ Mise à jour : 2026-12-01
 | Lettre | Mandat | État |
 |---|---|---|
 | A | Étape A : protéger et désengorger (A1, A1b, A2, A2d) | Close le 2026-12-01 |
-| B | Automatisation du circuit (AUTO-1, AUTO-2), puis A3 (invitations depuis l'admin) | Ouverte. AUTO-1 terminée, AUTO-2 confiée |
+| B | Automatisation du circuit (AUTO-1, AUTO-2), puis A3 (invitations depuis l'admin) | Ouverte. AUTO-1 et AUTO-2 terminées, A3 à confier |
 
 ## Tâche en cours et suivante
 
 - Fait : A1 en production depuis le 2026-12-01 à 14 h 36 (commit 3aa92c1). Contrôlé : LEON redémarré, premier calcul terminé seul (2.8T affichés), charge du NAS revenue de 108 à environ 2. Version précédente pour retour arrière : f6f3802.
 - Fait : A1b fusionnée le 2026-12-01 vers 15 h (pull request n° 1). Tests automatiques réparés, les changements de documentation et de tests ne redémarrent plus LEON (à observer à la prochaine fusion de ce type).
 - Fait : A2 en production depuis le 2026-12-01 à 16 h 40 (commit de fusion d55c62e). Contrôlé de l'extérieur : dix services refusent un inconnu, le test de santé et la page de connexion répondent. Essai de lecture par Lionel réussi (catalogue, lecture, avance rapide, pistes audio et sous-titres). Essai sur télé Samsung à confirmer.
-- Fait : AUTO-1 en production depuis le 2026-12-01 à 17 h 10 (commit 7ed8603), et réglage `WATCHTOWER_LIFECYCLE_HOOKS=true` appliqué sur le NAS à 17 h 13 (sauvegarde : `/volume1/docker/leon/docker-compose.yml.sauvegarde-20261201`). Vérifié : réglage actif dans watchtower, étiquette présente sur le conteneur leon. Non encore observé en conditions réelles : une mise à jour reportée pendant une lecture.
-- En cours : AUTO-2, contrôle automatique de la production après chaque mise en ligne (workflow « Post-deploy check », script `scripts/smoke-test.mjs`). Branche `ci/post-deploy-check`, fusionnée par la session si les tests sont verts. Lancement manuel possible depuis l'onglet Actions de GitHub.
+- Fait : AUTO-1 en production depuis le 2026-12-01 à 17 h 10 (commit 7ed8603), et réglage `WATCHTOWER_LIFECYCLE_HOOKS=true` appliqué sur le NAS à 17 h 13 (sauvegarde : `/volume1/docker/leon/docker-compose.yml.sauvegarde-20261201`). Vérifié : réglage actif dans watchtower, étiquette présente sur le conteneur leon.
+- Fait : AUTO-2 en service depuis le 2026-12-01 (pull request n° 4, commit de fusion 237d5a5, version en production 237d5a5 ; version précédente pour retour arrière : 7ed8603). Après chaque déploiement, le workflow « Post-deploy check » attend la nouvelle version puis contrôle la production (`scripts/smoke-test.mjs`) ; lancement manuel possible depuis l'onglet Actions de GitHub. Premier passage réussi. Observé à cette occasion : la mise à jour a été reportée environ 20 minutes pendant une lecture, puis faite 4 minutes après la fin (AUTO-1 vérifiée en conditions réelles).
 - Suivante : A3 (invitations depuis l'admin, mot de passe oublié, confidentialité de la liste « en cours »), puis étapes B à F.
 
 ## Points en suspens (décisions de Lionel)
