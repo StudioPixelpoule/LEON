@@ -4,10 +4,11 @@ Mise à jour : 2026-12-01
 
 ## État du projet
 
-- LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel), environ 10 utilisateurs.
+- LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel), 5 utilisateurs et 2 comptes de test.
 - La lecture ne sert que des fichiers préparés d'avance (pré-transcodage). Le transcodage en temps réel n'existe plus.
-- Audit du 2026-12-01 : le NAS était saturé (charge 108 pour 4 cœurs) par un calcul de taille de dossier relancé en boucle dès que l'admin est ouverte. Corrigé et en production (tâche A1).
-- 21 services internes répondent sans connexion, dont la liste des films et la lecture des vidéos. Pas encore corrigé.
+- Étape A terminée le 2026-12-01 : le NAS n'est plus saturé par l'admin (charge de 108 revenue sous 2), tous les services exigent une connexion, l'inscription publique est fermée, le site force le chiffrement, les tests automatiques fonctionnent.
+- Reste à faire, dans l'ordre : automatisation du circuit, invitations depuis l'admin (A3), puis étapes B à F.
+- Aucun changement en attente de mise en ligne.
 
 ## Règles de production
 
@@ -15,6 +16,8 @@ Mise à jour : 2026-12-01
 - Mise en ligne aux heures creuses, après avoir vérifié que personne ne regarde.
 - Noter la version en service avant chaque mise en ligne (badge de version du tableau de bord admin) pour pouvoir revenir en arrière.
 - Aucune suppression sur le NAS sans liste validée par Lionel. Aucun film existant retranscodé.
+- Fusion : par défaut la session fusionne elle-même sa pull request quand les tests sont verts, puis remet `main` à jour. Pour les changements sensibles (connexion, données des utilisateurs, lecture), le prompt le précise : la session ne fusionne pas, l'orchestration relit et Lionel fusionne.
+- Chaque tâche commence par : `git checkout main`, `git pull`, création de la branche, puis enregistrement des fichiers de suivi en attente.
 
 ## Plan
 
@@ -31,13 +34,16 @@ Mise à jour : 2026-12-01
 
 | Lettre | Mandat | État |
 |---|---|---|
-| A | Étape A : protéger et désengorger | Ouverte. A1 et A1b en production. A2 relue et acceptée sous réserve d'un complément (journaux), pull request n° 2 |
+| A | Étape A : protéger et désengorger (A1, A1b, A2, A2d) | Close le 2026-12-01 |
+| B | Automatisation du circuit (AUTO-1, AUTO-2), puis A3 (invitations depuis l'admin) | Ouverte, AUTO-1 confiée |
 
 ## Tâche en cours et suivante
 
 - Fait : A1 en production depuis le 2026-12-01 à 14 h 36 (commit 3aa92c1). Contrôlé : LEON redémarré, premier calcul terminé seul (2.8T affichés), charge du NAS revenue de 108 à environ 2. Version précédente pour retour arrière : f6f3802.
 - Fait : A1b fusionnée le 2026-12-01 vers 15 h (pull request n° 1). Tests automatiques réparés, les changements de documentation et de tests ne redémarrent plus LEON (à observer à la prochaine fusion de ce type).
-- En cours : A2, pull request n° 2 (branche `fix/api-auth`), code relu et accepté, journaux de débogage retirés. Bloquée par les tests de bout en bout : le compte `test@test.com` a été supprimé de Supabase par Lionel le 2026-12-01 (c'était un administrateur sur la production). Tâche A2d confiée à la session A : créer deux comptes de test dédiés et mettre à jour les secrets GitHub. Ensuite : fusion de A2, puis essai de lecture sur ordinateur, téléphone et télé.
+- Fait : A2 en production depuis le 2026-12-01 à 16 h 40 (commit de fusion d55c62e). Contrôlé de l'extérieur : dix services refusent un inconnu, le test de santé et la page de connexion répondent. Essai de lecture par Lionel réussi (catalogue, lecture, avance rapide, pistes audio et sous-titres). Essai sur télé Samsung à confirmer.
+- En cours : AUTO-1, mise à jour de LEON seulement quand personne ne regarde (le test de santé indique la version et si une lecture est en cours, Watchtower consulte LEON avant de le redémarrer). Branche `feat/update-when-idle`. Après fusion : un réglage à activer sur le NAS par Lionel (crochets de Watchtower).
+- Ensuite : AUTO-2, contrôle automatique après chaque mise en ligne (connexion, catalogue, début d'un film, refus d'un inconnu), avec alerte par courriel GitHub en cas d'échec.
 - Suivante : automatisation du circuit (fusion automatique quand les tests sont verts, mise à jour de LEON la nuit seulement, contrôle automatique après chaque mise en ligne, dossier remis à jour par la session), puis A3 (invitations depuis l'admin), puis étape B.
 
 ## Points en suspens (décisions de Lionel)
@@ -62,11 +68,12 @@ Mise à jour : 2026-12-01
 - Deux appels internes échouent en silence depuis avant l'audit : la vérification de cohérence qui relance le scan des séries, et l'ajout automatique au transcodage après un import manuel.
 - Un utilisateur connecté peut demander la liste « en cours » d'un autre utilisateur (confidentialité entre proches). À corriger avec A3.
 - Si un appareil ne renouvelle pas sa connexion (cas possible sur télé Samsung), le catalogue refusera de s'afficher jusqu'au rechargement de la page. Le lecteur, lui, continue grâce à la marge de 4 heures. À traiter à l'étape B : rediriger proprement vers la connexion.
-- Les trois tests « refus pour un non-administrateur » sont ignorés tant que le compte de test est administrateur.
+- Contrôle de sécurité Supabase (2026-12-01) : aucune alerte grave. À durcir : la fonction `record_watch_completion` peut être appelée sans connexion, la protection contre les mots de passe compromis est désactivée, sept fonctions sans chemin de recherche fixé.
+- Pour lancer les tests d'administration en local, préfixer la commande par `ADMIN_EMAILS=e2e-admin@leon.direct`.
 
 ## Copies de travail conservées
 
-Aucune copie de travail. Branche `fix/api-auth` conservée jusqu'à la fusion de la pull request n° 2.
+Aucune copie de travail. Branche locale `fix/api-auth` fusionnée, à supprimer à la prochaine tâche.
 
 ## Dossiers et accès nécessaires
 

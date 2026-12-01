@@ -59,3 +59,13 @@
 - Décision : deux comptes dédiés aux tests automatiques, `e2e-user@leon.direct` (simple utilisateur) et `e2e-admin@leon.direct` (administrateur dans les tests seulement, jamais dans la liste des administrateurs de la production). Mots de passe aléatoires, conservés uniquement dans les secrets GitHub et dans le fichier local `.env.test`.
 - Pourquoi : l'ancien compte unique `test@test.com` était administrateur sur la production et empêchait de tester le refus d'accès d'un non-administrateur.
 - Prise par : orchestration, compte supprimé par Lionel.
+
+## 2026-12-01 : mise à jour de LEON quand personne ne regarde
+- Décision : plutôt qu'une mise à jour à heure fixe la nuit, Watchtower interroge LEON avant chaque mise à jour et la reporte de 5 minutes en 5 minutes tant qu'une lecture est en cours. Un transcodage en cours ne bloque pas la mise à jour.
+- Pourquoi : aucun spectateur coupé, sans attendre la nuit pour voir une correction en ligne. Bloquer sur les transcodages, qui durent des heures, empêcherait toute mise à jour.
+- Prise par : orchestration.
+
+## 2026-12-01 : qui fusionne
+- Décision : la session fusionne elle-même quand les tests sont verts, sauf pour les changements sensibles où Lionel garde le clic après relecture de l'orchestration.
+- Pourquoi : pas besoin de réglage GitHub particulier, et le garde-fou humain reste là où une erreur toucherait tout le monde.
+- Prise par : Lionel, sur proposition de l'orchestration.
