@@ -19,6 +19,7 @@ Mise à jour : 2026-12-01
 ## Plan
 
 - Étape A : protéger et désengorger. A1 calcul de taille, A2 connexion obligatoire sur les services ouverts.
+- A3 (après A2) : inviter un utilisateur depuis l'admin de LEON, par courriel, sans passer par Supabase. L'inscription publique reste fermée.
 - Étape B : alléger la lecture (service des morceaux, réglages du lecteur).
 - Étape C : transcodage (HEVC par la puce graphique, pause quand quelqu'un regarde, plafond 1080p, morceaux de 6 secondes pour les nouveaux films, mises à jour de nuit).
 - Étape D : ménage du code, puis inventaire du NAS en lecture seule.
@@ -30,13 +31,13 @@ Mise à jour : 2026-12-01
 
 | Lettre | Mandat | État |
 |---|---|---|
-| A | Étape A : protéger et désengorger | Ouverte. A1 et A1b en production. A2 confiée |
+| A | Étape A : protéger et désengorger | Ouverte. A1 et A1b en production. A2 relue et acceptée sous réserve d'un complément (journaux), pull request n° 2 |
 
 ## Tâche en cours et suivante
 
 - Fait : A1 en production depuis le 2026-12-01 à 14 h 36 (commit 3aa92c1). Contrôlé : LEON redémarré, premier calcul terminé seul (2.8T affichés), charge du NAS revenue de 108 à environ 2. Version précédente pour retour arrière : f6f3802.
 - Fait : A1b fusionnée le 2026-12-01 vers 15 h (pull request n° 1). Tests automatiques réparés, les changements de documentation et de tests ne redémarrent plus LEON (à observer à la prochaine fusion de ce type).
-- En cours : A2, connexion obligatoire sur les 20 services ouverts (le test de santé reste public), avec vérification gardée en mémoire pour ne pas ralentir la lecture. Branche `fix/api-auth`, livrée par pull request.
+- En cours : A2, pull request n° 2 (branche `fix/api-auth`). Connexion exigée sur les 21 services ouverts, vérification gardée en mémoire, marge de lecture de 4 heures. Tests : 68 unitaires et 106 de bout en bout réussis. Complément demandé avant fusion : retirer les lignes de journal écrites à chaque vérification. La lecture réelle n'est pas testable avant mise en ligne : essai sur ordinateur, téléphone et télé juste après la fusion.
 - Suivante : mise en ligne de A2 aux heures creuses, avec essai immédiat sur ordinateur, téléphone et télé, puis étape B.
 
 ## Points en suspens (décisions de Lionel)
@@ -46,9 +47,26 @@ Mise à jour : 2026-12-01
 3. Accord de principe sur le ménage du code (éléments jamais utilisés listés à l'audit).
 4. Admin en 4 entrées : direction à valider avant maquette.
 
+5. Inscription publique : à fermer dans Supabase (réglage « Allow new users to sign up »), en attente de confirmation de Lionel. « Toujours utiliser HTTPS » activé dans Cloudflare le 2026-12-01 et vérifié.
+6. Compte `test@test.com`, administrateur, utilisé par les tests automatiques sur la production : le garder, le rendre non administrateur, ou le remplacer.
+
+## Constats de l'admin vue en production (2026-12-01)
+
+- Chiffres contradictoires : tableau de bord « 19 % transcodés », écran transcodage « 100 / 100 films » et « Transcodés (0) » sur la même page, alors que 528 dossiers existent. Stockage « 1747,4 GB » contre 2,8 To transcodés et 5,8 To utilisés. Durée totale « 16 h » pour 522 films.
+- Tableau de bord : les titres des quatre actions rapides sont noirs sur fond sombre, donc illisibles. « 1 spectateur actif » alors que l'écran Activité indique 0.
+- Statistiques répète le tableau de bord. Scanner est une section entière pour des actions que la page dit elle-même rarement utiles. Bibliothèque n'affiche rien tant qu'on ne cherche pas. Affiches met plusieurs secondes à charger pour dire qu'il n'y a rien à valider.
+- 8 utilisateurs, 522 films, 42 séries. Le site répond aussi en http simple (voir point en suspens si confirmé).
+
+## Défauts connus, hors périmètre de A2 (à planifier)
+
+- Deux appels internes échouent en silence depuis avant l'audit : la vérification de cohérence qui relance le scan des séries, et l'ajout automatique au transcodage après un import manuel.
+- Un utilisateur connecté peut demander la liste « en cours » d'un autre utilisateur (confidentialité entre proches). À corriger avec A3.
+- Si un appareil ne renouvelle pas sa connexion (cas possible sur télé Samsung), le catalogue refusera de s'afficher jusqu'au rechargement de la page. Le lecteur, lui, continue grâce à la marge de 4 heures. À traiter à l'étape B : rediriger proprement vers la connexion.
+- Les trois tests « refus pour un non-administrateur » sont ignorés tant que le compte de test est administrateur.
+
 ## Copies de travail conservées
 
-Aucune copie de travail. Branches locales à supprimer une fois fusionnées : `fix/disk-usage-single-flight` (fusionnée), `ci/fix-e2e-runner` (après fusion de la pull request n° 1).
+Aucune copie de travail. Branche `fix/api-auth` conservée jusqu'à la fusion de la pull request n° 2.
 
 ## Dossiers et accès nécessaires
 
@@ -61,6 +79,7 @@ Aucune copie de travail. Branches locales à supprimer une fois fusionnées : `f
 - Puce graphique du NAS : décodage HEVC 8 et 10 bits pris en charge, encodage H.264 seulement. Le code décode encore le HEVC par le processeur.
 - Un film transcodé = environ 10 000 petits fichiers (morceaux de 2 secondes). 528 dossiers transcodés.
 - Une seule qualité par film, à la résolution d'origine, sans conversion HDR, débit non plafonné.
+- NAS (interface Synology, 2026-12-01) : les deux disques sont sains, RAID SHR avec tolérance à la panne d'un disque. L'avertissement affiché vient seulement du manque de place (5,8 To utilisés sur 7, dont 2,8 To de films transcodés). Aucune vérification planifiée des disques ni des données, dernière vérification des données le 27 février 2026. NAS allumé depuis 284 jours sans redémarrage.
 - Admin : 10 sections, une feuille de style de 3 076 lignes, compteur « Transcodés » probablement faux.
 
 ## Prompt d'ouverture pour la prochaine conversation d'orchestration

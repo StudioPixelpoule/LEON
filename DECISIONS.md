@@ -39,3 +39,13 @@
 - Décision : la connexion est vérifiée auprès de Supabase une fois, puis gardée en mémoire 5 minutes. Pour la lecture des vidéos, une connexion vérifiée reste valable 4 heures.
 - Pourquoi : sans mémoire, chaque morceau de vidéo déclencherait un appel extérieur (environ un par seconde et par spectateur). Les 4 heures évitent qu'un film soit coupé si la connexion expire en cours de route. Contrepartie acceptée : un accès retiré peut rester actif jusqu'à 4 heures pour la lecture.
 - Prise par : orchestration, à confirmer par Lionel.
+
+## 2026-12-01 : ajout des utilisateurs
+- Décision : l'inscription publique est fermée. Les nouveaux utilisateurs sont invités depuis l'admin de LEON (invitation par courriel, la personne choisit son mot de passe), pas depuis Supabase.
+- Pourquoi : Lionel veut un moyen simple et sûr, au même endroit que le reste de la gestion.
+- Prise par : Lionel.
+
+## 2026-12-01 : chiffrement
+- Décision : « Toujours utiliser HTTPS » activé dans Cloudflare.
+- Pourquoi : le site répondait aussi en http, un mot de passe pouvait circuler en clair.
+- Prise par : Lionel, sur recommandation de l'orchestration.
