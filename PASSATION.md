@@ -43,8 +43,7 @@ Mise à jour : 2026-12-01
 - Fait : A1b fusionnée le 2026-12-01 vers 15 h (pull request n° 1). Tests automatiques réparés, les changements de documentation et de tests ne redémarrent plus LEON (à observer à la prochaine fusion de ce type).
 - Fait : A2 en production depuis le 2026-12-01 à 16 h 40 (commit de fusion d55c62e). Contrôlé de l'extérieur : dix services refusent un inconnu, le test de santé et la page de connexion répondent. Essai de lecture par Lionel réussi (catalogue, lecture, avance rapide, pistes audio et sous-titres). Essai sur télé Samsung à confirmer.
 - Fait : AUTO-1 en production depuis le 2026-12-01 à 17 h 10 (commit 7ed8603), et réglage `WATCHTOWER_LIFECYCLE_HOOKS=true` appliqué sur le NAS à 17 h 13 (sauvegarde : `/volume1/docker/leon/docker-compose.yml.sauvegarde-20261201`). Vérifié : réglage actif dans watchtower, étiquette présente sur le conteneur leon. Non encore observé en conditions réelles : une mise à jour reportée pendant une lecture.
-- En cours : AUTO-2 confiée à la session B.
-- Ensuite : AUTO-2, contrôle automatique après chaque mise en ligne (connexion, catalogue, début d'un film, refus d'un inconnu), avec alerte par courriel GitHub en cas d'échec.
+- En cours : AUTO-2, contrôle automatique de la production après chaque mise en ligne (workflow « Post-deploy check », script `scripts/smoke-test.mjs`). Branche `ci/post-deploy-check`, fusionnée par la session si les tests sont verts. Lancement manuel possible depuis l'onglet Actions de GitHub.
 - Suivante : A3 (invitations depuis l'admin, mot de passe oublié, confidentialité de la liste « en cours »), puis étapes B à F.
 
 ## Points en suspens (décisions de Lionel)
@@ -74,7 +73,7 @@ Mise à jour : 2026-12-01
 
 ## Copies de travail conservées
 
-Aucune copie de travail. Branche locale `fix/api-auth` supprimée. Branche `feat/update-when-idle` en attente de fusion.
+Aucune copie de travail. Branches locales `fix/api-auth` et `feat/update-when-idle` supprimées.
 
 ## Dossiers et accès nécessaires
 
