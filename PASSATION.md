@@ -35,16 +35,17 @@ Mise à jour : 2026-12-01
 | Lettre | Mandat | État |
 |---|---|---|
 | A | Étape A : protéger et désengorger (A1, A1b, A2, A2d) | Close le 2026-12-01 |
-| B | Automatisation du circuit (AUTO-1, AUTO-2), puis A3 (invitations depuis l'admin) | Ouverte, AUTO-1 confiée |
+| B | Automatisation du circuit (AUTO-1, AUTO-2), puis A3 (invitations depuis l'admin) | Ouverte. AUTO-1 terminée, AUTO-2 confiée |
 
 ## Tâche en cours et suivante
 
 - Fait : A1 en production depuis le 2026-12-01 à 14 h 36 (commit 3aa92c1). Contrôlé : LEON redémarré, premier calcul terminé seul (2.8T affichés), charge du NAS revenue de 108 à environ 2. Version précédente pour retour arrière : f6f3802.
 - Fait : A1b fusionnée le 2026-12-01 vers 15 h (pull request n° 1). Tests automatiques réparés, les changements de documentation et de tests ne redémarrent plus LEON (à observer à la prochaine fusion de ce type).
 - Fait : A2 en production depuis le 2026-12-01 à 16 h 40 (commit de fusion d55c62e). Contrôlé de l'extérieur : dix services refusent un inconnu, le test de santé et la page de connexion répondent. Essai de lecture par Lionel réussi (catalogue, lecture, avance rapide, pistes audio et sous-titres). Essai sur télé Samsung à confirmer.
-- En cours : AUTO-1, mise à jour de LEON seulement quand personne ne regarde. Code terminé sur la branche `feat/update-when-idle`, pull request ouverte, à relire par l'orchestration puis à fusionner par Lionel (changement sensible, la fusion déclenche un déploiement). Après fusion, sur le NAS : ajouter `WATCHTOWER_LIFECYCLE_HOOKS=true` au service watchtower (voir `docker-compose.nas.yml`) et recréer ce conteneur. La protection ne joue qu'à partir de la mise à jour suivante : celle qui livre AUTO-1 redémarre LEON comme avant.
+- Fait : AUTO-1 en production depuis le 2026-12-01 à 17 h 10 (commit 7ed8603), et réglage `WATCHTOWER_LIFECYCLE_HOOKS=true` appliqué sur le NAS à 17 h 13 (sauvegarde : `/volume1/docker/leon/docker-compose.yml.sauvegarde-20261201`). Vérifié : réglage actif dans watchtower, étiquette présente sur le conteneur leon. Non encore observé en conditions réelles : une mise à jour reportée pendant une lecture.
+- En cours : AUTO-2 confiée à la session B.
 - Ensuite : AUTO-2, contrôle automatique après chaque mise en ligne (connexion, catalogue, début d'un film, refus d'un inconnu), avec alerte par courriel GitHub en cas d'échec.
-- Suivante : automatisation du circuit (fusion automatique quand les tests sont verts, mise à jour de LEON la nuit seulement, contrôle automatique après chaque mise en ligne, dossier remis à jour par la session), puis A3 (invitations depuis l'admin), puis étape B.
+- Suivante : A3 (invitations depuis l'admin, mot de passe oublié, confidentialité de la liste « en cours »), puis étapes B à F.
 
 ## Points en suspens (décisions de Lionel)
 
@@ -78,7 +79,8 @@ Aucune copie de travail. Branche locale `fix/api-auth` supprimée. Branche `feat
 ## Dossiers et accès nécessaires
 
 - Code : `/Users/lionelvernay/Documents/Cursor/LEON` (dépôt GitHub `StudioPixelpoule/LEON`, branche `main`).
-- NAS : `ssh pixel_admin@192.168.2.128` (réseau local), dossier `/volume1/docker/leon`. Mot de passe saisi par Lionel uniquement.
+- NAS : `ssh pixel_admin@192.168.2.128` (réseau local), dossier `/volume1/docker/leon`. Mot de passe saisi par Lionel uniquement. Commandes : `/usr/local/bin/docker` et `/usr/local/bin/docker-compose`, avec sudo. Ne jamais utiliser `--remove-orphans` : le conteneur `cloudflared` (accès public) est hors du fichier compose et serait supprimé.
+- Supabase : projet LEON accessible à l'orchestration par connecteur (lecture, SQL).
 - Services : Supabase (comptes et métadonnées), GitHub Actions, Cloudflare Tunnel, Sentry.
 
 ## Constats d'audit utiles pour la suite
