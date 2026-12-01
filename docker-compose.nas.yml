@@ -79,6 +79,10 @@ services:
       - WATCHTOWER_CLEANUP=true
       # Surveiller uniquement le container leon
       - WATCHTOWER_SCOPE=leon
+      # Run the pre-update hook declared in the LEON image (scripts/pre-update.sh):
+      # the update is postponed to the next poll while somebody is watching.
+      # Without this setting the hook is ignored and updates cut playback.
+      - WATCHTOWER_LIFECYCLE_HOOKS=true
       # Utiliser le fichier de config Docker pour l'auth
       - DOCKER_CONFIG=/
       # Notifications (optionnel - décommenter si tu veux des notifs)
