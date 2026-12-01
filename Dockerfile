@@ -85,8 +85,17 @@ COPY --from=builder --chown=leon:leon /app/public ./public
 COPY --from=builder --chown=leon:leon /app/.next/standalone ./
 COPY --from=builder --chown=leon:leon /app/.next/static ./.next/static
 
+# Watchtower pre-update hook (postpones the update while somebody is watching)
+COPY --from=builder --chown=leon:leon /app/scripts/pre-update.sh ./scripts/pre-update.sh
+
 # Permissions
-RUN chown -R leon:leon /app
+RUN chown -R leon:leon /app && chmod 755 /app/scripts/pre-update.sh
+
+# Read by Watchtower when WATCHTOWER_LIFECYCLE_HOOKS=true: the script runs in
+# the running container before each update; exit code 75 postpones the update
+# to the next poll. Timeout is in minutes (the script itself gives up after 10 s).
+LABEL com.centurylinklabs.watchtower.lifecycle.pre-update="/app/scripts/pre-update.sh"
+LABEL com.centurylinklabs.watchtower.lifecycle.pre-update-timeout="1"
 
 USER leon
 

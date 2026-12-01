@@ -59,3 +59,19 @@
 - Décision : deux comptes dédiés aux tests automatiques, `e2e-user@leon.direct` (simple utilisateur) et `e2e-admin@leon.direct` (administrateur dans les tests seulement, jamais dans la liste des administrateurs de la production). Mots de passe aléatoires, conservés uniquement dans les secrets GitHub et dans le fichier local `.env.test`.
 - Pourquoi : l'ancien compte unique `test@test.com` était administrateur sur la production et empêchait de tester le refus d'accès d'un non-administrateur.
 - Prise par : orchestration, compte supprimé par Lionel.
+
+## 2026-12-01 : mise à jour de LEON quand personne ne regarde
+- Décision : plutôt qu'une mise à jour à heure fixe la nuit, Watchtower interroge LEON avant chaque mise à jour et la reporte de 5 minutes en 5 minutes tant qu'une lecture est en cours. Un transcodage en cours ne bloque pas la mise à jour.
+- Pourquoi : aucun spectateur coupé, sans attendre la nuit pour voir une correction en ligne. Bloquer sur les transcodages, qui durent des heures, empêcherait toute mise à jour.
+- Prise par : orchestration.
+
+## 2026-12-01 : qui fusionne
+- Décision : la session fusionne elle-même quand les tests sont verts, sauf pour les changements sensibles où Lionel garde le clic après relecture de l'orchestration.
+- Pourquoi : pas besoin de réglage GitHub particulier, et le garde-fou humain reste là où une erreur toucherait tout le monde.
+- Prise par : Lionel, sur proposition de l'orchestration.
+
+## 2026-12-01 : détails de la mise à jour quand personne ne regarde (AUTO-1)
+- Décision : LEON se déclare « occupé » pendant 3 minutes après le dernier morceau ou flux vidéo servi à un utilisateur connecté (lecture normale, lecture directe et changement de piste audio). Le test de santé public n'ajoute que la version et ce oui/non, rien sur les personnes ni sur les films. Si LEON ne répond pas, la mise à jour passe.
+- Pourquoi : 3 minutes couvrent largement l'écart entre deux morceaux, sans bloquer longtemps après la fin d'un film. Une application en panne doit pouvoir être réparée par une mise à jour.
+- Constat : Watchtower 1.7.1 reporte la mise à jour pour tout code de sortie non nul du script (et s'il dépasse son délai), pas seulement pour le code 75, contrairement à sa documentation. Le script est donc écrit pour ne jamais sortir autrement que par 0 ou 75.
+- Prise par : session B.

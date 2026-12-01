@@ -9,6 +9,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin, requireAuth, authErrorResponse } from '@/lib/api-auth'
+import { getPlaybackActivityTracker } from '@/lib/playback-activity'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
@@ -26,6 +27,9 @@ export async function GET(request: NextRequest) {
   if (!authResult.user) {
     return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
   }
+
+  // Somebody is watching: the health probe reports LEON as busy.
+  getPlaybackActivityTracker().markMediaServed()
 
   const startTime = Date.now()
   const searchParams = request.nextUrl.searchParams
