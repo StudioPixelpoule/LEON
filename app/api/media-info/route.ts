@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 import { spawn } from 'child_process'
 import { existsSync } from 'fs'
 import { readFile } from 'fs/promises'
@@ -116,6 +117,12 @@ function getPreTranscodedDir(filepath: string): { dir: string; found: boolean } 
 }
 
 export async function GET(request: NextRequest) {
+  // Signed-in users only
+  const authResult = await requireAuth(request)
+  if (!authResult.user) {
+    return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
+  }
+
   const searchParams = request.nextUrl.searchParams
   const filepathRaw = searchParams.get('path')
 

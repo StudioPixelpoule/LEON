@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 import { readFile, access } from 'fs/promises'
 import { constants } from 'fs'
 import path from 'path'
@@ -11,6 +12,12 @@ export const dynamic = 'force-dynamic'
  * Cherche un fichier .srt/.fr.srt/.en.srt à côté de la vidéo
  */
 export async function GET(request: NextRequest) {
+  // Signed-in users only
+  const authResult = await requireAuth(request)
+  if (!authResult.user) {
+    return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
+  }
+
   const searchParams = request.nextUrl.searchParams
   const filepathRaw = searchParams.get('path')
   const lang = searchParams.get('lang') || 'fr' // Langue par défaut : français

@@ -15,7 +15,12 @@ import fileWatcher from '@/lib/file-watcher'
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
-  // GET est public pour afficher les stats dans le dashboard
+  // Admins only
+  const authResult = await requireAdmin(request)
+  if (!authResult.user) {
+    return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
+  }
+
   try {
     const searchParams = request.nextUrl.searchParams
     const quick = searchParams.get('quick') === 'true'

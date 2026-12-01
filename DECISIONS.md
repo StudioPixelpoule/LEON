@@ -29,3 +29,33 @@
 - Décision : l'admin et le front de LEON suivent l'identité graphique Pixel Poule (compétence `brand-pixel-poule`).
 - Pourquoi : cohérence avec la marque, et fin de la palette actuelle de l'admin (87 couleurs, accents vert, bleu, orange, violet).
 - Prise par : Lionel.
+
+## 2026-12-01 : circuit de livraison
+- Décision : chaque tâche est livrée par une pull request depuis une branche à part. Les tests automatiques tournent dessus, Lionel fusionne lui-même. Chaque tâche commence par enregistrer les fichiers de suivi en attente.
+- Pourquoi : rien n'arrive en production sans tests verts, et le dossier de travail ne reste jamais dans un état intermédiaire.
+- Prise par : orchestration.
+
+## 2026-12-01 : vérification de la connexion (tâche A2)
+- Décision : la connexion est vérifiée auprès de Supabase une fois, puis gardée en mémoire 5 minutes. Pour la lecture des vidéos, une connexion vérifiée reste valable 4 heures.
+- Pourquoi : sans mémoire, chaque morceau de vidéo déclencherait un appel extérieur (environ un par seconde et par spectateur). Les 4 heures évitent qu'un film soit coupé si la connexion expire en cours de route. Contrepartie acceptée : un accès retiré peut rester actif jusqu'à 4 heures pour la lecture.
+- Prise par : orchestration, à confirmer par Lionel.
+
+## 2026-12-01 : ajout des utilisateurs
+- Décision : l'inscription publique est fermée. Les nouveaux utilisateurs sont invités depuis l'admin de LEON (invitation par courriel, la personne choisit son mot de passe), pas depuis Supabase.
+- Pourquoi : Lionel veut un moyen simple et sûr, au même endroit que le reste de la gestion.
+- Prise par : Lionel.
+
+## 2026-12-01 : chiffrement
+- Décision : « Toujours utiliser HTTPS » activé dans Cloudflare.
+- Pourquoi : le site répondait aussi en http, un mot de passe pouvait circuler en clair.
+- Prise par : Lionel, sur recommandation de l'orchestration.
+
+## 2026-12-01 : automatisation du circuit
+- Décision : après A2, automatiser la fusion quand les tests sont verts, limiter la mise à jour de LEON à la nuit, ajouter un contrôle automatique après chaque mise en ligne, et laisser la session remettre le dossier à jour. Lionel garde un clic de validation sur les changements sensibles (connexion, données).
+- Pourquoi : trop d'étapes manuelles pour Lionel, et le circuit a fait ses preuves.
+- Prise par : Lionel, sur proposition de l'orchestration.
+
+## 2026-12-01 : comptes de test
+- Décision : deux comptes dédiés aux tests automatiques, `e2e-user@leon.direct` (simple utilisateur) et `e2e-admin@leon.direct` (administrateur dans les tests seulement, jamais dans la liste des administrateurs de la production). Mots de passe aléatoires, conservés uniquement dans les secrets GitHub et dans le fichier local `.env.test`.
+- Pourquoi : l'ancien compte unique `test@test.com` était administrateur sur la production et empêchait de tester le refus d'accès d'un non-administrateur.
+- Prise par : orchestration, compte supprimé par Lionel.

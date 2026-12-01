@@ -10,6 +10,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 
 export const dynamic = 'force-dynamic'
 import path from 'path'
@@ -209,6 +210,12 @@ export async function OPTIONS() {
 }
 
 export async function GET(request: NextRequest) {
+  // Signed-in users only
+  const authResult = await requireAuth(request)
+  if (!authResult.user) {
+    return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
+  }
+
   try {
     const searchParams = request.nextUrl.searchParams
     const filepathRaw = searchParams.get('path')

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 import { spawn } from 'child_process'
 import { validateMediaPath } from '@/lib/path-validator'
 
@@ -6,6 +7,13 @@ import { validateMediaPath } from '@/lib/path-validator'
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
+  // Signed-in users only. Media route: a verified session keeps playing
+  // through the playback grace period (see lib/auth-cache.ts).
+  const authResult = await requireAuth(request, { allowPlaybackGrace: true })
+  if (!authResult.user) {
+    return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
+  }
+
   const startTime = Date.now()
   const searchParams = request.nextUrl.searchParams
   const filepathRaw = searchParams.get('path')
@@ -103,10 +111,19 @@ export async function GET(request: NextRequest) {
         action: 'fallback vers sous-titres externes/téléchargement'
       })
       
+      // The fallback routes below require a session too: these server-side
+      // calls carry no cookie of their own, so forward the caller's credentials.
+      const internalAuthHeaders: Record<string, string> = {}
+      const callerCookie = request.headers.get('cookie')
+      const callerAuthorization = request.headers.get('authorization')
+      if (callerCookie) internalAuthHeaders.cookie = callerCookie
+      if (callerAuthorization) internalAuthHeaders.authorization = callerAuthorization
+
       // 🔄 FALLBACK 1 : Chercher des sous-titres SRT externes
       console.log(`[${new Date().toISOString()}] [SUBTITLES] 🔍 Recherche sous-titres externes`)
       const externalResponse = await fetch(
-        `${request.nextUrl.origin}/api/subtitles/external?path=${encodeURIComponent(filepath)}&lang=fr`
+        `${request.nextUrl.origin}/api/subtitles/external?path=${encodeURIComponent(filepath)}&lang=fr`,
+        { headers: internalAuthHeaders }
       )
       
       if (externalResponse.ok) {
@@ -124,7 +141,8 @@ export async function GET(request: NextRequest) {
       // 🔄 FALLBACK 2 : Télécharger automatiquement depuis OpenSubtitles
       console.log(`[${new Date().toISOString()}] [SUBTITLES] 📥 Tentative téléchargement OpenSubtitles`)
       const searchResponse = await fetch(
-        `${request.nextUrl.origin}/api/subtitles/search?path=${encodeURIComponent(filepath)}&lang=fra`
+        `${request.nextUrl.origin}/api/subtitles/search?path=${encodeURIComponent(filepath)}&lang=fra`,
+        { headers: internalAuthHeaders }
       )
       
       if (searchResponse.ok) {
@@ -136,7 +154,8 @@ export async function GET(request: NextRequest) {
           
           // Recharger les sous-titres externes maintenant qu'ils ont été téléchargés
           const retryExternal = await fetch(
-            `${request.nextUrl.origin}${searchData.redirectTo}`
+            `${request.nextUrl.origin}${searchData.redirectTo}`,
+            { headers: internalAuthHeaders }
           )
           
           if (retryExternal.ok) {

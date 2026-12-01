@@ -5,6 +5,7 @@
  */
 
 import { NextResponse } from 'next/server'
+import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
@@ -23,6 +24,12 @@ const opensubtitles = new OpenSubtitlesApi({
 })
 
 export async function POST(request: Request) {
+  // Signed-in users only
+  const authResult = await requireAuth(request)
+  if (!authResult.user) {
+    return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
+  }
+
   try {
     const { filename, outputPath } = await request.json()
     

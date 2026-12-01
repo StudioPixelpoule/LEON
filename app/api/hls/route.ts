@@ -8,6 +8,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { requireAdmin, requireAuth, authErrorResponse } from '@/lib/api-auth'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
@@ -19,6 +20,13 @@ import { validateMediaPath } from '@/lib/path-validator'
 import { getPreTranscodedDir, hasPreTranscoded, servePreTranscoded } from '@/lib/hls/pre-transcoded'
 
 export async function GET(request: NextRequest) {
+  // Signed-in users only. Media route: a verified session keeps playing
+  // through the playback grace period (see lib/auth-cache.ts).
+  const authResult = await requireAuth(request, { allowPlaybackGrace: true })
+  if (!authResult.user) {
+    return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
+  }
+
   const startTime = Date.now()
   const searchParams = request.nextUrl.searchParams
 
@@ -78,6 +86,12 @@ export async function GET(request: NextRequest) {
 
 // Nettoyer les anciens fichiers HLS temporaires
 export async function DELETE(request: NextRequest) {
+  // Admins only
+  const authResult = await requireAdmin(request)
+  if (!authResult.user) {
+    return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
+  }
+
   const searchParams = request.nextUrl.searchParams
   const filepath = searchParams.get('path')
 
