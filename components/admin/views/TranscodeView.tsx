@@ -14,7 +14,7 @@ import {
 import { useAdminToast } from '@/components/admin/Toast/Toast'
 import { useTranscodeQueue } from '@/components/admin/hooks/useTranscodeQueue'
 import { useTranscodeActions } from '@/components/admin/hooks/useTranscodeActions'
-import { TranscodeStatsCard, ActiveJobsDisplay } from '@/components/admin/components/TranscodeStats'
+import { TranscodeStatsCard, ActiveJobsDisplay, transcodeStatusLabel } from '@/components/admin/components/TranscodeStats'
 import { TranscodeQueueList } from '@/components/admin/components/TranscodeQueueList'
 import { formatDate } from '@/components/admin/utils/formatters'
 import type { TranscodeJob } from '@/components/admin/hooks/useTranscodeQueue'
@@ -114,8 +114,8 @@ export function TranscodeView() {
       {/* Status */}
       <div className={styles.systemStatus}>
         <div className={styles.statusItem}>
-          <span className={`${styles.statusDot} ${stats?.isRunning && !stats?.isPaused ? styles.active : ''}`} />
-          <span>Transcodage: {stats?.isRunning ? (stats?.isPaused ? 'Pause' : 'Actif') : 'Arrêté'}</span>
+          <span className={`${styles.statusDot} ${stats?.isRunning && !stats?.isPaused && !stats?.suspendedForPlayback ? styles.active : ''}`} />
+          <span>Transcodage: {transcodeStatusLabel(stats)}</span>
         </div>
         <div className={styles.statusItem}>
           <span className={`${styles.statusDot} ${watcher?.isWatching ? styles.active : ''}`} />

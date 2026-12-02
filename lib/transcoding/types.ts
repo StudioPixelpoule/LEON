@@ -46,6 +46,8 @@ export interface TranscodeStats {
   maxConcurrent?: number
   isRunning: boolean
   isPaused: boolean
+  /** A conversion is frozen, or held back before its start, because somebody is watching. */
+  suspendedForPlayback: boolean
   estimatedTimeRemaining?: number
   diskUsage?: string
   autoStartEnabled: boolean
