@@ -92,13 +92,14 @@ async function openUsersView(
 }
 
 test.describe('Invitations - acces a la route', () => {
-  test('sans connexion, la route renvoie vers la connexion', async ({ playwright }) => {
+  test('sans connexion, la route refuse sans rediriger', async ({ playwright }) => {
     const anonymous = await playwright.request.newContext({ storageState: { cookies: [], origins: [] } })
     try {
       const response = await anonymous.post(INVITATIONS_URL, { data: {}, maxRedirects: 0, failOnStatusCode: false })
-      // The middleware answers first: redirect to the login page
-      expect(response.status()).toBe(307)
-      expect(response.headers().location).toContain('/login')
+      // The middleware answers first: a plain refusal, an API caller cannot follow a redirect to a page
+      expect(response.status()).toBe(401)
+      expect(response.headers().location).toBeUndefined()
+      expect((await response.json()).authenticated).toBe(false)
     } finally {
       await anonymous.dispose()
     }
