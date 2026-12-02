@@ -261,3 +261,23 @@
 - Décision : LEON s'adapte aux noms de fichiers tels qu'ils sont sur le NAS, en cherchant sous les deux écritures possibles d'un accent. Aucun fichier ni dossier n'est renommé, la base n'est pas modifiée.
 - Pourquoi : renommer 48 fichiers et leurs dossiers transcodés sur une machine en production est plus risqué qu'une recherche tolérante, et le défaut reviendrait au prochain film copié depuis un Mac.
 - Prise par : orchestration.
+
+## 2026-12-02 : recherche des fichiers sous les deux écritures d'un accent (ACCENTS)
+- Décision : le contrôle des chemins n'impose plus d'écriture. Il essaie le chemin tel que reçu, puis les deux écritures, et retient celle qui existe sur le disque. La recherche du dossier transcodé fait de même, dans une seule fonction partagée. Chaque écriture essayée passe les mêmes contrôles de sécurité. La route vidéo garde le chemin tel que reçu et ne touche pas au disque pour le valider.
+- Pourquoi : le 5 février 2026, une écriture avait été imposée à la place de l'autre, ce qui avait réparé certains films et cassé les autres.
+- Prise par : session I, cadrage de l'orchestration.
+
+## 2026-12-02 : les tests unitaires tournent sur GitHub
+- Décision : les tests unitaires sont lancés sur chaque pull request, avant les tests de bout en bout.
+- Pourquoi : ils ne tournaient qu'en local. Or un Mac ne distingue pas les deux écritures d'un accent : certains tests ne prouvent quelque chose que sous Linux.
+- Prise par : session I, acceptée par l'orchestration.
+
+## 2026-12-02 : LECTURE-2 resserrée, la durée devient LECTURE-2B
+- Décision : LECTURE-2 ne traite que le comportement du lecteur face aux erreurs et ses réglages. La durée du film sans analyse du fichier d'origine devient LECTURE-2B.
+- Pourquoi : ce sont deux livrables distincts, à essayer séparément sur ordinateur et sur télé.
+- Prise par : orchestration.
+
+## 2026-12-02 : erreurs définitives et erreurs passagères du lecteur
+- Décision : un morceau absent du disque reçoit la réponse « introuvable », et le lecteur s'arrête vite avec un message clair au lieu d'insister deux à trois minutes. Une coupure de réseau ou une réponse d'indisponibilité passagère (redémarrage de LEON) est retentée avec patience, pendant une minute environ.
+- Pourquoi : les films sont tous prêts à l'avance, un morceau absent ne viendra jamais. En revanche une mise à jour de LEON ou un Wi-Fi capricieux ne doivent pas couper un film.
+- Prise par : orchestration.

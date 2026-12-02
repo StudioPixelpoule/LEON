@@ -7,7 +7,8 @@
  * - Event listeners vidéo (timeupdate, play, pause, seeking, error, etc.)
  * - Chargement des infos média (durée, pistes audio/sous-titres)
  * - Gestion du buffer adaptatif et autoplay
- * - Récupération d'erreur réseau/média
+ * - Erreurs de chargement : la décision (réessayer ou non, après quel délai)
+ *   vient de lib/playback-retry.ts, ce hook l'applique
  * - État de lecture (isPlaying, currentTime, duration, buffered, etc.)
  * - Gestion MP4 direct (pistes natives Safari, sous-titres)
  * - Preloader de segments HLS
@@ -15,8 +16,16 @@
 
 import { useState, useRef, useEffect, useCallback, type MutableRefObject, type Dispatch, type SetStateAction } from 'react'
 import Hls from 'hls.js'
-import { selectHlsConfig } from '@/lib/hls-config'
-import { formatTime } from '../utils/timeUtils'
+import type { ErrorData } from 'hls.js'
+import { HLS_PLAYBACK_CONFIG, getRecoveryConfig } from '@/lib/hls-config'
+import {
+  PLAYBACK_ERROR_MESSAGES,
+  decideRetry,
+  describeHlsLoadFailure,
+  isTransientFailure,
+  mediaElementErrorReason,
+  type GiveUpReason,
+} from '@/lib/playback-retry'
 import type { AudioTrack, SubtitleTrack, PlayerPreferences, VideoElementWithAudioTracks } from '../types'
 
 // Callbacks regroupés (utilisés via ref pour toujours être à jour)
@@ -40,11 +49,12 @@ interface VideoCoreCallbacks {
 interface UseVideoCoreOptions {
   src: string
   initialPreferences?: PlayerPreferences
-  connectionQuality: string
 
   // Refs partagés (créés dans le parent)
   videoRef: React.RefObject<HTMLVideoElement | null>
   hlsRef: MutableRefObject<Hls | null>
+  // Set by this hook: gives its load-failure handling to an HLS.js instance created elsewhere
+  hlsRecoveryRef: MutableRefObject<((hls: Hls) => void) | null>
 
   // Ref et callback partagés (créés dans le parent)
   currentVideoUrl: MutableRefObject<string>
@@ -89,14 +99,16 @@ interface UseVideoCoreReturn {
   getAudioTrack: () => string
   handlePlayPause: () => void
   handleSkip: (seconds: number) => void
+  /** Start again where playback stopped. False when HLS.js is not in charge of this video. */
+  retryPlayback: () => boolean
 }
 
 export function useVideoCore({
   src,
   initialPreferences,
-  connectionQuality,
   videoRef,
   hlsRef,
+  hlsRecoveryRef,
   currentVideoUrl,
   getFilepath,
   audioTracksRef,
@@ -121,7 +133,6 @@ export function useVideoCore({
   const [isPreTranscoded, setIsPreTranscoded] = useState<boolean>(false)
 
   // === REFS INTERNES ===
-  const retryCountRef = useRef(0)
   const realDurationRef = useRef<number>(0)
   const lastKnownPositionRef = useRef<number>(0)
   const isRecoveringRef = useRef<boolean>(false)
@@ -129,10 +140,13 @@ export function useVideoCore({
   const bufferCheckIntervalRef = useRef<NodeJS.Timeout | null>(null)
   const lastTimeRef = useRef(0)
   
-  // Compteurs pour gestion intelligente des erreurs non-fatales
-  const nonFatalErrorCountRef = useRef(0)
-  const lastNonFatalErrorTimeRef = useRef(0)
+  // Counters for buffer incidents that HLS.js reports without stopping
+  const stallCountRef = useRef(0)
+  const lastBufferIncidentTimeRef = useRef(0)
   const bufferAppendErrorCountRef = useRef(0)
+
+  // Set by the main effect while HLS.js plays the video
+  const retryPlaybackRef = useRef<(() => boolean) | null>(null)
 
   // Ref pour callbacks (toujours à jour, pas de closure stale)
   const cbRef = useRef(callbacks)
@@ -152,6 +166,10 @@ export function useVideoCore({
       videoRef.current.play().catch(() => {})
     }
   }, [videoRef, isPlaying])
+
+  const retryPlayback = useCallback(() => {
+    return retryPlaybackRef.current ? retryPlaybackRef.current() : false
+  }, [])
 
   const handleSkip = useCallback((seconds: number) => {
     if (!videoRef.current) return
@@ -404,6 +422,8 @@ export function useVideoCore({
     if (!videoRef.current) return
 
     const video = videoRef.current
+    // Replaced below when HLS.js plays the video
+    let cancelPendingRetry: () => void = () => {}
     
     // Ne pas recharger si on est en train de changer de piste
     if (isChangingTrack.current) {
@@ -421,11 +441,224 @@ export function useVideoCore({
     
     if (isHLS) {
       if (Hls.isSupported()) {
-        const hlsConfig = selectHlsConfig({
-          isFirstLoad: true,
-          connectionQuality: connectionQuality as 'excellent' | 'good' | 'poor',
-        })
-        const hls = new Hls(hlsConfig)
+        // --- Load failures -------------------------------------------------
+        // HLS.js retries nothing by itself (see lib/hls-config.ts): a failed
+        // request ends as a fatal error, and lib/playback-retry.ts decides.
+
+        // The current run of consecutive failures. It ends when a load of the
+        // same kind as the last failure succeeds: a missing video segment must
+        // not look solved because the audio next to it keeps loading.
+        // Permanent and transient failures are counted apart: a refusal that
+        // comes after a network cut still gets its own two tries.
+        const failureRun = { permanent: 0, transient: 0, startedAt: 0, channel: '' }
+        const resetFailureRun = () => {
+          failureRun.permanent = 0
+          failureRun.transient = 0
+        }
+        // Recoveries after a decoding or internal error, within a short window
+        const playbackRecovery = { count: 0, lastAt: 0 }
+        let retryTimer: ReturnType<typeof setTimeout> | null = null
+
+        const clearRetryTimer = () => {
+          if (retryTimer) {
+            clearTimeout(retryTimer)
+            retryTimer = null
+          }
+        }
+        cancelPendingRetry = clearRetryTimer
+
+        const stopWithMessage = (reason: GiveUpReason) => {
+          clearRetryTimer()
+          video.pause()
+          cbRef.current.setError(PLAYBACK_ERROR_MESSAGES[reason])
+          cbRef.current.setIsLoading(false)
+        }
+
+        const channelOf = (data: ErrorData): string =>
+          data.frag ? `frag:${data.frag.type}` : `playlist:${data.context ? data.context.type : 'manifest'}`
+
+        const noteLoaded = (channel: string) => {
+          if (failureRun.channel === channel) {
+            resetFailureRun()
+          }
+        }
+
+        const applyPreferredAudio = (hls: Hls, context: string) => {
+          if (hls.audioTracks && hls.audioTracks.length > 1) {
+            const preferredIdx = selectedAudioRef.current
+            if (preferredIdx >= 0 && preferredIdx < hls.audioTracks.length && hls.audioTrack !== preferredIdx) {
+              console.log(`[PLAYER] ${context}: application piste audio préférée: ${preferredIdx} (${hls.audioTracks[preferredIdx]?.name || hls.audioTracks[preferredIdx]?.lang})`)
+              hls.audioTrack = preferredIdx
+            }
+          }
+        }
+
+        const handleLoadFailure = (hls: Hls, data: ErrorData) => {
+          const now = Date.now()
+          if (failureRun.permanent + failureRun.transient === 0) failureRun.startedAt = now
+          failureRun.channel = channelOf(data)
+
+          const failure = describeHlsLoadFailure(data.details, data.response?.code)
+          const attempt = isTransientFailure(failure) ? ++failureRun.transient : ++failureRun.permanent
+          const decision = decideRetry({ failure, attempt, elapsedMs: now - failureRun.startedAt })
+          const status = data.response?.code || 'sans réponse'
+
+          if (!decision.retry) {
+            console.error(`[PLAYER] Abandon après ${attempt} essai(s): ${data.details} (${status})`)
+            stopWithMessage(decision.reason)
+            return
+          }
+
+          console.warn(`[PLAYER] ${data.details} (${status}), essai ${attempt}, nouvel essai dans ${decision.delayMs}ms`)
+          const reloadManifest = failureRun.channel === 'playlist:manifest'
+          clearRetryTimer()
+          retryTimer = setTimeout(() => {
+            retryTimer = null
+            if (hlsRef.current !== hls) return
+            if (reloadManifest) {
+              hls.loadSource(currentVideoUrl.current)
+            } else {
+              // Resumes from the current position, what is already buffered is kept
+              hls.startLoad()
+            }
+          }, decision.delayMs)
+        }
+
+        // Start again with a new HLS.js instance, at a given position
+        const rebuild = (position: number, resume: boolean) => {
+          clearRetryTimer()
+          if (bufferCheckIntervalRef.current) {
+            clearInterval(bufferCheckIntervalRef.current)
+            bufferCheckIntervalRef.current = null
+          }
+          if (hlsRef.current) {
+            hlsRef.current.destroy()
+          }
+          resetFailureRun()
+          isRecoveringRef.current = true
+          console.log(`[PLAYER] Reprise de la lecture à ${position.toFixed(1)}s`)
+
+          const newHls = new Hls(getRecoveryConfig(position))
+          hlsRef.current = newHls
+
+          if (position <= 5) {
+            video.currentTime = 0
+            video.load()
+          }
+
+          watchLoading(newHls)
+          newHls.on(Hls.Events.MANIFEST_PARSED, () => {
+            applyPreferredAudio(newHls, 'Reprise')
+            if (position > 5) {
+              video.currentTime = position
+            }
+            if (resume) {
+              video.play().catch(() => {
+                cbRef.current.setIsLoading(false)
+              })
+            }
+            setTimeout(() => {
+              isRecoveringRef.current = false
+            }, 2000)
+          })
+
+          newHls.loadSource(currentVideoUrl.current)
+          newHls.attachMedia(video)
+        }
+
+        // Fatal error that is not a load failure (decoding, internal error)
+        const recoverPlayback = (hls: Hls, data: ErrorData) => {
+          const now = Date.now()
+          if (now - playbackRecovery.lastAt > 30000) playbackRecovery.count = 0
+          playbackRecovery.lastAt = now
+          playbackRecovery.count++
+
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && playbackRecovery.count <= 2) {
+            console.log('[PLAYER] Tentative de récupération média...')
+            hls.recoverMediaError()
+          } else if (playbackRecovery.count <= 3) {
+            rebuild(lastKnownPositionRef.current || video.currentTime || 0, !video.paused)
+          } else {
+            stopWithMessage('unavailable')
+          }
+        }
+
+        // Buffer incidents that HLS.js reports without stopping
+        const handleBufferIncident = (hls: Hls, data: ErrorData) => {
+          const now = Date.now()
+
+          // Start counting again when the last incident is more than 30s old
+          if (now - lastBufferIncidentTimeRef.current > 30000) {
+            stallCountRef.current = 0
+            bufferAppendErrorCountRef.current = 0
+          }
+          lastBufferIncidentTimeRef.current = now
+
+          if (data.details === 'bufferStalledError') {
+            stallCountRef.current++
+            console.log(`[PLAYER] Buffer stall (${stallCountRef.current}/10)`)
+
+            // Après plusieurs stalls, tenter un nudge de position
+            if (stallCountRef.current >= 5) {
+              const bufferedEnd = video.buffered.length > 0
+                ? video.buffered.end(video.buffered.length - 1)
+                : 0
+              if (bufferedEnd > video.currentTime + 1) {
+                // Il y a du buffer devant nous, forcer un petit saut
+                console.log(`[PLAYER] Nudge +0.5s pour débloquer (buffer: ${bufferedEnd.toFixed(1)}s)`)
+                video.currentTime = Math.min(video.currentTime + 0.5, bufferedEnd - 0.5)
+                stallCountRef.current = 0
+              }
+            }
+
+            // Si trop de stalls consécutifs, essayer recoverMediaError
+            if (stallCountRef.current >= 10) {
+              console.warn('[PLAYER] Trop de stalls, tentative de récupération média...')
+              hls.recoverMediaError()
+              stallCountRef.current = 0
+            }
+          } else if (data.details === 'bufferAppendError') {
+            bufferAppendErrorCountRef.current++
+            console.log(`[PLAYER] Buffer append error (${bufferAppendErrorCountRef.current}/3)`)
+
+            // Les bufferAppendError surviennent souvent après un seek
+            // Après plusieurs erreurs, flush et relance
+            if (bufferAppendErrorCountRef.current >= 3) {
+              console.warn('[PLAYER] Flush buffer et récupération après bufferAppendErrors...')
+              hls.recoverMediaError()
+              bufferAppendErrorCountRef.current = 0
+            }
+          }
+        }
+
+        // Follow the loads and the errors of an HLS.js instance
+        const watchLoading = (hls: Hls) => {
+          hls.on(Hls.Events.MANIFEST_LOADED, () => noteLoaded('playlist:manifest'))
+          hls.on(Hls.Events.LEVEL_LOADED, () => noteLoaded('playlist:level'))
+          hls.on(Hls.Events.AUDIO_TRACK_LOADED, () => noteLoaded('playlist:audioTrack'))
+          hls.on(Hls.Events.FRAG_LOADED, (_event, data) => noteLoaded(`frag:${data.frag.type}`))
+
+          hls.on(Hls.Events.ERROR, (_event, data) => {
+            if (!data.fatal) {
+              handleBufferIncident(hls, data)
+              return
+            }
+            console.error('[PLAYER] Erreur HLS:', data.type, data.details)
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+              handleLoadFailure(hls, data)
+            } else {
+              recoverPlayback(hls, data)
+            }
+          })
+        }
+
+        hlsRecoveryRef.current = watchLoading
+        retryPlaybackRef.current = () => {
+          rebuild(lastKnownPositionRef.current || video.currentTime || 0, true)
+          return true
+        }
+
+        const hls = new Hls(HLS_PLAYBACK_CONFIG)
         hlsRef.current = hls
         
         if (lastKnownPositionRef.current === 0) {
@@ -433,34 +666,25 @@ export function useVideoCore({
           video.load()
         }
         
+        watchLoading(hls)
         hls.loadSource(currentVideoUrl.current)
         hls.attachMedia(video)
         
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          retryCountRef.current = 0
-          
           if (lastKnownPositionRef.current > 5 && video.currentTime < 5) {
             video.currentTime = lastKnownPositionRef.current
           }
           
           // Appliquer la piste audio préférée
-          if (hls.audioTracks && hls.audioTracks.length > 1) {
-            const preferredIdx = selectedAudioRef.current
-            if (preferredIdx >= 0 && preferredIdx < hls.audioTracks.length && hls.audioTrack !== preferredIdx) {
-              console.log(`[PLAYER] MANIFEST_PARSED: application piste audio préférée: ${preferredIdx} (${hls.audioTracks[preferredIdx]?.name || hls.audioTracks[preferredIdx]?.lang})`)
-              hls.audioTrack = preferredIdx
-            }
-          }
+          applyPreferredAudio(hls, 'MANIFEST_PARSED')
           
           if (bufferCheckIntervalRef.current) {
             clearInterval(bufferCheckIntervalRef.current)
             bufferCheckIntervalRef.current = null
           }
           
-          // Buffer adaptatif (pré-transcodé uniquement)
           setIsPreTranscoded(true)
           setMaxSeekableTime(Infinity)
-          console.log('[PLAYER] Fichier pré-transcodé détecté - scrubbing complet activé')
           
           let hasStarted = false
           
@@ -501,166 +725,6 @@ export function useVideoCore({
               })
             }
           }, 250)
-        })
-        
-        hls.on(Hls.Events.FRAG_LOADED, () => {})
-        
-        hls.on(Hls.Events.ERROR, (event, data) => {
-          console.error('[PLAYER] Erreur HLS:', data.type, data.details)
-          
-          const savedPosition = lastKnownPositionRef.current || video.currentTime || 0
-          const wasPlaying = !video.paused
-          
-          if (data.fatal) {
-            switch(data.type) {
-              case Hls.ErrorTypes.NETWORK_ERROR: {
-                console.log('[PLAYER] Erreur réseau détectée')
-                
-                const retryDelays = [1000, 3000, 5000, 10000]
-                const maxNetworkRetries = retryDelays.length
-                
-                if (retryCountRef.current >= maxNetworkRetries) {
-                  console.error(`[PLAYER] Maximum de tentatives atteint (${maxNetworkRetries})`)
-                  cbRef.current.setError(`Impossible de charger la vidéo après plusieurs tentatives. Position sauvegardée: ${formatTime(savedPosition)}`)
-                  cbRef.current.setIsLoading(false)
-                  return
-                }
-                
-                const delay = retryDelays[retryCountRef.current]
-                retryCountRef.current++
-                console.log(`[PLAYER] Retry ${retryCountRef.current}/${maxNetworkRetries} dans ${delay}ms`)
-                
-                setTimeout(() => {
-                  console.log('[PLAYER] Rechargement...')
-                  if (data.details === 'levelLoadError' || data.details === 'manifestLoadError') {
-                    hls.loadSource(currentVideoUrl.current)
-                  } else {
-                    hls.startLoad()
-                  }
-                }, delay)
-                break
-              }
-              case Hls.ErrorTypes.MEDIA_ERROR:
-                console.log('[PLAYER] Tentative de récupération média...')
-                hls.recoverMediaError()
-                break
-              default: {
-                console.log(`[PLAYER] Rechargement complet dans 3s... (position: ${savedPosition.toFixed(1)}s)`)
-                isRecoveringRef.current = true
-                
-                setTimeout(() => {
-                  hls.destroy()
-                  
-                  const recoveryConfig = selectHlsConfig({
-                    isRecovery: true,
-                    startPosition: savedPosition,
-                  })
-                  const newHls = new Hls(recoveryConfig)
-                  hlsRef.current = newHls
-                  
-                  if (savedPosition <= 5) {
-                    video.currentTime = 0
-                    video.load()
-                  }
-                  
-                  newHls.loadSource(currentVideoUrl.current)
-                  newHls.attachMedia(video)
-                  
-                  newHls.on(Hls.Events.MANIFEST_PARSED, () => {
-                    console.log(`[PLAYER] Manifest rechargé, restauration position: ${savedPosition.toFixed(1)}s`)
-                    if (video && savedPosition > 5) {
-                      video.currentTime = savedPosition
-                      if (wasPlaying) {
-                        video.play().catch(() => {})
-                      }
-                    }
-                    retryCountRef.current = 0
-                    setTimeout(() => {
-                      isRecoveringRef.current = false
-                    }, 2000)
-                  })
-                }, 3000)
-                break
-              }
-            }
-          } else {
-            // === Gestion intelligente des erreurs non-fatales ===
-            const now = Date.now()
-            
-            // Réinitialiser le compteur si la dernière erreur date de plus de 30s
-            if (now - lastNonFatalErrorTimeRef.current > 30000) {
-              nonFatalErrorCountRef.current = 0
-              bufferAppendErrorCountRef.current = 0
-            }
-            lastNonFatalErrorTimeRef.current = now
-            
-            if (data.details === 'bufferStalledError') {
-              nonFatalErrorCountRef.current++
-              console.log(`[PLAYER] Buffer stall (${nonFatalErrorCountRef.current}/10)`)
-              
-              // Après plusieurs stalls, tenter un nudge de position
-              if (nonFatalErrorCountRef.current >= 5 && video) {
-                const bufferedEnd = video.buffered.length > 0 
-                  ? video.buffered.end(video.buffered.length - 1) 
-                  : 0
-                if (bufferedEnd > video.currentTime + 1) {
-                  // Il y a du buffer devant nous, forcer un petit saut
-                  console.log(`[PLAYER] Nudge +0.5s pour débloquer (buffer: ${bufferedEnd.toFixed(1)}s)`)
-                  video.currentTime = Math.min(video.currentTime + 0.5, bufferedEnd - 0.5)
-                  nonFatalErrorCountRef.current = 0
-                }
-              }
-              
-              // Si trop de stalls consécutifs, essayer recoverMediaError
-              if (nonFatalErrorCountRef.current >= 10 && hls) {
-                console.warn('[PLAYER] Trop de stalls, tentative de récupération média...')
-                hls.recoverMediaError()
-                nonFatalErrorCountRef.current = 0
-              }
-              
-            } else if (data.details === 'fragLoadError' || data.details === 'fragLoadTimeOut') {
-              nonFatalErrorCountRef.current++
-              const httpStatus = data.response?.code
-              
-              if (httpStatus === 503) {
-                // Serveur dit "pas encore prêt" (Retry-After) — comportement attendu
-                console.log(`[PLAYER] Segment en attente (503), retry automatique HLS.js`)
-              } else if (httpStatus === 502) {
-                console.log(`[PLAYER] Segment indisponible (502), retry automatique`)
-              } else {
-                console.log(`[PLAYER] Fragment non chargé (${httpStatus || '?'}), ${nonFatalErrorCountRef.current}/15`)
-              }
-              
-              // Si trop d'erreurs consécutives de fragments : forcer rechargement HLS
-              if (nonFatalErrorCountRef.current >= 15 && hls) {
-                console.warn('[PLAYER] Trop d\'erreurs fragments, rechargement stream...')
-                const currentPos = lastKnownPositionRef.current || video.currentTime || 0
-                hls.stopLoad()
-                setTimeout(() => {
-                  hls.startLoad(currentPos)
-                  nonFatalErrorCountRef.current = 0
-                }, 2000)
-              }
-              
-            } else if (data.details === 'bufferAppendError') {
-              bufferAppendErrorCountRef.current++
-              console.log(`[PLAYER] Buffer append error (${bufferAppendErrorCountRef.current}/5)`)
-              
-              // Les bufferAppendError surviennent souvent après un seek
-              // Après plusieurs erreurs, flush et relance
-              if (bufferAppendErrorCountRef.current >= 3 && hls) {
-                console.warn('[PLAYER] Flush buffer et récupération après bufferAppendErrors...')
-                hls.recoverMediaError()
-                bufferAppendErrorCountRef.current = 0
-              }
-              
-            } else if (data.details === 'levelLoadError') {
-              console.warn('[PLAYER] Erreur chargement playlist (non-fatal):', data.response?.code)
-              if (data.response?.code === 500) {
-                console.warn('[PLAYER] Serveur retourne 500 - possible FFmpeg mort')
-              }
-            }
-          }
         })
       } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
         // Safari support natif HLS
@@ -809,44 +873,7 @@ export function useVideoCore({
     const handleError = () => {
       if (video.error) {
         console.error('[PLAYER] Erreur vidéo:', video.error)
-        let msg = 'Erreur de lecture'
-        
-        switch(video.error.code) {
-          case 1:
-            msg = 'Chargement interrompu'
-            break
-          case 2:
-            msg = 'Erreur réseau - Vérifiez votre connexion'
-            break
-          case 3:
-            msg = 'Erreur de décodage - Format vidéo incompatible'
-            break
-          case 4:
-            if (retryCountRef.current >= 3) {
-              console.error('[PLAYER] Échec après 3 tentatives')
-              msg = 'Format vidéo non supporté. Le transcodage a échoué.'
-              cbRef.current.setError(msg)
-              cbRef.current.setIsLoading(false)
-              return
-            }
-            
-            retryCountRef.current++
-            msg = 'Format non supporté - Transcodage en cours...'
-            
-            setTimeout(() => {
-              if (video.src && !video.src.includes('blob:')) {
-                video.load()
-                tryAutoplay()
-              } else {
-                console.error('[PLAYER] URL blob invalide, arrêt des tentatives')
-                cbRef.current.setError('Erreur de lecture vidéo. Veuillez réessayer.')
-                cbRef.current.setIsLoading(false)
-              }
-            }, 2000)
-            return
-        }
-        
-        cbRef.current.setError(msg)
+        cbRef.current.setError(PLAYBACK_ERROR_MESSAGES[mediaElementErrorReason(video.error.code)])
       }
       cbRef.current.setIsLoading(false)
     }
@@ -866,6 +893,9 @@ export function useVideoCore({
     video.addEventListener('error', handleError)
 
     return () => {
+      cancelPendingRetry()
+      retryPlaybackRef.current = null
+      hlsRecoveryRef.current = null
       if (bufferCheckIntervalRef.current) {
         clearInterval(bufferCheckIntervalRef.current)
         bufferCheckIntervalRef.current = null
@@ -911,6 +941,7 @@ export function useVideoCore({
     realDurationRef,
     getAudioTrack,
     handlePlayPause,
-    handleSkip
+    handleSkip,
+    retryPlayback
   }
 }

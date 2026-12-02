@@ -64,6 +64,7 @@ export default function SimpleVideoPlayer({
   const containerRef = useRef<HTMLDivElement>(null)
   const settingsMenuRef = useRef<HTMLDivElement>(null)
   const hlsRef = useRef<Hls | null>(null)
+  const hlsRecoveryRef = useRef<((hls: Hls) => void) | null>(null)
   const currentVideoUrl = useRef(src)
   
   // États partagés (setters utilisés par audio/subtitle managers ET videoCore)
@@ -92,6 +93,7 @@ export default function SimpleVideoPlayer({
   } = useAudioManager({
     videoRef: videoRef as React.RefObject<HTMLVideoElement | null>,
     hlsRef,
+    hlsRecoveryRef,
     src,
     getFilepath,
     currentVideoUrl,
@@ -131,7 +133,7 @@ export default function SimpleVideoPlayer({
     onError: setError,
     onCloseSettings: () => setShowSettingsMenu(false)
   })
-  // Résilience réseau (fournit connectionQuality utilisé par useVideoCore)
+  // Résilience réseau
   const { 
     isOnline, 
     connectionQuality, 
@@ -164,13 +166,13 @@ export default function SimpleVideoPlayer({
     maxSeekableTime, seekWarning, isPreTranscoded,
     setIsDragging, setSeekWarning, setMaxSeekableTime,
     realDurationRef, getAudioTrack,
-    handlePlayPause, handleSkip
+    handlePlayPause, handleSkip, retryPlayback
   } = useVideoCore({
     src,
     initialPreferences,
-    connectionQuality,
     videoRef: videoRef as React.RefObject<HTMLVideoElement | null>,
     hlsRef,
+    hlsRecoveryRef,
     currentVideoUrl,
     getFilepath,
     audioTracksRef,
@@ -354,11 +356,13 @@ export default function SimpleVideoPlayer({
   const handleRetry = useCallback(() => {
     setError(null)
     setIsLoading(true)
+    // HLS.js: start again where playback stopped. Otherwise reload the video element.
+    if (retryPlayback()) return
     if (videoRef.current) {
       videoRef.current.load()
       videoRef.current.play().catch(() => {})
     }
-  }, [])
+  }, [retryPlayback])
 
   return (
     <div 

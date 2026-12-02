@@ -11,12 +11,14 @@
 
 import { useState, useRef, useEffect, useCallback, type MutableRefObject } from 'react'
 import Hls from 'hls.js'
-import { HLS_BASE_CONFIG } from '@/lib/hls-config'
+import { HLS_PLAYBACK_CONFIG } from '@/lib/hls-config'
 import type { AudioTrack, VideoElementWithAudioTracks } from '../types'
 
 interface UseAudioManagerOptions {
   videoRef: React.RefObject<HTMLVideoElement | null>
   hlsRef: MutableRefObject<Hls | null>
+  // Load-failure handling of the player, applied to the HLS.js instance created here
+  hlsRecoveryRef: MutableRefObject<((hls: Hls) => void) | null>
   src: string
   getFilepath: () => string | null
   currentVideoUrl: MutableRefObject<string>
@@ -40,6 +42,7 @@ interface UseAudioManagerReturn {
 export function useAudioManager({
   videoRef,
   hlsRef,
+  hlsRecoveryRef,
   src,
   getFilepath,
   currentVideoUrl,
@@ -438,9 +441,9 @@ export function useAudioManager({
       
       // Recharger avec HLS.js
       if (Hls.isSupported()) {
-        // 🔧 PHASE 5: Config optimisée pour changement de piste
-        const hls = new Hls(HLS_BASE_CONFIG)
+        const hls = new Hls(HLS_PLAYBACK_CONFIG)
         hlsRef.current = hls
+        if (hlsRecoveryRef.current) hlsRecoveryRef.current(hls)
         
         // 🔧 Nettoyer l'état vidéo avant rechargement (mais garder currentPos pour le restaurer après)
         video.load()
@@ -474,7 +477,7 @@ export function useAudioManager({
         video.addEventListener('loadeddata', restorePlayback)
       }
     }
-  }, [videoRef, hlsRef, src, getFilepath, currentVideoUrl, onLoading, onError, onCloseSettings])
+  }, [videoRef, hlsRef, hlsRecoveryRef, src, getFilepath, currentVideoUrl, onLoading, onError, onCloseSettings])
 
   return {
     audioTracks,
