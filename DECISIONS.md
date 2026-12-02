@@ -92,3 +92,8 @@
 - Pourquoi : un utilisateur connecté pouvait lire, écraser ou supprimer la position d'un autre, et la table était ouverte à tous, même sans connexion. La clé de service est le choix le plus simple : c'est déjà celui des favoris et des demandes de médias.
 - Ordre imposé : déployer le code d'abord, appliquer la migration des règles d'accès ensuite. Dans l'autre ordre, la reprise de lecture cesserait de fonctionner.
 - Prise par : orchestration (cadrage), session B (choix de la clé de service).
+
+## 2026-12-01 : rangée « Continuer le visionnage »
+- Décision : un clic sur la jaquette reprend directement l'épisode ou le film à la position enregistrée ; un bouton i ouvre la fiche.
+- Pourquoi : une rangée qui s'appelle Continuer doit continuer, aujourd'hui il faut deux clics et retrouver le bon épisode.
+- Prise par : Lionel.
