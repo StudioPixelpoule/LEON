@@ -12,10 +12,13 @@ import {
   Clock,
   Trash2,
   Check,
-  X
+  X,
+  UserPlus,
+  Mail
 } from 'lucide-react'
 import { useAdminToast } from '@/components/admin/Toast/Toast'
 import { useUsers } from '@/components/admin/hooks/useUsers'
+import { InviteUserForm } from '@/components/admin/components/InviteUserForm'
 import { formatActivityDuration, formatPosition, formatUserDate } from '@/components/admin/utils/activityFormatters'
 import styles from '@/app/admin/admin.module.css'
 
@@ -26,13 +29,40 @@ export function UsersView() {
   const {
     users, loading, error,
     expandedUser, setExpandedUser,
-    deletingItem, refresh, deletePosition
+    deletingItem, refresh, deletePosition,
+    resendingInvitation, inviteUser, resendInvitation
   } = useUsers()
   const { addToast } = useAdminToast()
 
   // Confirmation inline : stocke le mediaId en attente de confirmation
   const [confirmDelete, setConfirmDelete] = useState<{ userId: string; mediaId: string; title: string } | null>(null)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const inviteButtonRef = useRef<HTMLButtonElement>(null)
   const lastRefreshRef = useRef(0)
+
+  const closeInvite = useCallback(() => {
+    setInviteOpen(false)
+    // Give the focus back to the button that opened the form
+    inviteButtonRef.current?.focus()
+  }, [])
+
+  const handleInvite = useCallback(async (email: string, firstName: string) => {
+    const result = await inviteUser(email, firstName)
+    if (result.ok) {
+      addToast('success', 'Invitation envoyée', 'La personne reçoit un courriel pour choisir son mot de passe.')
+      closeInvite()
+    }
+    return result
+  }, [inviteUser, addToast, closeInvite])
+
+  const handleResend = useCallback(async (userId: string) => {
+    const result = await resendInvitation(userId)
+    if (result.ok) {
+      addToast('success', 'Invitation renvoyée', 'Un nouveau courriel vient de partir. Le lien précédent ne fonctionne plus.')
+    } else {
+      addToast('error', 'Invitation non envoyée', result.message)
+    }
+  }, [resendInvitation, addToast])
 
   const handleRefresh = useCallback(() => {
     const now = Date.now()
@@ -79,10 +109,34 @@ export function UsersView() {
       <div className={styles.sectionHeader}>
         <div className={styles.sectionIcon}><Users size={20} /></div>
         <h2 className={styles.sectionTitle}>Utilisateurs ({users.length})</h2>
-        <button onClick={handleRefresh} className={styles.refreshBtn}>
-          <RefreshCw size={16} />
-        </button>
+        <div className={styles.inviteHeaderActions}>
+          <button
+            ref={inviteButtonRef}
+            type="button"
+            className={`${styles.btnPrimary} ${styles.btnSmall}`}
+            onClick={() => setInviteOpen(true)}
+            aria-expanded={inviteOpen}
+            aria-controls="invite-user-form"
+            disabled={inviteOpen}
+          >
+            <UserPlus size={16} aria-hidden="true" />
+            Inviter une personne
+          </button>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            className={styles.btnIcon}
+            aria-label="Actualiser la liste"
+            title="Actualiser la liste"
+          >
+            <RefreshCw size={16} aria-hidden="true" />
+          </button>
+        </div>
       </div>
+
+      {inviteOpen && (
+        <InviteUserForm onSubmit={handleInvite} onCancel={closeInvite} />
+      )}
 
       {/* Message d'erreur */}
       {error && (
@@ -167,7 +221,7 @@ export function UsersView() {
                 <div className={styles.userInfo}>
                   <div className={styles.userName}>
                     {user.display_name || user.email.split('@')[0]}
-                    {!user.email_confirmed && (
+                    {!user.email_confirmed && !user.invitation_pending && (
                       <span className={styles.unverifiedBadge} title="Email non vérifié">
                         <AlertCircle size={14} />
                       </span>
@@ -175,7 +229,14 @@ export function UsersView() {
                   </div>
                   <div className={styles.userEmail}>{user.email}</div>
                   <div className={styles.userMeta}>
-                    <span>Inscrit le {new Date(user.created_at).toLocaleDateString('fr-FR')}</span>
+                    {user.invitation_pending && user.invited_at ? (
+                      <span className={styles.invitedBadge}>
+                        <Mail size={12} aria-hidden="true" />
+                        Invitation envoyée le {new Date(user.invited_at).toLocaleDateString('fr-FR')}
+                      </span>
+                    ) : (
+                      <span>Inscrit le {new Date(user.created_at).toLocaleDateString('fr-FR')}</span>
+                    )}
                     {user.in_progress_count > 0 && (
                       <>
                         <span>•</span>
@@ -191,6 +252,24 @@ export function UsersView() {
                   </div>
                 </div>
                 <div className={styles.userLastActivity}>
+                  {user.invitation_pending && (
+                    <button
+                      type="button"
+                      className={`${styles.btnSecondary} ${styles.btnSmall}`}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handleResend(user.id)
+                      }}
+                      disabled={resendingInvitation === user.id}
+                    >
+                      {resendingInvitation === user.id ? (
+                        <RefreshCw size={14} className={styles.spin} aria-hidden="true" />
+                      ) : (
+                        <Mail size={14} aria-hidden="true" />
+                      )}
+                      Renvoyer l&apos;invitation
+                    </button>
+                  )}
                   {user.last_sign_in_at && (
                     <span className={styles.lastActivityBadge}>
                       Dernière connexion: {formatUserDate(user.last_sign_in_at)}
