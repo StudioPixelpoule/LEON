@@ -27,6 +27,8 @@ import { cleanupInProgress } from './cleanup-service'
 import { cleanupIncomplete as cleanupIncompleteService } from './cleanup-service'
 import { markAsTranscoded, syncTranscodedStatus as syncTranscodedStatusService } from './db-sync'
 import { transcodeFile as transcodeFileService } from './ffmpeg-executor'
+import { PlaybackSuspensionController } from './playback-suspension'
+import { getPlaybackActivityTracker } from '../playback-activity'
 import { listTranscoded as listTranscodedService, invalidateTranscodedCache } from './transcoded-lister'
 import { createDiskUsageTracker } from './disk-usage'
 import {
@@ -44,6 +46,12 @@ import {
 // Déclaration globale pour le singleton
 declare global {
   var __transcodingServiceSingleton: TranscodingService | undefined
+  var __leonTranscodeExitHook: (() => void) | undefined
+}
+
+/** One run of a job. `aborted` is set when it is paused, stopped or cancelled. */
+interface TranscodeRun {
+  aborted: boolean
 }
 
 class TranscodingService {
@@ -61,9 +69,36 @@ class TranscodingService {
   // Transcoded directory size: single-flight, low priority, see disk-usage.ts
   private readonly diskUsageTracker = createDiskUsageTracker({ directory: TRANSCODED_DIR })
 
+  // Freezes FFmpeg while somebody is watching, see playback-suspension.ts
+  private readonly suspension = new PlaybackSuspensionController({
+    isBusy: () => getPlaybackActivityTracker().isBusy()
+  })
+  private readonly activeRuns: Map<string, TranscodeRun> = new Map()
+
   constructor() {
     console.log('[TRANSCODE] Initialisation TranscodingService')
+    this.registerExitHook()
     this.init()
+  }
+
+  /**
+   * When the server exits, a frozen FFmpeg would stay frozen for ever: release
+   * and terminate it. One listener per process, whatever the number of reloads.
+   */
+  private registerExitHook(): void {
+    if (globalThis.__leonTranscodeExitHook) {
+      process.removeListener('exit', globalThis.__leonTranscodeExitHook)
+    }
+    const hook = (): void => this.suspension.terminateSuspended()
+    globalThis.__leonTranscodeExitHook = hook
+    process.on('exit', hook)
+  }
+
+  /** Interrupt a job on purpose: its run must not start another FFmpeg nor count as a failure. */
+  private abortRun(jobId: string): void {
+    const run = this.activeRuns.get(jobId)
+    if (run) run.aborted = true
+    this.activeRuns.delete(jobId)
   }
 
   // ─── Initialisation ─────────────────────────────────────────────────────
@@ -252,16 +287,20 @@ class TranscodingService {
     console.log('[TRANSCODE] Transcodage en pause')
 
     for (const [jobId, job] of this.activeJobs) {
+      const transcodingLockPath = path.join(job.outputDir, '.transcoding')
+      try { await rm(transcodingLockPath, { force: true }) } catch (error) {
+        console.warn('[TRANSCODE] Erreur suppression lock:', error instanceof Error ? error.message : error)
+      }
+      // Also covers a job still being analysed, before its FFmpeg has started.
+      this.abortRun(jobId)
       const process = this.activeProcesses.get(jobId)
       if (process) {
-        const transcodingLockPath = path.join(job.outputDir, '.transcoding')
-        try { await rm(transcodingLockPath, { force: true }) } catch (error) {
-          console.warn('[TRANSCODE] Erreur suppression lock:', error instanceof Error ? error.message : error)
-        }
+        // A frozen process ignores SIGTERM: it is released first.
+        this.suspension.release(jobId)
         process.kill('SIGTERM')
-        job.status = 'pending'
-        this.queue.unshift(job)
       }
+      job.status = 'pending'
+      this.queue.unshift(job)
     }
     this.activeJobs.clear()
     this.activeProcesses.clear()
@@ -285,8 +324,12 @@ class TranscodingService {
       try { await rm(transcodingLockPath, { force: true }) } catch (error) {
         console.warn('[TRANSCODE] Erreur suppression lock stop:', error instanceof Error ? error.message : error)
       }
+      this.abortRun(jobId)
       const process = this.activeProcesses.get(jobId)
-      if (process) process.kill('SIGKILL')
+      if (process) {
+        this.suspension.release(jobId)
+        process.kill('SIGKILL')
+      }
       job.status = 'pending'
       this.queue.unshift(job)
     }
@@ -307,9 +350,17 @@ class TranscodingService {
           continue
         }
 
+        if (this.queue.length === 0) break
+
+        // No conversion starts while somebody is watching.
+        const clear = await this.suspension.waitForClearance(() => this.isRunning && !this.isPaused)
+        if (!clear) break
+
         const job = this.queue.shift()
         if (!job) break
 
+        const run: TranscodeRun = { aborted: false }
+        this.activeRuns.set(job.id, run)
         this.activeJobs.set(job.id, job)
         job.status = 'transcoding'
         job.startedAt = new Date().toISOString()
@@ -321,19 +372,27 @@ class TranscodingService {
           await transcodeFileService(job, {
             setActiveProcess: (jobId, process) => {
               this.activeProcesses.set(jobId, process)
-            }
+              this.suspension.track(jobId, process)
+            },
+            isAborted: () => run.aborted,
+            getSuspendedMs: () => this.suspension.getSuspendedMs(job.id)
           })
 
-          job.status = 'completed'
-          job.completedAt = new Date().toISOString()
-          job.progress = 100
+          if (!run.aborted) {
+            job.status = 'completed'
+            job.completedAt = new Date().toISOString()
+            job.progress = 100
 
-          this.completedJobs.push(job)
-          if (this.completedJobs.length > 200) {
-            this.completedJobs = this.completedJobs.slice(-100)
+            this.completedJobs.push(job)
+            if (this.completedJobs.length > 200) {
+              this.completedJobs = this.completedJobs.slice(-100)
+            }
+            console.log(`[TRANSCODE] [Worker ${workerId}] Terminé: ${job.filename}`)
           }
-          console.log(`[TRANSCODE] [Worker ${workerId}] Terminé: ${job.filename}`)
         } catch (error) {
+          // Paused, stopped or cancelled on purpose: neither a failure nor a retry.
+          if (run.aborted) continue
+
           job.status = 'failed'
           job.error = error instanceof Error ? error.message : String(error)
           job.completedAt = new Date().toISOString()
@@ -360,8 +419,12 @@ class TranscodingService {
           console.error(`[TRANSCODE] [Worker ${workerId}] Échec: ${job.filename}`, error)
         }
 
-        this.activeJobs.delete(job.id)
-        this.activeProcesses.delete(job.id)
+        // An aborted run was already removed, and the job may have restarted since.
+        if (this.activeRuns.get(job.id) === run) {
+          this.activeRuns.delete(job.id)
+          this.activeJobs.delete(job.id)
+          this.activeProcesses.delete(job.id)
+        }
         await this.saveState()
       }
     }
@@ -395,6 +458,9 @@ class TranscodingService {
   }
 
   async cancelJob(jobId: string): Promise<boolean> {
+    this.abortRun(jobId)
+    // A frozen process ignores SIGTERM: it is released before being killed.
+    this.suspension.release(jobId)
     return cancelJobService(this.queueContext, jobId, this.activeProcesses)
   }
 
@@ -470,6 +536,7 @@ class TranscodingService {
       maxConcurrent: MAX_CONCURRENT_TRANSCODES,
       isRunning: this.isRunning,
       isPaused: this.isPaused,
+      suspendedForPlayback: this.suspension.isHoldingForPlayback(),
       estimatedTimeRemaining,
       diskUsage,
       autoStartEnabled: this.autoStartEnabled,

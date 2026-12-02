@@ -16,6 +16,17 @@ interface ActiveJobsDisplayProps {
   stats: TranscodeStatsType
 }
 
+/** Shown while a conversion is frozen, or held back, because somebody is watching. */
+export const PLAYBACK_SUSPENSION_LABEL = 'En pause : quelqu’un regarde'
+
+/** Status line of the transcoding screen. */
+export function transcodeStatusLabel(stats: TranscodeStatsType | null): string {
+  if (!stats?.isRunning) return 'Arrêté'
+  if (stats.isPaused) return 'Pause'
+  if (stats.suspendedForPlayback) return PLAYBACK_SUSPENSION_LABEL
+  return 'Actif'
+}
+
 // ─── Composants ──────────────────────────────────────────────────────────────
 
 /**
@@ -36,6 +47,7 @@ export function ActiveJobsDisplay({ stats }: ActiveJobsDisplayProps) {
               <div>
                 <p className={styles.jobTitle}>{job.filename}</p>
                 <p className={styles.jobMeta}>
+                  {stats.suspendedForPlayback && <>{PLAYBACK_SUSPENSION_LABEL} • </>}
                   {job.speed && `${job.speed.toFixed(1)}x`}
                   {job.currentTime && job.estimatedDuration && (
                     <> • {formatTime(job.currentTime)} / {formatTime(job.estimatedDuration)}</>
@@ -64,6 +76,7 @@ export function ActiveJobsDisplay({ stats }: ActiveJobsDisplayProps) {
           <div>
             <p className={styles.jobTitle}>{stats.currentJob.filename}</p>
             <p className={styles.jobMeta}>
+              {stats.suspendedForPlayback && <>{PLAYBACK_SUSPENSION_LABEL} • </>}
               {stats.currentJob.speed && `${stats.currentJob.speed.toFixed(1)}x`}
               {stats.currentJob.currentTime && stats.currentJob.estimatedDuration && (
                 <> • {formatTime(stats.currentJob.currentTime)} / {formatTime(stats.currentJob.estimatedDuration)}</>

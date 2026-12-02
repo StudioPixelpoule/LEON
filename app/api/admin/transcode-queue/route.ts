@@ -52,6 +52,7 @@ export async function GET(request: NextRequest) {
         totalPending: queue.length,
         isRunning: stats.isRunning,
         isPaused: stats.isPaused,
+        suspendedForPlayback: stats.suspendedForPlayback,
         estimatedTimeRemaining: stats.estimatedTimeRemaining
       }
     })
@@ -180,7 +181,8 @@ export async function POST(request: NextRequest) {
       stats: {
         totalPending: queue.length,
         isRunning: stats.isRunning,
-        isPaused: stats.isPaused
+        isPaused: stats.isPaused,
+        suspendedForPlayback: stats.suspendedForPlayback
       }
     })
     

@@ -17,6 +17,7 @@ import { SEGMENT_DURATION } from './types'
 import type { TranscodeJob, StreamInfo, AudioInfoEntry } from './types'
 import { detectHardwareCapabilities } from '../hardware-detection'
 import { markAsTranscoded, syncTranscodedStatus } from './db-sync'
+import { speedExcludingSuspension } from './playback-suspension'
 
 const execAsync = promisify(exec)
 
@@ -353,6 +354,18 @@ async function validateTranscodeResult(
 /** Callbacks pour la gestion des processus actifs */
 export interface TranscodeCallbacks {
   setActiveProcess: (jobId: string, process: ReturnType<typeof spawn>) => void
+  /** True once the job was paused, stopped or cancelled: no further FFmpeg may start. */
+  isAborted?: () => boolean
+  /** Time the current FFmpeg process has spent frozen while somebody was watching. */
+  getSuspendedMs?: () => number
+}
+
+/** Thrown instead of starting FFmpeg for a job that was interrupted on purpose. */
+export class TranscodeAbortedError extends Error {
+  constructor() {
+    super('Transcode aborted')
+    this.name = 'TranscodeAbortedError'
+  }
 }
 
 /**
@@ -444,8 +457,18 @@ export async function transcodeFile(
   // Helper pour exécuter FFmpeg et suivre la progression
   const runFFmpeg = (args: string[], label: string, progressWeight: number, progressOffset: number): Promise<void> => {
     return new Promise((resolve, reject) => {
+      // A killed FFmpeg looks like a failed pass: without this check the
+      // sequential fallback would start a new FFmpeg for an interrupted job.
+      if (callbacks.isAborted?.()) {
+        reject(new TranscodeAbortedError())
+        return
+      }
+
       console.log(`[TRANSCODE] FFmpeg ${label}: nice -n 10 ffmpeg`, args.join(' ').slice(0, 300) + '...')
 
+      // nice and ionice both exec the next command: this pid is FFmpeg's own,
+      // so SIGSTOP/SIGCONT sent to this process reach FFmpeg.
+      const spawnedAt = Date.now()
       const ffmpeg = spawn('nice', ['-n', '10', 'ionice', '-c', '2', '-n', '5', 'ffmpeg', ...args], {
         stdio: ['ignore', 'pipe', 'pipe']
       })
@@ -475,7 +498,12 @@ export async function transcodeFile(
         }
 
         if (speedMatch) {
-          job.speed = parseFloat(speedMatch[1])
+          // FFmpeg averages over wall-clock time, frozen time included.
+          job.speed = speedExcludingSuspension(
+            parseFloat(speedMatch[1]),
+            Date.now() - spawnedAt,
+            callbacks.getSuspendedMs?.() ?? 0
+          )
         }
       })
 
@@ -558,6 +586,9 @@ export async function transcodeFile(
           }
         } catch { /* Ignore */ }
 
+        // Killed on purpose: this is not a failed pass, and nothing must follow.
+        if (callbacks.isAborted?.()) throw new TranscodeAbortedError()
+
         console.warn('[TRANSCODE] ⚠️ Single-pass échoué, passage en séquentiel:', singlePassError instanceof Error ? singlePassError.message.slice(0, 200) : singlePassError)
       }
     }
@@ -619,6 +650,8 @@ export async function transcodeFile(
           try {
             await runFFmpeg(audioArgs, label, audioWeight, audioOffset)
           } catch (audioError) {
+            // An interrupted job must stop here, not go on without this track.
+            if (callbacks.isAborted?.()) throw new TranscodeAbortedError()
             console.warn(`[TRANSCODE] ⚠️ Piste ${label} ignorée (non-fatale): ${audioError instanceof Error ? audioError.message : audioError}`)
             try {
               const audioFiles = await readdir(job.outputDir)
@@ -643,6 +676,8 @@ export async function transcodeFile(
         }
       }
     }
+
+    if (callbacks.isAborted?.()) throw new TranscodeAbortedError()
 
     // ═══ MASTER PLAYLIST ═══
     console.log(`[TRANSCODE] Création du master playlist...`)
