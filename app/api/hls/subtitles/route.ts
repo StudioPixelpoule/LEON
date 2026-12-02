@@ -8,32 +8,9 @@ import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 import { readFile } from 'fs/promises'
 import { existsSync } from 'fs'
 import path from 'path'
+import { findTranscodedDir } from '@/lib/transcoded-dir'
 
 export const dynamic = 'force-dynamic'
-
-const TRANSCODED_DIR = process.env.TRANSCODED_DIR || '/leon/transcoded'
-
-/**
- * Trouver le dossier pré-transcodé pour un fichier
- */
-function getPreTranscodedDir(filepath: string): { dir: string; found: boolean } {
-  const filename = path.basename(filepath, path.extname(filepath))
-  const safeName = filename.replace(/[^a-zA-Z0-9àâäéèêëïîôùûüç\s\-_.()[\]]/gi, '_')
-  
-  // Vérifier dans le dossier racine (films)
-  const mainDir = path.join(TRANSCODED_DIR, safeName)
-  if (existsSync(mainDir) && existsSync(path.join(mainDir, '.done'))) {
-    return { dir: mainDir, found: true }
-  }
-  
-  // Vérifier dans le sous-dossier series/ (épisodes)
-  const seriesDir = path.join(TRANSCODED_DIR, 'series', safeName)
-  if (existsSync(seriesDir) && existsSync(path.join(seriesDir, '.done'))) {
-    return { dir: seriesDir, found: true }
-  }
-  
-  return { dir: mainDir, found: false }
-}
 
 export async function GET(request: NextRequest) {
   // Signed-in users only. Media route: a verified session keeps playing
@@ -55,9 +32,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Fichier VTT manquant' }, { status: 400 })
   }
   
-  const preTranscoded = getPreTranscodedDir(filepath)
+  // Finished transcodes only, under any Unicode form of the file name
+  const preTranscodedDir = findTranscodedDir(filepath, { marker: '.done' })
   
-  if (!preTranscoded.found) {
+  if (!preTranscodedDir) {
     return NextResponse.json({ error: 'Fichier non pré-transcodé' }, { status: 404 })
   }
   
@@ -66,7 +44,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Fichier invalide' }, { status: 400 })
   }
   
-  const vttPath = path.join(preTranscoded.dir, vttFile)
+  const vttPath = path.join(preTranscodedDir, vttFile)
   
   if (!existsSync(vttPath)) {
     console.log(`[SUBTITLES] ❌ Fichier VTT non trouvé: ${vttPath}`)

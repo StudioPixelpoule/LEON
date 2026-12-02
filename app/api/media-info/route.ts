@@ -6,6 +6,7 @@ import { readFile } from 'fs/promises'
 import path from 'path'
 import { validateMediaPath } from '@/lib/path-validator'
 import { findLocalSubtitles } from '@/lib/localScanner'
+import { findTranscodedDir } from '@/lib/transcoded-dir'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
@@ -31,7 +32,6 @@ function runFFprobe(args: string[], filepath: string): Promise<string> {
     ffprobe.on('error', reject)
   })
 }
-const TRANSCODED_DIR = process.env.TRANSCODED_DIR || '/leon/transcoded'
 
 interface StreamInfo {
   index: number
@@ -94,28 +94,6 @@ const languageMap: Record<string, string> = {
   'unknown': 'Inconnu'
 }
 
-/**
- * Trouver le dossier pré-transcodé pour un fichier
- */
-function getPreTranscodedDir(filepath: string): { dir: string; found: boolean } {
-  const filename = path.basename(filepath, path.extname(filepath))
-  const safeName = filename.replace(/[^a-zA-Z0-9àâäéèêëïîôùûüç\s\-_.()[\]]/gi, '_')
-  
-  // Vérifier dans le dossier racine (films)
-  const mainDir = path.join(TRANSCODED_DIR, safeName)
-  if (existsSync(mainDir) && existsSync(path.join(mainDir, '.done'))) {
-    return { dir: mainDir, found: true }
-  }
-  
-  // Vérifier dans le sous-dossier series/ (épisodes)
-  const seriesDir = path.join(TRANSCODED_DIR, 'series', safeName)
-  if (existsSync(seriesDir) && existsSync(path.join(seriesDir, '.done'))) {
-    return { dir: seriesDir, found: true }
-  }
-  
-  return { dir: mainDir, found: false }
-}
-
 export async function GET(request: NextRequest) {
   // Signed-in users only
   const authResult = await requireAuth(request)
@@ -139,13 +117,14 @@ export async function GET(request: NextRequest) {
 
   try {
     // 🆕 VÉRIFIER D'ABORD SI LE FICHIER EST PRÉ-TRANSCODÉ
-    const preTranscoded = getPreTranscodedDir(filepath)
+    // Finished transcodes only, under any Unicode form of the file name
+    const preTranscodedDir = findTranscodedDir(filepath, { marker: '.done' })
     
-    if (preTranscoded.found) {
-      console.log(`[MEDIA-INFO] 📁 Fichier pré-transcodé trouvé: ${preTranscoded.dir}`)
+    if (preTranscodedDir) {
+      console.log(`[MEDIA-INFO] 📁 Fichier pré-transcodé trouvé: ${preTranscodedDir}`)
       
-      const audioInfoPath = path.join(preTranscoded.dir, 'audio_info.json')
-      const subtitlesPath = path.join(preTranscoded.dir, 'subtitles.json')
+      const audioInfoPath = path.join(preTranscodedDir, 'audio_info.json')
+      const subtitlesPath = path.join(preTranscodedDir, 'subtitles.json')
       
       let audioTracks: MediaInfo['audioTracks'] = []
       let subtitleTracks: MediaInfo['subtitleTracks'] = []
@@ -225,7 +204,7 @@ export async function GET(request: NextRequest) {
         audioTracks,
         subtitleTracks,
         isPreTranscoded: true,
-        preTranscodedDir: preTranscoded.dir
+        preTranscodedDir: preTranscodedDir
       })
     }
     

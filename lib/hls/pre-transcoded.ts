@@ -12,7 +12,7 @@ import { open, readFile, writeFile } from 'fs/promises'
 import type { FileHandle } from 'fs/promises'
 import { existsSync } from 'fs'
 import path from 'path'
-import { TRANSCODED_DIR } from '@/lib/transcoding-service'
+import { defaultTranscodedDir, findTranscodedDir } from '@/lib/transcoded-dir'
 
 // Cache en mémoire pour les playlists validées (évite de re-vérifier à chaque requête)
 const validatedPlaylistCache = new Map<string, { content: string; validatedAt: number; isIncomplete: boolean }>()
@@ -69,8 +69,8 @@ function resolvePreTranscodedDir(filepath: string): string | null {
     preTranscodedDirCache.delete(filepath)
   }
 
-  const [mainDir, seriesDir] = preTranscodedDirCandidates(filepath)
-  const dir = existsSync(mainDir) ? mainDir : existsSync(seriesDir) ? seriesDir : null
+  // Tried under each Unicode form of the name (see lib/transcoded-dir.ts)
+  const dir = findTranscodedDir(filepath)
   if (!dir) return null
 
   if (preTranscodedDirCache.size >= PRE_TRANSCODED_DIR_MAX_ENTRIES) {
@@ -88,32 +88,14 @@ export function resetPreTranscodedCaches(): void {
   validatedPlaylistCache.clear()
 }
 
-/** Candidate folders for a media: root folder (films) first, then series/ (episodes). */
-function preTranscodedDirCandidates(filepath: string): [string, string] {
-  const filename = path.basename(filepath, path.extname(filepath))
-  const safeName = filename.replace(/[^a-zA-Z0-9àâäéèêëïîôùûüç\s\-_.()[\]]/gi, '_')
-  return [path.join(TRANSCODED_DIR, safeName), path.join(TRANSCODED_DIR, 'series', safeName)]
-}
-
 /**
  * Obtenir le répertoire pré-transcodé pour un fichier.
- * Vérifie à la fois le dossier racine (films) et le sous-dossier series/ (épisodes).
+ * Vérifie à la fois le dossier racine (films) et le sous-dossier series/ (épisodes),
+ * under each Unicode form of the file name (see lib/transcoded-dir.ts).
  */
 export function getPreTranscodedDir(filepath: string): string {
-  const [mainDir, seriesDir] = preTranscodedDirCandidates(filepath)
-
-  // Vérifier d'abord dans le dossier racine (films)
-  if (existsSync(mainDir)) {
-    return mainDir
-  }
-
-  // Sinon vérifier dans le sous-dossier series/ (épisodes)
-  if (existsSync(seriesDir)) {
-    return seriesDir
-  }
-
   // Par défaut, retourner le dossier racine
-  return mainDir
+  return findTranscodedDir(filepath) ?? defaultTranscodedDir(filepath)
 }
 
 /**

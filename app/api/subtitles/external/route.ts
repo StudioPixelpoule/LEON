@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth, authErrorResponse } from '@/lib/api-auth'
-import { readFile, access } from 'fs/promises'
-import { constants } from 'fs'
+import { readFile } from 'fs/promises'
 import path from 'path'
+import { validateMediaPath } from '@/lib/path-validator'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
@@ -26,8 +26,13 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Paramètre path manquant' }, { status: 400 })
   }
   
-  // Normaliser pour gérer les caractères Unicode
-  const filepath = filepathRaw.normalize('NFD')
+  // Same security checks as the other media routes. No Unicode form is
+  // imposed: the subtitle files are looked up under each form below.
+  const pathValidation = validateMediaPath(filepathRaw, { checkDisk: false })
+  if (!pathValidation.valid || !pathValidation.normalized) {
+    return NextResponse.json({ error: pathValidation.error || 'Chemin invalide' }, { status: 400 })
+  }
+  const filepath = pathValidation.normalized
   
   try {
     // Générer les chemins possibles pour les sous-titres
@@ -45,19 +50,18 @@ export async function GET(request: NextRequest) {
     console.log(`[SUBTITLES]   Dossier vidéo: ${videoDir}`)
     console.log(`[SUBTITLES]   Langue demandée: ${lang}`)
     
-    // Chercher le premier fichier existant
+    // Chercher le premier fichier existant. Each candidate goes through the
+    // path validator: security checks, then the Unicode form present on disk.
     let srtPath: string | null = null
     for (const p of possiblePaths) {
       console.log(`[SUBTITLES]   Test: ${p}`)
-      try {
-        await access(p, constants.R_OK)
-        srtPath = p
-        console.log(`[SUBTITLES] Trouvé: ${path.basename(p)}`)
+      const found = validateMediaPath(p, { requireExists: true })
+      if (found.valid && found.normalized) {
+        srtPath = found.normalized
+        console.log(`[SUBTITLES] Trouvé: ${path.basename(srtPath)}`)
         break
-      } catch (err) {
-        console.log(`[SUBTITLES]   Non trouvé: ${path.basename(p)}`)
-        // Fichier n'existe pas, continuer
       }
+      console.log(`[SUBTITLES]   Non trouvé: ${path.basename(p)}`)
     }
     
     if (!srtPath) {
