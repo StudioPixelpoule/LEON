@@ -321,3 +321,13 @@
 - Décision : LECTURE-4 (reprise d'un épisode depuis « Continuer le visionnage ») n'est pas fusionnée par la session : l'orchestration relit, Lionel fusionne. La fiche d'une série qui propose le mauvais épisode devient une tâche à part, LECTURE-5.
 - Pourquoi : elle touche au lancement du lecteur, dont les tests ne tournent pas sur GitHub, comme CONTINUER avant elle. Et la journée a montré qu'un test peut passer par chance sur une pull request. La fiche de série est un autre livrable.
 - Prise par : orchestration.
+
+## 2026-12-02 : un échec de test « deux fois de suite » se diagnostique, il ne se relance pas
+- Décision : quand un test échoue à l'essai et au nouvel essai, on cherche la cause avant de le classer comme caprice, même si le passage suivant est vert.
+- Pourquoi : les deux cas du jour étaient de vrais défauts. La déconnexion qui partait avec une adresse de retour, et la page d'erreur à l'ouverture d'un film pendant le chargement de la bande-annonce, un défaut ancien que personne n'avait relié à sa cause.
+- Prise par : orchestration.
+
+## 2026-12-02 : épisode proposé par la fiche d'une série (LECTURE-5)
+- Décision : la fiche suit l'activité la plus récente de la personne sur la série. Un épisode en cours est proposé à la reprise. Après un épisode terminé, c'est le suivant qui est proposé. Sans activité connue, le premier épisode. Les épisodes terminés sont lus dans l'historique des visionnages, qui n'est rempli que depuis le 2026-12-02 : rien n'est deviné pour ce qui a été vu avant.
+- Pourquoi : la fiche proposait toujours le tout premier épisode. Reprendre un épisode réellement en cours n'invente rien, alors que deviner l'avancement d'une série vue avant le 2 décembre pourrait tomber faux.
+- Prise par : orchestration, sur la base de la recommandation présentée à Lionel (il a demandé de lancer la tâche sans objecter).
