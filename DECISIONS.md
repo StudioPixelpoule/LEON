@@ -132,3 +132,14 @@
 - Décision : accélérer les tests de bout en bout avant de continuer le plan.
 - Pourquoi : dix minutes d'attente à chaque envoi freinent tout le reste.
 - Prise par : Lionel.
+
+## 2026-12-01 : envoi des courriels par Resend
+- Décision : les courriels de connexion (mot de passe oublié, invitations) partent par Resend, au nom de LEON.
+- Pourquoi : le service d'envoi intégré de Supabase n'écrit qu'aux membres de l'équipe du projet, une invitation à un proche serait refusée.
+- Écartée : l'option sans service d'envoi (lien copié à la main), qui ne permet pas de mot de passe oublié autonome.
+- Prise par : Lionel.
+
+## 2026-12-01 : liens de courriel vers leon.direct, consommés à la validation
+- Décision : les liens des courriels mènent à une page de leon.direct, avec un jeton à usage unique dans l'adresse. Le jeton n'est vérifié qu'au moment où la personne valide le formulaire de mot de passe, côté serveur, jamais au simple chargement de la page. La demande de « Mot de passe oublié » passe par une route serveur, sans le flux PKCE du navigateur.
+- Pourquoi : les messageries qui visitent les liens pour les contrôler ne doivent pas consommer le jeton avant la personne, et le lien doit fonctionner sur un autre appareil que celui qui a fait la demande.
+- Prise par : orchestration.

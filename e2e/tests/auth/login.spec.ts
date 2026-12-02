@@ -17,9 +17,10 @@ test.describe('Page de connexion', () => {
     await expect(page.getByRole('button', { name: /se connecter/i })).toBeVisible()
   })
 
-  test('affiche le lien vers inscription', async ({ page }) => {
-    await expect(page.getByText('Pas encore de compte ?')).toBeVisible()
-    await expect(page.getByRole('link', { name: /créer un compte/i })).toBeVisible()
+  test('affiche le lien Mot de passe oublie', async ({ page }) => {
+    const link = page.getByRole('link', { name: /mot de passe oublié/i })
+    await expect(link).toBeVisible()
+    await expect(link).toHaveAttribute('href', '/mot-de-passe-oublie')
   })
 
   test('connexion reussie redirige vers /films', async ({ page }) => {

@@ -1,6 +1,6 @@
 # PASSATION : LEON
 
-Mise à jour : 2026-12-01, 23 h 00 (ouverture de la session D)
+Mise à jour : 2026-12-01, 23 h 45 (ouverture de la session E)
 
 ## État du projet
 
@@ -8,8 +8,10 @@ Mise à jour : 2026-12-01, 23 h 00 (ouverture de la session D)
 - Journée du 2026-12-01 : audit complet, puis corrections en production. Le NAS n'est plus saturé par l'admin (charge de 108 revenue sous 2), tous les services exigent une connexion, l'inscription publique est fermée, le site force le chiffrement, la reprise de lecture est réparée et strictement personnelle.
 - Le circuit de livraison est automatisé : tests sur chaque pull request, mise à jour de LEON seulement quand personne ne regarde, contrôle automatique de la production après chaque mise en ligne.
 - CONTINUER est faite et fusionnée (pull request n° 8), essayée par Lionel sur ordinateur : un clic sur une jaquette de « Continuer le visionnage » reprend la lecture, le bouton « i » ouvre la fiche.
-- En cours : tâche TESTS-RAPIDES (session D), tests de bout en bout plus rapides sur GitHub.
-- Reste à faire, dans l'ordre : TESTS-RAPIDES, INVITATIONS, puis LECTURE, TRANSCODAGE, MÉNAGE, ADMIN, FRONT.
+- TESTS-RAPIDES est faite et fusionnée (pull request n° 9) : les tests de bout en bout passent en 3 min 30 environ sur GitHub.
+- INVITATIONS-0 est faite : les courriels de connexion de LEON partent par Resend, au nom de LEON.
+- En cours : tâche INVITATIONS-1 (session E), choix du mot de passe, mot de passe oublié, retrait de « Créer un compte ». Changement sensible.
+- Reste à faire, dans l'ordre : INVITATIONS-1, INVITATIONS-2, puis LECTURE, TRANSCODAGE, MÉNAGE, ADMIN, FRONT.
 
 ## Règles de production
 
@@ -33,8 +35,10 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | AUTO-1, AUTO-2 | Mise à jour quand personne ne regarde, contrôle après mise en ligne | Faites |
 | REPRISE, USERS-KEY | Position de lecture par personne, accès public fermé | Faites |
 | CONTINUER | Un clic sur la jaquette reprend la lecture, bouton « i » pour la fiche | Faite, fusionnée (pull request n° 8), essayée par Lionel sur ordinateur |
-| TESTS-RAPIDES | Tests de bout en bout plus rapides sur GitHub, annulation des passages en double | En cours, session D |
-| INVITATIONS (ex A3) | Inviter par courriel depuis l'admin, page « Choisissez votre mot de passe », « Mot de passe oublié », retrait du lien « Créer un compte » | À faire |
+| TESTS-RAPIDES | Tests de bout en bout plus rapides sur GitHub, annulation des passages en double | Faite, fusionnée (pull request n° 9), environ 3 min 30 |
+| INVITATIONS-0 (ex A3, découpée en trois) | Envoi des courriels par Resend | Faite le 2026-12-01 |
+| INVITATIONS-1 | Page « Choisissez votre mot de passe », « Mot de passe oublié », retrait de « Créer un compte » | En cours, session E, changement sensible |
+| INVITATIONS-2 | Inviter par courriel depuis l'admin | À faire |
 | LECTURE (ex étape B) | Servir les morceaux sans vérifications ni journaux inutiles, réglages du lecteur pour des fichiers déjà prêts, redirection propre vers la connexion quand elle a expiré | À faire |
 | TRANSCODAGE (ex étape C) | Décodage HEVC par la puce graphique avec repli, pause quand quelqu'un regarde, plafond 1080p et débit maîtrisé, conversion HDR à valider, morceaux de 6 secondes pour les nouveaux films | À faire |
 | MÉNAGE (ex étape D) | Code jamais utilisé, restes de pCloud et du temps réel, puis inventaire du NAS en lecture seule (dossiers transcodés orphelins ou incomplets), vérification planifiée des disques | À faire |
@@ -49,7 +53,8 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | A | Étape A (A1, A1b, A2, A2d) | Close le 2026-12-01 |
 | B | AUTO-1, AUTO-2, REPRISE, USERS-KEY | Close le 2026-12-01 |
 | C | CONTINUER | Close le 2026-12-01 |
-| D | TESTS-RAPIDES | Ouverte |
+| D | TESTS-RAPIDES | Close le 2026-12-01 |
+| E | INVITATIONS-1 | Ouverte, ne fusionne pas |
 
 ## Points en suspens (décisions de Lionel)
 
@@ -80,7 +85,10 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 - Rangée « Continuer le visionnage » : un court écran « Chargement… » s'affiche avant le lecteur pour un épisode repris depuis la rangée, et le clic reste sans effet visible si la série ne se charge pas. À traiter dans LECTURE.
 - Si un appareil ne renouvelle pas sa connexion, le catalogue refuse de s'afficher jusqu'au rechargement de la page. Le lecteur continue grâce à la marge de 4 heures. À traiter dans LECTURE.
 - Base Supabase : la fonction `record_watch_completion` peut être appelée sans connexion, la protection contre les mots de passe compromis est désactivée, sept fonctions sans chemin de recherche fixé, règles de `watch_history` à revoir (lecture des lignes sans utilisateur). Trois lignes de positions sans utilisateur, laissées par d'anciens tests, sont invisibles et peuvent être supprimées avec l'accord de Lionel.
-- Tests de bout en bout : deux à trois tests ont parfois besoin d'un second essai (favoris, page des séries). Les projets Playwright « user » et « player » ne tournent pas sur GitHub, faute d'accès aux films.
+- Tests de bout en bout : deux à trois tests ont parfois besoin d'un second essai (favoris, page des séries). Le projet Playwright « user » tourne bien sur GitHub ; seul « player » n'y tourne pas, faute d'accès aux films.
+- Test de recherche fragile (attente fixe de 500 ms) : à corriger dans MÉNAGE, ce qui permettra de repasser le projet « user » en parallèle.
+- `next start` affiche un avertissement avec la configuration standalone.
+- Courriels : le premier courriel d'essai (modèle par défaut en anglais, lien vers Supabase) est arrivé dans les indésirables de Gmail. À remesurer à la fin d'INVITATIONS-1.
 - Le contrôle après mise en ligne ne teste que les trois films les plus récents.
 - Réglages hérités sur le NAS : 2 Go de mémoire réservés à un cache disparu, plafonds de mémoire surdimensionnés.
 - Pour lancer les tests d'administration en local : préfixer la commande par `ADMIN_EMAILS=e2e-admin@leon.direct`.
@@ -95,7 +103,7 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 
 ## Copies de travail conservées
 
-Aucune copie de travail. Des branches déjà fusionnées subsistent sur GitHub (`ci/fix-e2e-runner`, `ci/post-deploy-check`, `feat/continue-watching-direct-resume`, `feat/update-when-idle`, `fix/api-auth`, `fix/playback-positions-per-user`, `fix/users-route-service-client`) : à supprimer dans MÉNAGE.
+Aucune copie de travail. Des branches déjà fusionnées subsistent sur GitHub (`ci/faster-e2e`, `ci/fix-e2e-runner`, `ci/post-deploy-check`, `feat/continue-watching-direct-resume`, `feat/update-when-idle`, `fix/api-auth`, `fix/playback-positions-per-user`, `fix/users-route-service-client`) : à supprimer dans MÉNAGE.
 
 ## Dossiers et accès nécessaires
 
@@ -105,7 +113,11 @@ Aucune copie de travail. Des branches déjà fusionnées subsistent sur GitHub (
 - NAS : `ssh pixel_admin@192.168.2.128` (réseau local), dossier `/volume1/docker/leon`, fichier `docker-compose.yml` (sauvegarde du 2026-12-01 à côté). Commandes : `/usr/local/bin/docker` et `/usr/local/bin/docker-compose`, avec sudo. Mot de passe saisi par Lionel uniquement : l'orchestration lui donne la commande, il colle le résultat. Pas d'accès administrateur pour l'orchestration (déconseillé et écarté).
 - Navigateur intégré de l'app Claude : Lionel peut s'y connecter à l'admin de LEON (lecture libre) et à l'interface Synology `http://192.168.2.128:5000` (une approbation par action, donc lui faire ouvrir l'écran voulu puis le lire une fois).
 - Comptes de test : `e2e-user@leon.direct` et `e2e-admin@leon.direct`. Mots de passe dans les secrets GitHub et dans `.env.test` local, jamais affichés.
-- Autres services : GitHub Actions, Cloudflare (tunnel et réglages SSL), Sentry.
+- Resend : compte de Lionel, forfait Pro, domaine leon.direct vérifié (configuré automatiquement dans Cloudflare).
+- Courriels de Supabase : envoyés par Resend (SMTP personnalisé), expéditeur « LEON » `ne-pas-repondre@leon.direct`.
+- Supabase, URL Configuration : Site URL `https://leon.direct`, Redirect URLs `https://leon.direct/login` et `https://leon.direct/**`.
+- DNS : ligne DMARC ajoutée (`_dmarc`, `p=none`). Les courriels de leon.direct sont par ailleurs hébergés chez Hostinger (MX et SPF existants) : ne pas y toucher.
+- Autres services : GitHub Actions, Cloudflare (tunnel, réglages SSL et DNS), Sentry.
 
 ## Prompt d'ouverture pour la prochaine conversation d'orchestration
 
@@ -116,9 +128,11 @@ Demande l'accès au dossier /Users/lionelvernay/Documents/Cursor/LEON, puis lis 
 
 État : audit et corrections faits le 2026-12-01 (NAS désengorgé, connexion obligatoire partout, inscription fermée, chiffrement forcé, reprise de lecture réparée et personnelle, circuit de livraison automatisé, reprise directe depuis la rangée « Continuer le visionnage »). Version en service : 56b1877, à vérifier sur https://leon.direct/api/health.
 
-Tâche en cours : TESTS-RAPIDES, confiée à la session D de Claude Code (tests de bout en bout plus rapides sur GitHub, annulation des passages en double). Changement non sensible : la session fusionne elle-même quand tout est vert. Je te collerai son rapport.
+Fait depuis : TESTS-RAPIDES (pull request n° 9, tests de bout en bout en 3 min 30 environ) et INVITATIONS-0 (les courriels de connexion partent par Resend au nom de LEON, domaine leon.direct vérifié).
 
-Prochaine tâche après TESTS-RAPIDES : INVITATIONS (inviter un utilisateur par courriel depuis l'admin de LEON).
+Tâche en cours : INVITATIONS-1, confiée à la session E de Claude Code (page « Choisissez votre mot de passe », « Mot de passe oublié », retrait de « Créer un compte »). Changement SENSIBLE : la session ouvre la pull request et ne fusionne pas, tu relis, je fusionne. Je te collerai son rapport. Après fusion : je colle le modèle de courriel en français dans Supabase (fichier dans supabase/email-templates/, tu me guides), j'essaie le parcours complet avec mon propre compte, et on remesure l'arrivée du courriel dans Gmail (le premier essai était tombé dans les indésirables).
+
+Prochaine tâche après INVITATIONS-1 : INVITATIONS-2 (inviter un utilisateur par courriel depuis l'admin de LEON).
 
 Rappels : tu as accès à Supabase par connecteur (projet LEON seulement, toute écriture demande mon accord), pas à GitHub ni au NAS. Ne modifie pas les fichiers de suivi pendant qu'une session travaille, fais-les mettre à jour par la session. Résume l'état en cinq lignes, puis attends mon accord.
 ```
