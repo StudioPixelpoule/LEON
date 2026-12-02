@@ -136,7 +136,7 @@ test.describe('Invitations - ecran Utilisateurs', () => {
     await expect(email).toBeFocused()
     await expect(email).toHaveAttribute('required', '')
     await expect(page.getByLabel(/Prénom/)).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Envoyer l\'invitation' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Envoyer l\'invitation', exact: true })).toBeVisible()
 
     // Escape closes the form and gives the focus back to the button
     await page.keyboard.press('Escape')
@@ -165,7 +165,7 @@ test.describe('Invitations - ecran Utilisateurs', () => {
 
     await page.getByRole('button', { name: 'Inviter une personne' }).click()
     await page.getByLabel('Adresse courriel').fill('personne.active@example.test')
-    await page.getByRole('button', { name: 'Envoyer l\'invitation' }).click()
+    await page.getByRole('button', { name: 'Envoyer l\'invitation', exact: true }).click()
 
     await expect(page.locator('#invite-user-error')).toHaveText(message)
     // The form stays open so the address can be corrected

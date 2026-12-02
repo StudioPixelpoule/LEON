@@ -114,10 +114,9 @@ export function UsersView() {
             ref={inviteButtonRef}
             type="button"
             className={`${styles.btnPrimary} ${styles.btnSmall}`}
-            onClick={() => setInviteOpen(true)}
+            onClick={() => setInviteOpen(open => !open)}
             aria-expanded={inviteOpen}
             aria-controls="invite-user-form"
-            disabled={inviteOpen}
           >
             <UserPlus size={16} aria-hidden="true" />
             Inviter une personne
