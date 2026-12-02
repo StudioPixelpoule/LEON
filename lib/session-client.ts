@@ -52,8 +52,7 @@ function rememberSentToLogin(): void {
   }
 }
 
-/** To call after a successful sign-in: the next expiry may send to the login page again. */
-export function forgetSentToLogin(): void {
+function forgetSentToLogin(): void {
   try {
     window.sessionStorage.removeItem(SENT_TO_LOGIN_KEY)
   } catch {
@@ -70,6 +69,36 @@ const gate = createSessionGate({
   wasSentToLoginRecently,
   rememberSentToLogin,
 })
+
+/**
+ * To call right before signing out on purpose, so that the refusals that
+ * follow are not taken for an expired session.
+ */
+export function sessionEndsOnPurpose(): void {
+  gate.sessionEnded()
+}
+
+/** To call after a successful sign-in: an expiry may send to the login page again. */
+export function sessionStarted(): void {
+  gate.sessionStarted()
+  forgetSentToLogin()
+}
+
+// The same from the Supabase client, which also reports a sign-out or a
+// sign-in made in another tab of this browser
+if (typeof window !== 'undefined') {
+  try {
+    const auth = getAuthClient()
+    if (auth) {
+      auth.onAuthStateChange(event => {
+        if (event === 'SIGNED_OUT') gate.sessionEnded(true)
+        if (event === 'SIGNED_IN') gate.sessionStarted()
+      })
+    }
+  } catch {
+    // Without the listener the explicit calls above still do the job
+  }
+}
 
 /** fetch for LEON's own routes: renews an expired session and asks again. */
 export const sessionFetch: typeof fetch = gate.fetch

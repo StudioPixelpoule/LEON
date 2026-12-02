@@ -65,22 +65,42 @@ export interface SessionGate {
    * the browser is leaving.
    */
   leaveToLogin: (from?: PageLocation) => boolean
+  /**
+   * The session was ended on purpose (the "sign out" button, here or in
+   * another tab). Refusals are expected from now on: they are handed back as
+   * they are, nothing is renewed and nobody is sent to the login page by
+   * this gate. Whoever ended the session takes the browser there.
+   *
+   * `noticed` is for a sign-out reported by the Supabase client rather than
+   * asked for by the caller: while a renewal is running it is the renewal's
+   * own doing (the refresh token was refused), not on purpose, and ignored.
+   */
+  sessionEnded: (noticed?: boolean) => void
+  /** Someone signed in: back to normal. */
+  sessionStarted: () => void
 }
 
 export function createSessionGate(deps: SessionGateDeps): SessionGate {
   let renewalInFlight: Promise<RenewalOutcome> | null = null
+  let renewing = false
   /** Renewals that succeeded since the page was loaded. */
   let renewalsDone = 0
   let leaving = false
+  /** True between a sign-out on purpose and the next sign-in. */
+  let endedOnPurpose = false
 
   const renew = (): Promise<RenewalOutcome> => {
+    if (endedOnPurpose) return Promise.resolve<RenewalOutcome>('signed-out')
     if (renewalInFlight) return renewalInFlight
-    const running = deps
-      .renewSession()
+    // Set before the renewal starts: it may report a sign-out straight away
+    renewing = true
+    const running = Promise.resolve()
+      .then(() => deps.renewSession())
       .catch((): RenewalOutcome => 'unreachable')
       .then(outcome => {
         if (outcome === 'renewed') renewalsDone++
         renewalInFlight = null
+        renewing = false
         return outcome
       })
     renewalInFlight = running
@@ -89,6 +109,7 @@ export function createSessionGate(deps: SessionGateDeps): SessionGate {
 
   const leaveToLogin = (from?: PageLocation): boolean => {
     if (leaving) return true
+    if (endedOnPurpose) return false
     const page = from || deps.location()
     if (isPublicPath(page.pathname)) return false
     if (deps.wasSentToLoginRecently()) return false
@@ -106,6 +127,8 @@ export function createSessionGate(deps: SessionGateDeps): SessionGate {
     const renewalsBefore = renewalsDone
     const first = await deps.fetch(input, init)
     if (first.status !== 401) return first
+    // Signed out on purpose: the refusal is the expected answer
+    if (endedOnPurpose) return first
 
     // The page as it is now: by the time the renewal answers, something else
     // may have started a navigation
@@ -115,7 +138,8 @@ export function createSessionGate(deps: SessionGateDeps): SessionGate {
     // new session in place: no need for another one
     const outcome = renewalsDone > renewalsBefore ? 'renewed' : await renew()
 
-    if (outcome === 'unreachable') return first
+    // The sign-out button may have been used while the renewal was answering
+    if (outcome === 'unreachable' || endedOnPurpose) return first
     if (outcome === 'signed-out') {
       leaveToLogin(page)
       return first
@@ -126,7 +150,16 @@ export function createSessionGate(deps: SessionGateDeps): SessionGate {
     return second
   }
 
-  return { fetch: gatedFetch, renew, leaveToLogin }
+  const sessionEnded = (noticed?: boolean): void => {
+    if (noticed && renewing) return
+    endedOnPurpose = true
+  }
+
+  const sessionStarted = (): void => {
+    endedOnPurpose = false
+  }
+
+  return { fetch: gatedFetch, renew, leaveToLogin, sessionEnded, sessionStarted }
 }
 
 /** The part of the Supabase auth client the renewal needs. */

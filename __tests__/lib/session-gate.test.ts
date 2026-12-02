@@ -370,6 +370,100 @@ describe('session gate: leaving for the login page', () => {
   })
 })
 
+describe('session gate: signing out on purpose', () => {
+  it('hands the refusals back without renewing or leaving once the sign-out button was used', async () => {
+    // The favourites are asked again as soon as the account disappears from
+    // the screen: that request is refused, which is expected
+    const { gate, state, renewSession, fetchMock, navigations } = setup({ renewal: 'signed-out' })
+
+    gate.sessionEnded()
+    const response = await gate.fetch('/api/favorites?type=movie')
+
+    expect(response.status).toBe(401)
+    expect(await response.json()).toEqual(REFUSED)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(renewSession).not.toHaveBeenCalled()
+    expect(navigations).toEqual([])
+    // The next expiry must still be able to send to the login page
+    expect(state.sentToLogin).toBe(false)
+  })
+
+  it('does not leave when asked directly either', () => {
+    const { gate, navigations, state } = setup()
+
+    gate.sessionEnded()
+
+    expect(gate.leaveToLogin()).toBe(false)
+    expect(navigations).toEqual([])
+    expect(state.sentToLogin).toBe(false)
+  })
+
+  it('does not renew for the player either', async () => {
+    const { gate, renewSession } = setup()
+
+    gate.sessionEnded()
+
+    expect(await gate.renew()).toBe('signed-out')
+    expect(renewSession).not.toHaveBeenCalled()
+  })
+
+  it('does not leave when the button is used while a renewal is answering', async () => {
+    let release: (outcome: RenewalOutcome) => void = () => {}
+    const { gate, renewSession, navigations, fetchMock } = setup({
+      renewal: () => new Promise<RenewalOutcome>(resolve => { release = resolve }),
+    })
+
+    const pending = gate.fetch('/api/media/in-progress')
+    await vi.waitFor(() => expect(renewSession).toHaveBeenCalled())
+    gate.sessionEnded()
+    release('signed-out')
+    const response = await pending
+
+    expect(response.status).toBe(401)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(navigations).toEqual([])
+  })
+
+  it('stands down for a sign-out noticed outside a renewal (another tab)', async () => {
+    const { gate, renewSession, navigations } = setup({ renewal: 'signed-out' })
+
+    gate.sessionEnded(true)
+    const response = await gate.fetch('/api/media/in-progress')
+
+    expect(response.status).toBe(401)
+    expect(renewSession).not.toHaveBeenCalled()
+    expect(navigations).toEqual([])
+  })
+
+  it('still leaves with the way back when the sign-out comes from the renewal itself', async () => {
+    // A refused refresh token makes Supabase report a sign-out while the
+    // renewal is running: nobody asked for it, the way back is kept
+    const { gate, navigations } = setup({
+      renewal: async () => {
+        gate.sessionEnded(true)
+        return 'signed-out'
+      },
+      page: { pathname: '/series', search: '' },
+    })
+
+    const response = await gate.fetch('/api/series/list')
+
+    expect(response.status).toBe(401)
+    expect(navigations).toEqual(['/login?redirect=%2Fseries'])
+  })
+
+  it('goes back to normal after a sign-in', async () => {
+    const { gate, renewSession } = setup()
+
+    gate.sessionEnded()
+    gate.sessionStarted()
+    const response = await gate.fetch('/api/media/in-progress')
+
+    expect(response.status).toBe(200)
+    expect(renewSession).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('session renewal with the Supabase client', () => {
   const session = { access_token: 'new' }
   const passing = { passing: true }
