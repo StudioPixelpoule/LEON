@@ -10,7 +10,7 @@ import Header from '@/components/Header/Header'
 import HeroSection from '@/components/HeroSection/HeroSection'
 import MovieRow from '@/components/MovieRow/MovieRow'
 import SeriesModal from '@/components/SeriesModal/SeriesModal'
-import ContinueWatchingRow from '@/components/ContinueWatchingRow/ContinueWatchingRow'
+import ContinueWatchingRow, { type MediaWithProgress } from '@/components/ContinueWatchingRow/ContinueWatchingRow'
 import SearchResultsGrid from '@/components/SearchResultsGrid/SearchResultsGrid'
 import { normalizeString, similarity } from '@/components/SmartSearch/searchUtils'
 import { extractYoutubeId } from '@/lib/youtube'
@@ -35,6 +35,8 @@ export default function SeriesPage() {
   const [series, setSeries] = useState<SeriesData[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedSeries, setSelectedSeries] = useState<SeriesData | null>(null)
+  // Episode to resume directly when the series was opened from "Continuer le visionnage"
+  const [resumeEpisodeId, setResumeEpisodeId] = useState<string | null>(null)
   const [heroSeries, setHeroSeries] = useState<SeriesData | null>(null)
   const [heroTrailerKey, setHeroTrailerKey] = useState<string | null>(null) // 🎬 Trailer YouTube
   const [refreshKey, setRefreshKey] = useState(0)
@@ -185,6 +187,23 @@ export default function SeriesPage() {
     setFilteredSeries(filtered)
   }
   
+  // Series of an in-progress episode; minimal object when the catalogue does not hold it yet
+  // (the modal loads the full details from the id)
+  const findSeriesForEpisode = (episode: MediaWithProgress): SeriesData | null => {
+    if (!episode.series_id) return null
+    const serie = series.find(s => String(s.id) === String(episode.series_id))
+    return serie ?? {
+      id: episode.series_id,
+      title: episode.title || 'Série',
+      poster_url: episode.poster_url || null,
+      backdrop_url: episode.backdrop_url || null,
+      rating: 0,
+      first_air_date: '',
+      genres: [],
+      overview: ''
+    }
+  }
+
   const validSeries = useMemo(() => series.filter(s => s.title), [series])
   
   // Séries VRAIMENT récemment ajoutées (par created_at)
@@ -369,29 +388,20 @@ export default function SeriesPage() {
           {/* Carrousel: Continuer le visionnage (EPISODES uniquement) */}
           <ContinueWatchingRow
             onMovieClick={() => {}}
-            onEpisodeClick={(episode) => {
-              console.log('[SERIES] Episode cliqué:', episode.title, 'series_id:', episode.series_id)
-              // Trouver la série correspondante via series_id
-              if (episode.series_id) {
-                // Comparaison avec String() pour éviter les problèmes de type
-                const serie = series.find(s => String(s.id) === String(episode.series_id))
-                console.log('[SERIES] Série trouvée:', serie?.title || 'NON TROUVÉE')
-                if (serie) {
-                  setSelectedSeries(serie)
-                } else {
-                  // Fallback: créer un objet série minimal pour charger les détails
-                  console.log('[SERIES] Fallback: création objet série minimal')
-                  setSelectedSeries({
-                    id: episode.series_id,
-                    title: episode.title || 'Série',
-                    poster_url: episode.poster_url || null,
-                    backdrop_url: episode.backdrop_url || null,
-                    rating: 0,
-                    first_air_date: '',
-                    genres: [],
-                    overview: ''
-                  })
-                }
+            onEpisodePlay={(episode) => {
+              // Poster click: resume this episode directly in the player
+              const serie = findSeriesForEpisode(episode)
+              if (serie) {
+                setResumeEpisodeId(episode.id)
+                setSelectedSeries(serie)
+              }
+            }}
+            onEpisodeInfo={(episode) => {
+              // "i" button: open the series details sheet
+              const serie = findSeriesForEpisode(episode)
+              if (serie) {
+                setResumeEpisodeId(null)
+                setSelectedSeries(serie)
               }
             }}
             onRefresh={() => setRefreshKey(k => k + 1)}
@@ -466,8 +476,10 @@ export default function SeriesPage() {
         {selectedSeries && (
           <SeriesModal
             series={selectedSeries}
+            autoPlayEpisodeId={resumeEpisodeId ?? undefined}
             onClose={() => {
               setSelectedSeries(null)
+              setResumeEpisodeId(null)
               setRefreshKey(k => k + 1) // Rafraîchir le carrousel
             }}
           />
