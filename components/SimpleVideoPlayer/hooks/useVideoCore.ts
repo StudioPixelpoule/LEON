@@ -5,7 +5,9 @@
  * Responsabilités :
  * - Initialisation HLS.js / vidéo native
  * - Event listeners vidéo (timeupdate, play, pause, seeking, error, etc.)
- * - Chargement des infos média (durée, pistes audio/sous-titres)
+ * - Chargement des infos média (pistes audio/sous-titres)
+ * - Durée : lue sur la playlist HLS ou sur l'élément vidéo (usePlaybackDuration),
+ *   jamais demandée au serveur
  * - Gestion du buffer adaptatif et autoplay
  * - Erreurs de chargement : la décision (réessayer ou non, après quel délai)
  *   vient de lib/playback-retry.ts, ce hook l'applique
@@ -17,6 +19,8 @@
 import { useState, useRef, useEffect, useCallback, type MutableRefObject, type Dispatch, type SetStateAction } from 'react'
 import Hls from 'hls.js'
 import type { ErrorData } from 'hls.js'
+import { mediaElementDuration, playlistDuration } from '@/lib/playback-duration'
+import { usePlaybackDuration } from './usePlaybackDuration'
 import { HLS_PLAYBACK_CONFIG, getRecoveryConfig } from '@/lib/hls-config'
 import {
   PLAYBACK_ERROR_MESSAGES,
@@ -123,7 +127,6 @@ export function useVideoCore({
   // === ÉTATS ===
   const [isPlaying, setIsPlaying] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
-  const [duration, setDuration] = useState(0)
   const [buffered, setBuffered] = useState(0)
   const [isSeeking, setIsSeeking] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
@@ -133,7 +136,8 @@ export function useVideoCore({
   const [isPreTranscoded, setIsPreTranscoded] = useState<boolean>(false)
 
   // === REFS INTERNES ===
-  const realDurationRef = useRef<number>(0)
+  // Duration of the current source, back to zero as soon as `src` changes
+  const { duration, realDurationRef, reportDuration } = usePlaybackDuration(src)
   const lastKnownPositionRef = useRef<number>(0)
   const isRecoveringRef = useRef<boolean>(false)
   const hasStartedPlaying = useRef(false)
@@ -176,7 +180,7 @@ export function useVideoCore({
     const actualDuration = realDurationRef.current || duration || videoRef.current.duration
     const newTime = Math.max(0, Math.min(actualDuration, videoRef.current.currentTime + seconds))
     videoRef.current.currentTime = newTime
-  }, [videoRef, duration])
+  }, [videoRef, duration, realDurationRef])
 
   // === EFFETS ===
 
@@ -188,25 +192,11 @@ export function useVideoCore({
     lastKnownPositionRef.current = 0
   }, [src])
 
-  // Charger les infos des pistes et la durée
+  // Charger les infos des pistes
   useEffect(() => {
     const filepath = getFilepath()
     if (!filepath) return
 
-    // Récupérer la durée
-    fetch(`/api/video-duration?path=${encodeURIComponent(filepath)}`)
-      .then(res => {
-        if (!res.ok) throw new Error('API video-duration non disponible')
-        return res.json()
-      })
-      .then(data => {
-        if (data.duration > 0) {
-          realDurationRef.current = data.duration
-          setDuration(data.duration)
-        }
-      })
-      .catch(() => {})
-    
     // Récupérer les pistes
     fetch(`/api/media-info?path=${encodeURIComponent(filepath)}`)
       .then(res => {
@@ -667,6 +657,11 @@ export function useVideoCore({
         }
         
         watchLoading(hls)
+        // A finished playlist carries the total duration: no need to ask the
+        // server to probe the original file.
+        hls.on(Hls.Events.LEVEL_LOADED, (_event, data) => {
+          reportDuration({ from: 'playlist', seconds: playlistDuration(data.details) })
+        })
         hls.loadSource(currentVideoUrl.current)
         hls.attachMedia(video)
         
@@ -818,8 +813,8 @@ export function useVideoCore({
       lastTimeRef.current = currentPos
       setCurrentTime(currentPos)
       
-      if ((!duration || duration === 0) && !realDurationRef.current && isFinite(video.duration) && video.duration > 0) {
-        setDuration(video.duration)
+      if (!realDurationRef.current) {
+        reportDuration({ from: 'element', seconds: mediaElementDuration(video.duration) })
       }
       
       const actualDuration = realDurationRef.current || video.duration
@@ -840,8 +835,8 @@ export function useVideoCore({
     }
     
     const handleLoadedMetadata = () => {
-      if (!realDurationRef.current && isFinite(video.duration) && video.duration > 0) {
-        setDuration(video.duration)
+      if (!realDurationRef.current) {
+        reportDuration({ from: 'element', seconds: mediaElementDuration(video.duration) })
       }
     }
     
