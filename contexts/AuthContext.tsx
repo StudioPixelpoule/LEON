@@ -5,7 +5,7 @@ import { createBrowserClient } from '@supabase/ssr'
 import { User, Session, SupabaseClient } from '@supabase/supabase-js'
 import { useRouter } from 'next/navigation'
 import { postLoginDestination } from '@/lib/safe-redirect'
-import { forgetSentToLogin } from '@/lib/session-client'
+import { sessionEndsOnPurpose, sessionStarted } from '@/lib/session-client'
 
 type AuthContextType = {
   user: User | null
@@ -94,7 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { error: error.message }
       }
 
-      forgetSentToLogin()
+      sessionStarted()
       // Back to the page that sent here (?redirect=...), when it is a path
       // inside LEON; the home page otherwise
       router.push(postLoginDestination(window.location.search))
@@ -107,8 +107,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     if (!supabase) return
-    
-    await supabase.auth.signOut()
+
+    // From here on a refused request is expected, not an expired session:
+    // this function takes the browser to the login page, without a way back
+    sessionEndsOnPurpose()
+    const { error } = await supabase.auth.signOut()
+    // Supabase could not be reached: the session is still there
+    if (error) {
+      const { data } = await supabase.auth.getSession()
+      if (data.session) sessionStarted()
+    }
     router.push('/login')
     router.refresh()
   }, [supabase, router])
