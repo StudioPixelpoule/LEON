@@ -122,3 +122,13 @@
 - Décision : les étapes B à F du plan s'appellent désormais LECTURE, TRANSCODAGE, MÉNAGE, ADMIN et FRONT, et A3 devient INVITATIONS.
 - Pourquoi : éviter la confusion avec les lettres des sessions Claude Code (A, B, C).
 - Prise par : orchestration.
+
+## 2026-12-01 : bouton de jaquette sans inset
+- Décision : la zone cliquable de la jaquette est dimensionnée sans la propriété `inset`.
+- Pourquoi : les navigateurs des télés Samsung d'avant 2023 ne la connaissent pas, la jaquette n'y serait plus cliquable. Non vérifié sur une vraie télé.
+- Prise par : orchestration.
+
+## 2026-12-01 : TESTS-RAPIDES avant INVITATIONS
+- Décision : accélérer les tests de bout en bout avant de continuer le plan.
+- Pourquoi : dix minutes d'attente à chaque envoi freinent tout le reste.
+- Prise par : Lionel.

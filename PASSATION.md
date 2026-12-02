@@ -1,19 +1,15 @@
 # PASSATION : LEON
 
-Mise à jour : 2026-12-01, 22 h 15 (fin de la première conversation d'orchestration)
+Mise à jour : 2026-12-01, 23 h 00 (ouverture de la session D)
 
 ## État du projet
 
-- LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel) : 5 utilisateurs, 2 comptes de test, 522 films, 42 séries. Version en service : `249b6ec`.
+- LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel) : 5 utilisateurs, 2 comptes de test, 522 films, 42 séries. Version en service : `56b1877`.
 - Journée du 2026-12-01 : audit complet, puis corrections en production. Le NAS n'est plus saturé par l'admin (charge de 108 revenue sous 2), tous les services exigent une connexion, l'inscription publique est fermée, le site force le chiffrement, la reprise de lecture est réparée et strictement personnelle.
 - Le circuit de livraison est automatisé : tests sur chaque pull request, mise à jour de LEON seulement quand personne ne regarde, contrôle automatique de la production après chaque mise en ligne.
-- En cours : tâche CONTINUER (session C), code poussé sur une branche, pas encore relu ni fusionné.
-- Reste à faire, dans l'ordre : CONTINUER, INVITATIONS, puis LECTURE, TRANSCODAGE, MÉNAGE, ADMIN, FRONT.
-
-## À faire en premier dans la prochaine conversation
-
-1. `PASSATION.md` et `DECISIONS.md` portent des modifications non enregistrées, écrites par l'orchestration sur la branche `feat/continue-watching-direct-resume`. Avant toute fusion et tout changement de branche, demander à la session C de les enregistrer et de les pousser sur sa branche telles quelles (commit `docs: update handover`). Sinon Git bloquera le retour sur `main`.
-2. Recevoir le rapport de la session C sur CONTINUER, relire le code (changement sensible : lecture), puis faire fusionner par Lionel. Essai de Lionel ensuite : un clic sur une jaquette de « Continuer le visionnage » reprend la lecture au bon endroit, le bouton « i » ouvre la fiche, sur ordinateur et sur télé.
+- CONTINUER est faite et fusionnée (pull request n° 8), essayée par Lionel sur ordinateur : un clic sur une jaquette de « Continuer le visionnage » reprend la lecture, le bouton « i » ouvre la fiche.
+- En cours : tâche TESTS-RAPIDES (session D), tests de bout en bout plus rapides sur GitHub.
+- Reste à faire, dans l'ordre : TESTS-RAPIDES, INVITATIONS, puis LECTURE, TRANSCODAGE, MÉNAGE, ADMIN, FRONT.
 
 ## Règles de production
 
@@ -36,7 +32,8 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | Étape A (A1, A1b, A2, A2d) | Calcul de taille, tests réparés, connexion obligatoire, comptes de test | Faite |
 | AUTO-1, AUTO-2 | Mise à jour quand personne ne regarde, contrôle après mise en ligne | Faites |
 | REPRISE, USERS-KEY | Position de lecture par personne, accès public fermé | Faites |
-| CONTINUER | Un clic sur la jaquette reprend la lecture, bouton « i » pour la fiche | En cours, session C |
+| CONTINUER | Un clic sur la jaquette reprend la lecture, bouton « i » pour la fiche | Faite, fusionnée (pull request n° 8), essayée par Lionel sur ordinateur |
+| TESTS-RAPIDES | Tests de bout en bout plus rapides sur GitHub, annulation des passages en double | En cours, session D |
 | INVITATIONS (ex A3) | Inviter par courriel depuis l'admin, page « Choisissez votre mot de passe », « Mot de passe oublié », retrait du lien « Créer un compte » | À faire |
 | LECTURE (ex étape B) | Servir les morceaux sans vérifications ni journaux inutiles, réglages du lecteur pour des fichiers déjà prêts, redirection propre vers la connexion quand elle a expiré | À faire |
 | TRANSCODAGE (ex étape C) | Décodage HEVC par la puce graphique avec repli, pause quand quelqu'un regarde, plafond 1080p et débit maîtrisé, conversion HDR à valider, morceaux de 6 secondes pour les nouveaux films | À faire |
@@ -51,7 +48,8 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 |---|---|---|
 | A | Étape A (A1, A1b, A2, A2d) | Close le 2026-12-01 |
 | B | AUTO-1, AUTO-2, REPRISE, USERS-KEY | Close le 2026-12-01 |
-| C | CONTINUER | Ouverte. Code poussé sur `feat/continue-watching-direct-resume` (commit `3f22c70`), rapport attendu. Ne fusionne pas. |
+| C | CONTINUER | Close le 2026-12-01 |
+| D | TESTS-RAPIDES | Ouverte |
 
 ## Points en suspens (décisions de Lionel)
 
@@ -59,7 +57,7 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 2. Ménage du code : accord de principe pas encore donné explicitement.
 3. Plusieurs qualités par film : à trancher après TRANSCODAGE, avec des chiffres. Demande des disques plus grands (volume plein à 83 %, 1,2 To libres, dont 2,8 To de films transcodés).
 4. Marge de lecture de 4 heures après retrait d'un accès : retenue par défaut, Lionel n'a pas objecté.
-5. Essai sur télé Samsung depuis la connexion obligatoire : à confirmer.
+5. Essai sur télé Samsung depuis la connexion obligatoire : à confirmer. Il couvre maintenant aussi CONTINUER : la jaquette, le « i » et la croix s'atteignent à la télécommande, et OK sur la jaquette lance la lecture.
 6. `test@test.com` figure encore dans la liste des administrateurs du fichier `.env` du NAS (le compte n'existe plus, l'inscription est fermée, donc sans risque immédiat). À retirer lors d'une intervention sur le NAS.
 7. Vérification planifiée des disques et des données du NAS : proposée une fois par trimestre, la nuit. Dernière vérification des données le 27 février 2026.
 
@@ -79,6 +77,7 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 ## Défauts connus à planifier
 
 - Deux appels internes échouent en silence depuis avant l'audit : la vérification de cohérence qui relance le scan des séries, et l'ajout automatique au transcodage après un import manuel (ils partent sans connexion vers des routes d'administration).
+- Rangée « Continuer le visionnage » : un court écran « Chargement… » s'affiche avant le lecteur pour un épisode repris depuis la rangée, et le clic reste sans effet visible si la série ne se charge pas. À traiter dans LECTURE.
 - Si un appareil ne renouvelle pas sa connexion, le catalogue refuse de s'afficher jusqu'au rechargement de la page. Le lecteur continue grâce à la marge de 4 heures. À traiter dans LECTURE.
 - Base Supabase : la fonction `record_watch_completion` peut être appelée sans connexion, la protection contre les mots de passe compromis est désactivée, sept fonctions sans chemin de recherche fixé, règles de `watch_history` à revoir (lecture des lignes sans utilisateur). Trois lignes de positions sans utilisateur, laissées par d'anciens tests, sont invisibles et peuvent être supprimées avec l'accord de Lionel.
 - Tests de bout en bout : deux à trois tests ont parfois besoin d'un second essai (favoris, page des séries). Les projets Playwright « user » et « player » ne tournent pas sur GitHub, faute d'accès aux films.
@@ -96,7 +95,7 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 
 ## Copies de travail conservées
 
-Aucune copie de travail. Branche `feat/continue-watching-direct-resume` conservée (session C, non fusionnée). Des branches déjà fusionnées subsistent sur GitHub (`ci/fix-e2e-runner`, `ci/post-deploy-check`, `feat/update-when-idle`, `fix/api-auth`, `fix/playback-positions-per-user`, `fix/users-route-service-client`) : à supprimer dans MÉNAGE.
+Aucune copie de travail. Des branches déjà fusionnées subsistent sur GitHub (`ci/fix-e2e-runner`, `ci/post-deploy-check`, `feat/continue-watching-direct-resume`, `feat/update-when-idle`, `fix/api-auth`, `fix/playback-positions-per-user`, `fix/users-route-service-client`) : à supprimer dans MÉNAGE.
 
 ## Dossiers et accès nécessaires
 
@@ -115,15 +114,11 @@ Je reprends le projet LEON, ma plateforme de streaming personnelle, qui est EN P
 
 Demande l'accès au dossier /Users/lionelvernay/Documents/Cursor/LEON, puis lis PASSATION.md en entier et DECISIONS.md.
 
-État : audit et corrections faits le 2026-12-01 (NAS désengorgé, connexion obligatoire partout, inscription fermée, chiffrement forcé, reprise de lecture réparée et personnelle, circuit de livraison automatisé). Version en service : 249b6ec, à vérifier sur https://leon.direct/api/health.
+État : audit et corrections faits le 2026-12-01 (NAS désengorgé, connexion obligatoire partout, inscription fermée, chiffrement forcé, reprise de lecture réparée et personnelle, circuit de livraison automatisé, reprise directe depuis la rangée « Continuer le visionnage »). Version en service : 56b1877, à vérifier sur https://leon.direct/api/health.
 
-Tâche en cours : CONTINUER, confiée à la session C de Claude Code. Son code est poussé sur la branche feat/continue-watching-direct-resume, son rapport n'a pas encore été analysé, et la pull request n'est pas fusionnée (changement sensible : je fusionne moi-même après ta relecture).
+Tâche en cours : TESTS-RAPIDES, confiée à la session D de Claude Code (tests de bout en bout plus rapides sur GitHub, annulation des passages en double). Changement non sensible : la session fusionne elle-même quand tout est vert. Je te collerai son rapport.
 
-À faire en premier, dans cet ordre :
-1. PASSATION.md et DECISIONS.md portent des modifications non enregistrées sur la branche de la session C. Donne-moi le court message à coller dans la session C pour qu'elle les enregistre et les pousse, avant toute fusion.
-2. Je te collerai ensuite le rapport de la session C : relis le code, dis-moi si je peux fusionner, puis guide mon essai.
-
-Prochaine tâche après CONTINUER : INVITATIONS (inviter un utilisateur par courriel depuis l'admin de LEON).
+Prochaine tâche après TESTS-RAPIDES : INVITATIONS (inviter un utilisateur par courriel depuis l'admin de LEON).
 
 Rappels : tu as accès à Supabase par connecteur (projet LEON seulement, toute écriture demande mon accord), pas à GitHub ni au NAS. Ne modifie pas les fichiers de suivi pendant qu'une session travaille, fais-les mettre à jour par la session. Résume l'état en cinq lignes, puis attends mon accord.
 ```

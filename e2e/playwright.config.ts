@@ -15,7 +15,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: isRealCI,
   retries: isRealCI ? 1 : 0,
-  workers: isRealCI ? 1 : undefined,
+  // GitHub runners have 4 cores: 3 browsers, 1 core left for the Next.js server
+  workers: isRealCI ? 3 : undefined,
   reporter: isRealCI ? 'github' : 'list',
   timeout: 30_000,
 
@@ -50,11 +51,13 @@ export default defineConfig({
     },
 
     // Logout tourne EN DERNIER car signOut() invalide toutes les sessions Supabase
+    // ('auth' is a dependency too: with several workers, its tests that reuse the
+    // saved sessions would otherwise run while the logout invalidates them)
     {
       name: 'auth-logout',
       testDir: './tests/auth',
       testMatch: /logout\.spec\.ts/,
-      dependencies: ['setup', 'api', 'user', 'admin'],
+      dependencies: ['setup', 'auth', 'api', 'user', 'admin'],
       use: { ...devices['Desktop Chrome'] },
     },
 
@@ -105,9 +108,10 @@ export default defineConfig({
     },
   ],
 
-  // Demarrage du serveur de dev sur le port 3000
+  // Local: dev server. GitHub: the production build made by the workflow
+  // (`next build` runs as its own step), which answers without compiling on demand.
   webServer: {
-    command: 'npx next dev --port 3000',
+    command: isRealCI ? 'npx next start --port 3000' : 'npx next dev --port 3000',
     url: baseURL,
     cwd: path.resolve(__dirname, '..'),
     reuseExistingServer: !isRealCI,
