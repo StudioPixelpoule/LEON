@@ -17,6 +17,7 @@ import { SeriesHero } from './SeriesHero'
 import { SeriesMetadata } from './SeriesMetadata'
 import { SeriesEpisodesList } from './SeriesEpisodesList'
 import type { Episode } from './hooks/useSeriesDetails'
+import { sessionFetch } from '@/lib/session-client'
 
 interface SeriesInput {
   id: string
@@ -87,7 +88,7 @@ export default function SeriesModal({ series, onClose, autoPlayEpisodeId }: Seri
     try {
       const params = new URLSearchParams({ show_name: series.title })
       if (episode.season_number) params.append('season', episode.season_number.toString())
-      const response = await fetch(`/api/credits-duration?${params.toString()}`)
+      const response = await sessionFetch(`/api/credits-duration?${params.toString()}`)
       const data = await response.json()
       if (data.success && data.credits_duration) {
         setCreditsDuration(data.credits_duration)

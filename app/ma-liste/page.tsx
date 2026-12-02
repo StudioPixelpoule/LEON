@@ -13,6 +13,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useContinueWatching } from '@/lib/hooks/useContinueWatching'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
 import styles from './ma-liste.module.css'
+import { sessionFetch } from '@/lib/session-client'
 
 export default function MaListePage() {
   const { user } = useAuth()
@@ -41,7 +42,7 @@ export default function MaListePage() {
     if (!user?.id) return
     setFavLoading(true)
     try {
-      const favResponse = await fetch(`/api/favorites?type=movie&userId=${encodeURIComponent(user.id)}`)
+      const favResponse = await sessionFetch(`/api/favorites?type=movie&userId=${encodeURIComponent(user.id)}`)
       if (favResponse.ok) {
         const favData = await favResponse.json()
         setFavorites(favData.favorites || [])
@@ -60,7 +61,7 @@ export default function MaListePage() {
     setFavorites(prev => prev.filter(m => m.id !== mediaId))
 
     try {
-      await fetch(`/api/favorites?mediaId=${mediaId}&mediaType=movie&userId=${user?.id}`, {
+      await sessionFetch(`/api/favorites?mediaId=${mediaId}&mediaType=movie&userId=${user?.id}`, {
         method: 'DELETE'
       })
     } catch (error) {

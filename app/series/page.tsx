@@ -15,6 +15,7 @@ import SearchResultsGrid from '@/components/SearchResultsGrid/SearchResultsGrid'
 import { normalizeString, similarity } from '@/components/SmartSearch/searchUtils'
 import { extractYoutubeId } from '@/lib/youtube'
 import styles from './series.module.css'
+import { sessionFetch } from '@/lib/session-client'
 
 interface SeriesData {
   id: string
@@ -47,7 +48,7 @@ export default function SeriesPage() {
     try {
       if (!silent) setLoading(true)
       
-      const response = await fetch(`/api/series/list?nocache=true`)
+      const response = await sessionFetch(`/api/series/list?nocache=true`)
       const result = await response.json()
       
       if (!response.ok || !result.success) {
@@ -109,7 +110,7 @@ export default function SeriesPage() {
       }
 
       try {
-        const response = await fetch(`/api/trailer?tmdb_id=${heroSeries.tmdb_id}&type=tv`)
+        const response = await sessionFetch(`/api/trailer?tmdb_id=${heroSeries.tmdb_id}&type=tv`)
         const result = await response.json()
         
         if (result.success && result.trailer?.key) {

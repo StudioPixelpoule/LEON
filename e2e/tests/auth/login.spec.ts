@@ -68,7 +68,7 @@ test.describe('Page de connexion', () => {
     })
   })
 
-  test('redirect apres login avec parametre redirect', async ({ page }) => {
+  test('retour a la page demandee apres connexion', async ({ page }) => {
     const email = process.env.TEST_USER_EMAIL
     const password = process.env.TEST_USER_PASSWORD
 
@@ -77,13 +77,60 @@ test.describe('Page de connexion', () => {
       return
     }
 
-    // Le middleware ajoute ?redirect= quand on essaie d'acceder a une page protegee
-    await page.goto('/login?redirect=/ma-liste')
+    // Signed out, asking for a page: the middleware sends to the login page
+    // and keeps the page asked for in ?redirect=
+    await page.goto('/ma-liste')
+    await page.waitForURL('**/login?**', { timeout: 10_000 })
+    expect(new URL(page.url()).searchParams.get('redirect')).toBe('/ma-liste')
+
     await page.getByLabel('Adresse courriel').fill(email)
     await page.getByLabel('Mot de passe').fill(password)
     await page.getByRole('button', { name: /se connecter/i }).click()
 
-    // Devrait rediriger vers /films (le redirect est gere cote client si implemente)
-    await page.waitForURL('**/films', { timeout: 15_000 })
+    // Signing in brings back to the page asked for, not to the home page
+    await page.waitForURL('**/ma-liste', { timeout: 15_000 })
+    expect(new URL(page.url()).pathname).toBe('/ma-liste')
+  })
+
+  test('le retour apres connexion garde les parametres de la page', async ({ page }) => {
+    const email = process.env.TEST_USER_EMAIL
+    const password = process.env.TEST_USER_PASSWORD
+
+    if (!email || !password) {
+      test.skip(true, 'Credentials de test non configurees')
+      return
+    }
+
+    await page.goto('/login?redirect=' + encodeURIComponent('/series?vue=test'))
+    await page.getByLabel('Adresse courriel').fill(email)
+    await page.getByLabel('Mot de passe').fill(password)
+    await page.getByRole('button', { name: /se connecter/i }).click()
+
+    await page.waitForURL('**/series?vue=test', { timeout: 15_000 })
+    const url = new URL(page.url())
+    expect(url.pathname).toBe('/series')
+    expect(url.searchParams.get('vue')).toBe('test')
+  })
+
+  test('une adresse externe dans redirect est ignoree', async ({ page }) => {
+    const email = process.env.TEST_USER_EMAIL
+    const password = process.env.TEST_USER_PASSWORD
+
+    if (!email || !password) {
+      test.skip(true, 'Credentials de test non configurees')
+      return
+    }
+
+    for (const target of ['//example.com', 'https://example.com/films', '/\\example.com']) {
+      await page.context().clearCookies()
+      await page.goto('/login?redirect=' + encodeURIComponent(target))
+      await page.getByLabel('Adresse courriel').fill(email)
+      await page.getByLabel('Mot de passe').fill(password)
+      await page.getByRole('button', { name: /se connecter/i }).click()
+
+      // Home page, which is the films catalogue: never another site
+      await page.waitForURL('**/films', { timeout: 15_000 })
+      expect(new URL(page.url()).pathname).toBe('/films')
+    }
   })
 })

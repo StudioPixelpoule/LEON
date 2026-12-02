@@ -4,6 +4,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react'
+import { sessionFetch } from '@/lib/session-client'
 
 export interface Episode {
   id: string
@@ -64,7 +65,7 @@ export function useSeriesDetails(
   const loadSeriesDetails = useCallback(async () => {
     try {
       setLoading(true)
-      const response = await fetch(`/api/series/${seriesId}`)
+      const response = await sessionFetch(`/api/series/${seriesId}`)
       const data = await response.json()
 
       if (data.success) {

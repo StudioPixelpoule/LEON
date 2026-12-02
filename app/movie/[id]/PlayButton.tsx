@@ -6,6 +6,7 @@
 
 import { useState } from 'react'
 import styles from './page.module.css'
+import { sessionFetch } from '@/lib/session-client'
 
 type PlayButtonProps = {
   filepath: string
@@ -23,7 +24,7 @@ export default function PlayButton({ filepath, title, quality, fileSize }: PlayB
       setLoading(true)
       setError(null)
       
-      const response = await fetch('/api/play', {
+      const response = await sessionFetch('/api/play', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

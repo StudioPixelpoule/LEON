@@ -16,6 +16,7 @@ import { X, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
 import styles from './ContinueWatchingRow.module.css'
+import { sessionFetch } from '@/lib/session-client'
 
 export interface MediaWithProgress extends GroupedMedia {
   position: number
@@ -97,7 +98,7 @@ function ContinueWatchingRowComponent({
 
     try {
       if (!silent) setLoading(true)
-      const response = await fetch('/api/media/in-progress')
+      const response = await sessionFetch('/api/media/in-progress')
 
       if (!response.ok) {
         console.error(`[CONTINUE] Erreur API: ${response.status}`)
@@ -237,7 +238,7 @@ function ContinueWatchingRowComponent({
 
     try {
       const params = new URLSearchParams({ mediaId })
-      const response = await fetch(`/api/playback-position?${params.toString()}`, {
+      const response = await sessionFetch(`/api/playback-position?${params.toString()}`, {
         method: 'DELETE',
       })
 

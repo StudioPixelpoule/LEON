@@ -18,6 +18,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { resolvePositionAction } from '@/lib/playback-positions'
+import { sessionFetch } from '@/lib/session-client'
 
 interface UsePlaybackPositionOptions {
   mediaId: string | null
@@ -90,7 +91,7 @@ async function savePositionWithRetry(
 ): Promise<boolean> {
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      const response = await fetch('/api/playback-position', {
+      const response = await sessionFetch('/api/playback-position', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -132,7 +133,7 @@ async function deletePositionWithHistory(
     const params = new URLSearchParams({ mediaId })
     params.append('recordHistory', 'true')
     params.append('mediaType', mediaType)
-    const response = await fetch(`/api/playback-position?${params.toString()}`, {
+    const response = await sessionFetch(`/api/playback-position?${params.toString()}`, {
       method: 'DELETE',
       keepalive
     })
@@ -152,7 +153,7 @@ function sendPositionOnExit(
   if (savePositionBeacon(mediaId, position, duration, mediaType)) return
 
   console.warn('[PLAYBACK] sendBeacon échoué, fallback fetch')
-  fetch('/api/playback-position', {
+  sessionFetch('/api/playback-position', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     keepalive: true,
@@ -239,7 +240,7 @@ export function usePlaybackPosition({
     const loadPosition = async () => {
       try {
         const params = new URLSearchParams({ mediaId })
-        const response = await fetch(`/api/playback-position?${params.toString()}`)
+        const response = await sessionFetch(`/api/playback-position?${params.toString()}`)
 
         if (!response.ok) {
           // Erreur serveur : tenter un retry
@@ -263,7 +264,7 @@ export function usePlaybackPosition({
             const deleteParams = new URLSearchParams({ mediaId })
             deleteParams.append('recordHistory', 'true')
             deleteParams.append('mediaType', mediaType)
-            fetch(`/api/playback-position?${deleteParams.toString()}`, {
+            sessionFetch(`/api/playback-position?${deleteParams.toString()}`, {
               method: 'DELETE'
             }).catch(() => {})
             hasLoadedPosition.current = true

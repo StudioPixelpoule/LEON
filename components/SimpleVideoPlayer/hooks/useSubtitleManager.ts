@@ -9,6 +9,7 @@
 
 import { useState, useRef, useEffect, useCallback, type MutableRefObject } from 'react'
 import type { SubtitleTrack } from '../types'
+import { sessionFetch } from '@/lib/session-client'
 
 interface UseSubtitleManagerOptions {
   videoRef: React.RefObject<HTMLVideoElement | null>
@@ -369,7 +370,7 @@ export function useSubtitleManager({
       const abortController = new AbortController()
       subtitleAbortControllerRef.current = abortController
 
-      fetch(subtitleUrl, { signal: abortController.signal })
+      sessionFetch(subtitleUrl, { signal: abortController.signal })
         .then(async (response) => {
           if (response.status !== 200) {
             const errorText = await response.text()
@@ -495,7 +496,7 @@ export function useSubtitleManager({
           console.log(`[PLAYER] Téléchargement sous-titre ${langLabel}...`)
           const fetchUrl = `/api/subtitles/fetch?path=${encodeURIComponent(filepath)}&lang=${req.lang}${req.forced ? '&forced=true' : ''}`
 
-          const response = await fetch(fetchUrl)
+          const response = await sessionFetch(fetchUrl)
 
           if (!response.ok) {
             if (response.status === 404) {

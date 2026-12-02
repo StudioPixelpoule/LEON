@@ -15,6 +15,7 @@ import styles from './MovieModal.module.css'
 import SimpleVideoPlayer from '@/components/SimpleVideoPlayer/SimpleVideoPlayer'
 import FavoriteButton from '@/components/FavoriteButton/FavoriteButton'
 import TrailerPlayer, { TrailerPlayerRef, IconVolumeOff, IconVolumeOn } from '@/components/TrailerPlayer/TrailerPlayer'
+import { sessionFetch } from '@/lib/session-client'
 
 type Episode = {
   id: string
@@ -73,7 +74,7 @@ export default function MovieModal({ movie, onClose, onPlayClick, autoPlay = fal
       
       try {
         const type = isTVShow ? 'tv' : 'movie'
-        const response = await fetch(`/api/trailer?tmdb_id=${movie.tmdb_id}&type=${type}`)
+        const response = await sessionFetch(`/api/trailer?tmdb_id=${movie.tmdb_id}&type=${type}`)
         const result = await response.json()
         
         if (result.success && result.trailer?.key) {
@@ -102,7 +103,7 @@ export default function MovieModal({ movie, onClose, onPlayClick, autoPlay = fal
   async function loadEpisodes() {
     try {
       setLoadingEpisodes(true)
-      const response = await fetch(`/api/series/${encodeURIComponent(movie.series_name!)}/episodes`)
+      const response = await sessionFetch(`/api/series/${encodeURIComponent(movie.series_name!)}/episodes`)
       const data = await response.json()
       
       if (data.success) {

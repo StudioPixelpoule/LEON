@@ -7,6 +7,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import styles from './MediaRequestModal.module.css'
+import { sessionFetch } from '@/lib/session-client'
 
 interface TMDBResult {
   tmdb_id: number
@@ -90,7 +91,7 @@ export function MediaRequestModal({ isOpen, onClose }: MediaRequestModalProps) {
     searchTimeoutRef.current = setTimeout(async () => {
       setIsSearching(true)
       try {
-        const res = await fetch(`/api/tmdb/search?query=${encodeURIComponent(value.trim())}`)
+        const res = await sessionFetch(`/api/tmdb/search?query=${encodeURIComponent(value.trim())}`)
         if (!res.ok) throw new Error('Erreur recherche')
         const data = await res.json()
         setResults(data.results || [])
@@ -146,7 +147,7 @@ export function MediaRequestModal({ isOpen, onClose }: MediaRequestModalProps) {
         comment: comment.trim() || undefined
       }
 
-      const res = await fetch('/api/media-requests', {
+      const res = await sessionFetch('/api/media-requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)

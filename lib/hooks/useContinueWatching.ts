@@ -11,6 +11,7 @@
 
 import { useState, useCallback, useRef } from 'react'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
+import { sessionFetch } from '@/lib/session-client'
 
 export interface MediaWithProgress extends GroupedMedia {
   position: number
@@ -73,7 +74,7 @@ export function useContinueWatching({
 
     try {
       if (!silent) setLoading(true)
-      const response = await fetch('/api/media/in-progress')
+      const response = await sessionFetch('/api/media/in-progress')
 
       if (!response.ok) {
         console.error(`[CONTINUE] Erreur API: ${response.status}`)
@@ -112,7 +113,7 @@ export function useContinueWatching({
 
     try {
       const params = new URLSearchParams({ mediaId })
-      const response = await fetch(`/api/playback-position?${params.toString()}`, {
+      const response = await sessionFetch(`/api/playback-position?${params.toString()}`, {
         method: 'DELETE',
       })
 

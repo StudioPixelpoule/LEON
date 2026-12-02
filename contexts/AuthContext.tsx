@@ -4,6 +4,8 @@ import { createContext, useContext, useEffect, useState, useCallback, useMemo, R
 import { createBrowserClient } from '@supabase/ssr'
 import { User, Session, SupabaseClient } from '@supabase/supabase-js'
 import { useRouter } from 'next/navigation'
+import { postLoginDestination } from '@/lib/safe-redirect'
+import { forgetSentToLogin } from '@/lib/session-client'
 
 type AuthContextType = {
   user: User | null
@@ -92,7 +94,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { error: error.message }
       }
 
-      router.push('/')
+      forgetSentToLogin()
+      // Back to the page that sent here (?redirect=...), when it is a path
+      // inside LEON; the home page otherwise
+      router.push(postLoginDestination(window.location.search))
       router.refresh()
       return { error: null }
     } catch {
