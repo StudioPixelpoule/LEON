@@ -143,3 +143,13 @@
 - Décision : les liens des courriels mènent à une page de leon.direct, avec un jeton à usage unique dans l'adresse. Le jeton n'est vérifié qu'au moment où la personne valide le formulaire de mot de passe, côté serveur, jamais au simple chargement de la page. La demande de « Mot de passe oublié » passe par une route serveur, sans le flux PKCE du navigateur.
 - Pourquoi : les messageries qui visitent les liens pour les contrôler ne doivent pas consommer le jeton avant la personne, et le lien doit fonctionner sur un autre appareil que celui qui a fait la demande.
 - Prise par : orchestration.
+
+## 2026-12-02 : changer son mot de passe ne déconnecte pas les autres appareils
+- Décision : quand une personne choisit un nouveau mot de passe, ses autres appareils restent connectés.
+- Pourquoi : chaque oubli obligerait sinon à se reconnecter sur la télé.
+- Prise par : orchestration, Lionel informé.
+
+## 2026-12-02 : périmètre d'INVITATIONS-2
+- Décision : inviter, afficher l'état, renvoyer. L'annulation d'une invitation est reportée à ADMIN.
+- Pourquoi : annuler une invitation revient à supprimer un compte, ce qui demande plus de précautions qu'un simple envoi.
+- Prise par : orchestration.

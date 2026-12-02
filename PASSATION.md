@@ -1,17 +1,18 @@
 # PASSATION : LEON
 
-Mise à jour : 2026-12-01, 23 h 45 (ouverture de la session E)
+Mise à jour : 2026-12-02, 01 h 05 (ouverture de la session F)
 
 ## État du projet
 
-- LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel) : 5 utilisateurs, 2 comptes de test, 522 films, 42 séries. Version en service : `56b1877`.
+- LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel) : 5 utilisateurs, 2 comptes de test, 522 films, 42 séries. Version en service : `7e377e7`.
 - Journée du 2026-12-01 : audit complet, puis corrections en production. Le NAS n'est plus saturé par l'admin (charge de 108 revenue sous 2), tous les services exigent une connexion, l'inscription publique est fermée, le site force le chiffrement, la reprise de lecture est réparée et strictement personnelle.
 - Le circuit de livraison est automatisé : tests sur chaque pull request, mise à jour de LEON seulement quand personne ne regarde, contrôle automatique de la production après chaque mise en ligne.
 - CONTINUER est faite et fusionnée (pull request n° 8), essayée par Lionel sur ordinateur : un clic sur une jaquette de « Continuer le visionnage » reprend la lecture, le bouton « i » ouvre la fiche.
 - TESTS-RAPIDES est faite et fusionnée (pull request n° 9) : les tests de bout en bout passent en 3 min 30 environ sur GitHub.
 - INVITATIONS-0 est faite : les courriels de connexion de LEON partent par Resend, au nom de LEON.
-- En cours : tâche INVITATIONS-1 (session E), choix du mot de passe, mot de passe oublié, retrait de « Créer un compte ». Changement sensible.
-- Reste à faire, dans l'ordre : INVITATIONS-1, INVITATIONS-2, puis LECTURE, TRANSCODAGE, MÉNAGE, ADMIN, FRONT.
+- INVITATIONS-1 est faite et fusionnée (pull request n° 10) : page « Choisissez votre mot de passe », « Mot de passe oublié », retrait de « Créer un compte ». Parcours complet essayé par Lionel avec son compte le 2026-12-02 : demande, courriel français reçu en boîte de réception, nouveau mot de passe, arrivée sur les films, lien refusé au second usage. Le modèle « Reset password » est installé dans Supabase.
+- En cours : tâche INVITATIONS-2 (session F), inviter une personne par courriel depuis l'admin. Changement sensible.
+- Reste à faire, dans l'ordre : INVITATIONS-2, puis LECTURE, TRANSCODAGE, MÉNAGE, ADMIN, FRONT.
 
 ## Règles de production
 
@@ -37,8 +38,8 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | CONTINUER | Un clic sur la jaquette reprend la lecture, bouton « i » pour la fiche | Faite, fusionnée (pull request n° 8), essayée par Lionel sur ordinateur |
 | TESTS-RAPIDES | Tests de bout en bout plus rapides sur GitHub, annulation des passages en double | Faite, fusionnée (pull request n° 9), environ 3 min 30 |
 | INVITATIONS-0 (ex A3, découpée en trois) | Envoi des courriels par Resend | Faite le 2026-12-01 |
-| INVITATIONS-1 | Page « Choisissez votre mot de passe », « Mot de passe oublié », retrait de « Créer un compte » | En cours, session E, changement sensible |
-| INVITATIONS-2 | Inviter par courriel depuis l'admin | À faire |
+| INVITATIONS-1 | Page « Choisissez votre mot de passe », « Mot de passe oublié », retrait de « Créer un compte » | Faite, fusionnée (pull request n° 10), parcours complet essayé par Lionel le 2026-12-02 |
+| INVITATIONS-2 | Inviter par courriel depuis l'admin : inviter, afficher l'état, renvoyer | En cours, session F, changement sensible, ne fusionne pas |
 | LECTURE (ex étape B) | Servir les morceaux sans vérifications ni journaux inutiles, réglages du lecteur pour des fichiers déjà prêts, redirection propre vers la connexion quand elle a expiré | À faire |
 | TRANSCODAGE (ex étape C) | Décodage HEVC par la puce graphique avec repli, pause quand quelqu'un regarde, plafond 1080p et débit maîtrisé, conversion HDR à valider, morceaux de 6 secondes pour les nouveaux films | À faire |
 | MÉNAGE (ex étape D) | Code jamais utilisé, restes de pCloud et du temps réel, puis inventaire du NAS en lecture seule (dossiers transcodés orphelins ou incomplets), vérification planifiée des disques | À faire |
@@ -54,7 +55,8 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | B | AUTO-1, AUTO-2, REPRISE, USERS-KEY | Close le 2026-12-01 |
 | C | CONTINUER | Close le 2026-12-01 |
 | D | TESTS-RAPIDES | Close le 2026-12-01 |
-| E | INVITATIONS-1 | Ouverte, ne fusionne pas |
+| E | INVITATIONS-1 | Close le 2026-12-02 |
+| F | INVITATIONS-2 | Ouverte, ne fusionne pas |
 
 ## Points en suspens (décisions de Lionel)
 
@@ -72,6 +74,11 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 - Il veut que le maximum se fasse tout seul, et un moyen simple et sûr dans l'admin de LEON plutôt que dans les tableaux de bord des fournisseurs.
 - Il colle les prompts dans la session Claude Code et rapporte les rapports. Il lui arrive de coller deux fois le même prompt : la session le signale, rien à refaire.
 
+## À savoir pour la suite (courriels)
+
+- Supabase met une dizaine de minutes à prendre en compte un modèle de courriel modifié. En attendant, il retombe en silence sur son modèle anglais d'origine.
+- « Mot de passe oublié » : LEON limite les demandes à 5 par quart d'heure et par connexion. Supabase impose en plus un délai entre deux envois vers la même adresse. LEON affiche le même message dans tous les cas.
+
 ## Constats de l'admin vue en production (2026-12-01)
 
 - Chiffres contradictoires : tableau de bord « 19 % transcodés », écran transcodage « 100 / 100 films » et « Transcodés (0) » sur la même page, alors que 528 dossiers existent. Stockage « 1747,4 GB » contre 2,8 To transcodés et 5,8 To utilisés. Durée totale « 16 h » pour 522 films. « 1 spectateur actif » quand l'écran Activité indique 0.
@@ -88,7 +95,6 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 - Tests de bout en bout : deux à trois tests ont parfois besoin d'un second essai (favoris, page des séries). Le projet Playwright « user » tourne bien sur GitHub ; seul « player » n'y tourne pas, faute d'accès aux films.
 - Test de recherche fragile (attente fixe de 500 ms) : à corriger dans MÉNAGE, ce qui permettra de repasser le projet « user » en parallèle.
 - `next start` affiche un avertissement avec la configuration standalone.
-- Courriels : le premier courriel d'essai (modèle par défaut en anglais, lien vers Supabase) est arrivé dans les indésirables de Gmail. À remesurer à la fin d'INVITATIONS-1.
 - Le contrôle après mise en ligne ne teste que les trois films les plus récents.
 - Réglages hérités sur le NAS : 2 Go de mémoire réservés à un cache disparu, plafonds de mémoire surdimensionnés.
 - Pour lancer les tests d'administration en local : préfixer la commande par `ADMIN_EMAILS=e2e-admin@leon.direct`.
@@ -103,7 +109,7 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 
 ## Copies de travail conservées
 
-Aucune copie de travail. Des branches déjà fusionnées subsistent sur GitHub (`ci/faster-e2e`, `ci/fix-e2e-runner`, `ci/post-deploy-check`, `feat/continue-watching-direct-resume`, `feat/update-when-idle`, `fix/api-auth`, `fix/playback-positions-per-user`, `fix/users-route-service-client`) : à supprimer dans MÉNAGE.
+Aucune copie de travail. Des branches déjà fusionnées subsistent sur GitHub (`feat/password-reset`, `ci/faster-e2e`, `ci/fix-e2e-runner`, `ci/post-deploy-check`, `feat/continue-watching-direct-resume`, `feat/update-when-idle`, `fix/api-auth`, `fix/playback-positions-per-user`, `fix/users-route-service-client`) : à supprimer dans MÉNAGE.
 
 ## Dossiers et accès nécessaires
 
@@ -126,13 +132,13 @@ Je reprends le projet LEON, ma plateforme de streaming personnelle, qui est EN P
 
 Demande l'accès au dossier /Users/lionelvernay/Documents/Cursor/LEON, puis lis PASSATION.md en entier et DECISIONS.md.
 
-État : audit et corrections faits le 2026-12-01 (NAS désengorgé, connexion obligatoire partout, inscription fermée, chiffrement forcé, reprise de lecture réparée et personnelle, circuit de livraison automatisé, reprise directe depuis la rangée « Continuer le visionnage »). Version en service : 56b1877, à vérifier sur https://leon.direct/api/health.
+État : audit et corrections faits le 2026-12-01 (NAS désengorgé, connexion obligatoire partout, inscription fermée, chiffrement forcé, reprise de lecture réparée et personnelle, circuit de livraison automatisé, reprise directe depuis la rangée « Continuer le visionnage »). Version en service : 7e377e7, à vérifier sur https://leon.direct/api/health.
 
-Fait depuis : TESTS-RAPIDES (pull request n° 9, tests de bout en bout en 3 min 30 environ) et INVITATIONS-0 (les courriels de connexion partent par Resend au nom de LEON, domaine leon.direct vérifié).
+Fait depuis : TESTS-RAPIDES (pull request n° 9), INVITATIONS-0 (les courriels de connexion partent par Resend au nom de LEON) et INVITATIONS-1 (pull request n° 10 : page « Choisissez votre mot de passe », « Mot de passe oublié », retrait de « Créer un compte »). J'ai essayé le parcours complet avec mon compte le 2026-12-02 : courriel français reçu en boîte de réception, nouveau mot de passe, lien refusé au second usage. Le modèle « Reset password » est installé dans Supabase.
 
-Tâche en cours : INVITATIONS-1, confiée à la session E de Claude Code (page « Choisissez votre mot de passe », « Mot de passe oublié », retrait de « Créer un compte »). Changement SENSIBLE : la session ouvre la pull request et ne fusionne pas, tu relis, je fusionne. Je te collerai son rapport. Après fusion : je colle le modèle de courriel en français dans Supabase (fichier dans supabase/email-templates/, tu me guides), j'essaie le parcours complet avec mon propre compte, et on remesure l'arrivée du courriel dans Gmail (le premier essai était tombé dans les indésirables).
+Tâche en cours : INVITATIONS-2, confiée à la session F de Claude Code (dans l'écran Utilisateurs de l'admin : inviter une personne par courriel, afficher « Invitation envoyée », renvoyer l'invitation ; l'annulation est reportée à ADMIN). Changement SENSIBLE : la session ouvre la pull request et ne fusionne pas, tu relis, je fusionne. Je te collerai son rapport. Après fusion : je colle le modèle du courriel d'invitation en français dans Supabase (modèle « Invite user », fichiers dans supabase/email-templates/, tu me guides, et on attend une dizaine de minutes que Supabase le prenne en compte), puis j'essaie le parcours réel en invitant une de mes propres adresses.
 
-Prochaine tâche après INVITATIONS-1 : INVITATIONS-2 (inviter un utilisateur par courriel depuis l'admin de LEON).
+Prochaine tâche après INVITATIONS-2 : LECTURE.
 
 Rappels : tu as accès à Supabase par connecteur (projet LEON seulement, toute écriture demande mon accord), pas à GitHub ni au NAS. Ne modifie pas les fichiers de suivi pendant qu'une session travaille, fais-les mettre à jour par la session. Résume l'état en cinq lignes, puis attends mon accord.
 ```
