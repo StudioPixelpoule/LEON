@@ -240,3 +240,24 @@
 - Décision : corriger la fin de lecture avant les réglages du lecteur. Changement sensible : l'orchestration relit, Lionel fusionne.
 - Pourquoi : tant que la cause n'est pas corrigée, chaque film regardé jusqu'au bout recrée une position juste sous 95 %, pour tous les utilisateurs.
 - Prise par : Lionel, sur proposition de l'orchestration.
+
+## 2026-12-02 : ACCENTS passe après FIN-DE-LECTURE et avant LECTURE-2
+- Décision : corriger les films à nom de fichier accentué « décomposé » (34 films, 14 épisodes, très probablement illisibles depuis février 2026) juste après la fin de lecture, avant les réglages du lecteur.
+- Pourquoi : des films entiers sont inaccessibles pour tous les utilisateurs, c'est plus gênant que des réglages.
+- Prise par : Lionel, sur recommandation de l'orchestration.
+
+## 2026-12-02 : fin de lecture annoncée au serveur (FIN-DE-LECTURE)
+- Décision : au-delà de 95 % de la durée, le lecteur annonce une fois la fin au serveur, qui inscrit l'historique et retire la position. Les deux routes d'enregistrement appliquent la même règle. Une seule ligne d'historique par visionnage, même si la personne revient en arrière puis repasse le seuil. Un média n'est déclaré terminé qu'après avoir été vu sous le seuil, pour ne pas confondre avec le temps de l'épisode précédent.
+- Conséquence acceptée : une vidéo de moins de 30 secondes regardée jusqu'au bout reçoit maintenant une ligne d'historique.
+- Pourquoi : la position restait figée juste sous 95 %, et le film redémarrait presque à la fin.
+- Prise par : session H, cadrage de l'orchestration.
+
+## 2026-12-02 : suppression des positions d'épisodes restées en fin de lecture
+- Décision : suppression, directement dans la base de production, des 24 positions d'épisodes situées à 94 % ou plus de la durée.
+- Pourquoi : même défaut que pour les films. La session H a vérifié que ni la rangée « Continuer le visionnage » ni l'épisode suivant ne s'appuient dessus.
+- Prise par : Lionel (accord explicite), exécutée par l'orchestration.
+
+## 2026-12-02 : ACCENTS ne renomme rien
+- Décision : LEON s'adapte aux noms de fichiers tels qu'ils sont sur le NAS, en cherchant sous les deux écritures possibles d'un accent. Aucun fichier ni dossier n'est renommé, la base n'est pas modifiée.
+- Pourquoi : renommer 48 fichiers et leurs dossiers transcodés sur une machine en production est plus risqué qu'une recherche tolérante, et le défaut reviendrait au prochain film copié depuis un Mac.
+- Prise par : orchestration.
