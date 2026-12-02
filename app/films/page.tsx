@@ -19,6 +19,7 @@ import { extractYoutubeId } from '@/lib/youtube'
 import { groupMoviesByCategories, selectTopCategories } from '@/lib/genreClassification'
 import { normalizeString, similarity } from '@/components/SmartSearch/searchUtils'
 import styles from './films.module.css'
+import { sessionFetch } from '@/lib/session-client'
 
 export default function FilmsPage() {
   const [movies, setMovies] = useState<GroupedMedia[]>([])
@@ -35,7 +36,7 @@ export default function FilmsPage() {
     try {
       if (!silent) setLoading(true)
       
-      const response = await fetch('/api/media/grouped?type=movie&nocache=true')
+      const response = await sessionFetch('/api/media/grouped?type=movie&nocache=true')
       const result = await response.json()
       
       if (!response.ok || !result.success) {
@@ -105,7 +106,7 @@ export default function FilmsPage() {
       }
 
       try {
-        const response = await fetch(`/api/trailer?tmdb_id=${heroMovie.tmdb_id}&type=movie`)
+        const response = await sessionFetch(`/api/trailer?tmdb_id=${heroMovie.tmdb_id}&type=movie`)
         const result = await response.json()
         
         if (result.success && result.trailer?.key) {

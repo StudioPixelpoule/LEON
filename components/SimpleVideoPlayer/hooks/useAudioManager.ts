@@ -13,6 +13,7 @@ import { useState, useRef, useEffect, useCallback, type MutableRefObject } from 
 import Hls from 'hls.js'
 import { HLS_PLAYBACK_CONFIG } from '@/lib/hls-config'
 import type { AudioTrack, VideoElementWithAudioTracks } from '../types'
+import { sessionFetch } from '@/lib/session-client'
 
 interface UseAudioManagerOptions {
   videoRef: React.RefObject<HTMLVideoElement | null>
@@ -192,7 +193,7 @@ export function useAudioManager({
         
         // Gérer les erreurs HTTP (404, 500, etc.) avant même que la vidéo ne charge
         // On va faire une requête HEAD pour vérifier que l'API répond correctement
-        fetch(newUrl, { method: 'HEAD' })
+        sessionFetch(newUrl, { method: 'HEAD' })
           .then((response) => {
             if (!response.ok) {
               // Erreur HTTP (404, 500, etc.)

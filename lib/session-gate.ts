@@ -1,0 +1,187 @@
+/**
+ * What the browser does when LEON refuses a request because the session has
+ * expired (HTTP 401).
+ *
+ * Only pages go through the middleware, which renews the session. The API
+ * routes check the access token themselves and answer 401 once it has
+ * expired. A screen that takes this answer for "nothing to show" displays an
+ * empty catalogue until the page is reloaded. Instead:
+ * - the session is renewed, once, however many requests were refused at the
+ *   same moment;
+ * - the request is sent again, once;
+ * - if the session cannot be renewed, or the second answer is still a
+ *   refusal, the browser goes to the login page, which brings back to the
+ *   page that was left.
+ *
+ * This file holds the logic only: everything it touches (network, session,
+ * address bar) is handed over, so it runs in tests as it is. The browser
+ * wiring is in lib/session-client.ts.
+ */
+
+import { isPublicPath, loginUrlFor } from './safe-redirect'
+
+export type RenewalOutcome =
+  /** A new session is in place: asking again is worth it. */
+  | 'renewed'
+  /** There is no session any more (never signed in, revoked, refresh token spent). */
+  | 'signed-out'
+  /**
+   * The answer is unknown: the sign-in service could not be reached. The
+   * session may well be fine, so nobody is sent to the login page for this.
+   */
+  | 'unreachable'
+
+export interface PageLocation {
+  pathname: string
+  search: string
+}
+
+export interface SessionGateDeps {
+  fetch: typeof fetch
+  /** Renews the session with the sign-in service. One call per renewal. */
+  renewSession: () => Promise<RenewalOutcome>
+  /** The page currently displayed. */
+  location: () => PageLocation
+  /** Leaves the current page for the given address (full page load). */
+  navigate: (url: string) => void
+  /**
+   * True when this browser tab was already sent to the login page a moment
+   * ago and nobody has signed in since. Survives page loads: it is what stops
+   * a loop when the pages accept a session that the API routes refuse.
+   */
+  wasSentToLoginRecently: () => boolean
+  /** Remembers that this tab is being sent to the login page. */
+  rememberSentToLogin: () => void
+}
+
+export interface SessionGate {
+  /** Same signature as fetch, for requests to LEON's own routes. */
+  fetch: typeof fetch
+  /** Renews the session. Calls made while one is running share its outcome. */
+  renew: () => Promise<RenewalOutcome>
+  /**
+   * Sends to the login page, with the way back to `from` (the current page
+   * by default). At most once, and never from a public page. Returns whether
+   * the browser is leaving.
+   */
+  leaveToLogin: (from?: PageLocation) => boolean
+}
+
+export function createSessionGate(deps: SessionGateDeps): SessionGate {
+  let renewalInFlight: Promise<RenewalOutcome> | null = null
+  /** Renewals that succeeded since the page was loaded. */
+  let renewalsDone = 0
+  let leaving = false
+
+  const renew = (): Promise<RenewalOutcome> => {
+    if (renewalInFlight) return renewalInFlight
+    const running = deps
+      .renewSession()
+      .catch((): RenewalOutcome => 'unreachable')
+      .then(outcome => {
+        if (outcome === 'renewed') renewalsDone++
+        renewalInFlight = null
+        return outcome
+      })
+    renewalInFlight = running
+    return running
+  }
+
+  const leaveToLogin = (from?: PageLocation): boolean => {
+    if (leaving) return true
+    const page = from || deps.location()
+    if (isPublicPath(page.pathname)) return false
+    if (deps.wasSentToLoginRecently()) return false
+    leaving = true
+    deps.rememberSentToLogin()
+    deps.navigate(loginUrlFor(page.pathname, page.search))
+    return true
+  }
+
+  const gatedFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    // A Request object can only be sent once: keep a copy for the second try
+    const isRequest = typeof Request !== 'undefined' && input instanceof Request
+    const secondInput = isRequest ? (input as Request).clone() : input
+
+    const renewalsBefore = renewalsDone
+    const first = await deps.fetch(input, init)
+    if (first.status !== 401) return first
+
+    // The page as it is now: by the time the renewal answers, something else
+    // may have started a navigation
+    const page = deps.location()
+
+    // A renewal that ended while this request was on its way already put a
+    // new session in place: no need for another one
+    const outcome = renewalsDone > renewalsBefore ? 'renewed' : await renew()
+
+    if (outcome === 'unreachable') return first
+    if (outcome === 'signed-out') {
+      leaveToLogin(page)
+      return first
+    }
+
+    const second = await deps.fetch(secondInput, init)
+    if (second.status === 401) leaveToLogin(page)
+    return second
+  }
+
+  return { fetch: gatedFetch, renew, leaveToLogin }
+}
+
+/** The part of the Supabase auth client the renewal needs. */
+export interface SessionAuthClient {
+  getSession: () => Promise<{ data: { session: unknown }; error: unknown }>
+  refreshSession: () => Promise<{ data: { session: unknown }; error: unknown }>
+  onAuthStateChange: (callback: (event: string) => void) => unknown
+}
+
+/**
+ * Builds the renewal on top of the Supabase browser client.
+ *
+ * `getSession()` renews the session by itself when it reads an access token
+ * that has expired, which is the usual case. It does nothing when the token
+ * still looks valid to this device (a television whose clock is late, a token
+ * the server no longer accepts): `refreshSession()` then forces the renewal.
+ * The TOKEN_REFRESHED event tells which of the two happened, so that the
+ * refresh token is exchanged once, not twice.
+ *
+ * @param getAuth the auth client, or null when Supabase is not configured
+ * @param isPassingFailure true for an error that says nothing about the
+ *   session (network down, sign-in service unavailable)
+ */
+export function createSessionRenewer(
+  getAuth: () => SessionAuthClient | null,
+  isPassingFailure: (error: unknown) => boolean
+): () => Promise<RenewalOutcome> {
+  let listening = false
+  let refreshesSeen = 0
+
+  const outcomeOfFailure = (error: unknown): RenewalOutcome =>
+    error && isPassingFailure(error) ? 'unreachable' : 'signed-out'
+
+  return async () => {
+    const auth = getAuth()
+    if (!auth) return 'unreachable'
+
+    if (!listening) {
+      listening = true
+      auth.onAuthStateChange(event => {
+        if (event === 'TOKEN_REFRESHED') refreshesSeen++
+      })
+    }
+
+    try {
+      const refreshesBefore = refreshesSeen
+      const loaded = await auth.getSession()
+      if (!loaded.data.session) return outcomeOfFailure(loaded.error)
+      if (refreshesSeen > refreshesBefore) return 'renewed'
+
+      const forced = await auth.refreshSession()
+      return forced.data.session ? 'renewed' : outcomeOfFailure(forced.error)
+    } catch {
+      // Anything thrown here is not an answer about the session
+      return 'unreachable'
+    }
+  }
+}

@@ -9,6 +9,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import type { Media } from '@/lib/supabase'
+import { sessionFetch } from '@/lib/session-client'
 
 interface UseFavoritesOptions {
   mediaId: string
@@ -34,7 +35,7 @@ export function useFavorites({ mediaId, mediaType = 'movie' }: UseFavoritesOptio
           url += `&userId=${encodeURIComponent(user.id)}`
         }
         
-        const response = await fetch(url)
+        const response = await sessionFetch(url)
         
         if (response.ok) {
           const data = await response.json()
@@ -67,7 +68,7 @@ export function useFavorites({ mediaId, mediaType = 'movie' }: UseFavoritesOptio
         // Supprimer des favoris
         const url = `/api/favorites?mediaId=${encodeURIComponent(mediaId)}&mediaType=${mediaType}&userId=${encodeURIComponent(user.id)}`
         
-        const response = await fetch(url, { method: 'DELETE' })
+        const response = await sessionFetch(url, { method: 'DELETE' })
         
         if (response.ok) {
           setIsFavorite(false)
@@ -78,7 +79,7 @@ export function useFavorites({ mediaId, mediaType = 'movie' }: UseFavoritesOptio
         }
       } else {
         // Ajouter aux favoris
-        const response = await fetch('/api/favorites', {
+        const response = await sessionFetch('/api/favorites', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ 
@@ -140,7 +141,7 @@ export function useFavoritesList(mediaType: 'movie' | 'series' = 'movie') {
           url += `&userId=${encodeURIComponent(user.id)}`
         }
         
-        const response = await fetch(url)
+        const response = await sessionFetch(url)
         
         if (response.ok) {
           const data = await response.json()

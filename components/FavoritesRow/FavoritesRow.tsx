@@ -12,6 +12,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
 import styles from './FavoritesRow.module.css'
+import { sessionFetch } from '@/lib/session-client'
 
 interface FavoritesRowProps {
   onMovieClick: (movie: GroupedMedia) => void
@@ -41,7 +42,7 @@ function FavoritesRowComponent({ onMovieClick, refreshKey = 0 }: FavoritesRowPro
           url += `&userId=${encodeURIComponent(user.id)}`
         }
         
-        const response = await fetch(url)
+        const response = await sessionFetch(url)
         
         if (response.ok) {
           const data = await response.json()

@@ -7,6 +7,7 @@
 
 import { useState, useCallback, useRef } from 'react'
 import type { Episode } from './useSeriesDetails'
+import { sessionFetch } from '@/lib/session-client'
 
 export interface EpisodeProgress {
   episodeId: string
@@ -94,7 +95,7 @@ export function useEpisodeProgress(userId?: string): UseEpisodeProgressResult {
           chunks.map(async (chunk) => {
             const url = `/api/playback-position/batch?mediaIds=${chunk.join(',')}`
 
-            const response = await fetch(url)
+            const response = await sessionFetch(url)
             if (!response.ok) {
               throw new Error(`Erreur API batch: ${response.status}`)
             }

@@ -31,6 +31,7 @@ import {
   type GiveUpReason,
 } from '@/lib/playback-retry'
 import type { AudioTrack, SubtitleTrack, PlayerPreferences, VideoElementWithAudioTracks } from '../types'
+import { leaveToLogin, renewSession, sessionFetch } from '@/lib/session-client'
 
 // Callbacks regroupés (utilisés via ref pour toujours être à jour)
 interface VideoCoreCallbacks {
@@ -198,7 +199,7 @@ export function useVideoCore({
     if (!filepath) return
 
     // Récupérer les pistes
-    fetch(`/api/media-info?path=${encodeURIComponent(filepath)}`)
+    sessionFetch(`/api/media-info?path=${encodeURIComponent(filepath)}`)
       .then(res => {
         if (!res.ok) throw new Error('API media-info non disponible')
         return res.json()
@@ -447,6 +448,9 @@ export function useVideoCore({
         }
         // Recoveries after a decoding or internal error, within a short window
         const playbackRecovery = { count: 0, lastAt: 0 }
+        // A refusal for an expired session gets one renewal, then one more
+        // load. Armed again once a load has succeeded with the new session.
+        let sessionRenewalTried = false
         let retryTimer: ReturnType<typeof setTimeout> | null = null
 
         const clearRetryTimer = () => {
@@ -470,6 +474,7 @@ export function useVideoCore({
         const noteLoaded = (channel: string) => {
           if (failureRun.channel === channel) {
             resetFailureRun()
+            sessionRenewalTried = false
           }
         }
 
@@ -493,6 +498,37 @@ export function useVideoCore({
           const decision = decideRetry({ failure, attempt, elapsedMs: now - failureRun.startedAt })
           const status = data.response?.code || 'sans réponse'
 
+          const reloadManifest = failureRun.channel === 'playlist:manifest'
+
+          if (!decision.retry && decision.reason === 'session-expired') {
+            // The session can usually be renewed without the viewer noticing:
+            // renew it, then load again from the current position
+            if (sessionRenewalTried) {
+              console.error('[PLAYER] Session toujours refusée après renouvellement')
+              stopWithMessage(decision.reason)
+              leaveToLogin()
+              return
+            }
+            sessionRenewalTried = true
+            console.warn('[PLAYER] Session expirée, renouvellement...')
+            clearRetryTimer()
+            renewSession().then(outcome => {
+              if (hlsRef.current !== hls) return
+              if (outcome === 'renewed') {
+                resetFailureRun()
+                if (reloadManifest) {
+                  hls.loadSource(currentVideoUrl.current)
+                } else {
+                  hls.startLoad()
+                }
+                return
+              }
+              stopWithMessage(decision.reason)
+              if (outcome === 'signed-out') leaveToLogin()
+            })
+            return
+          }
+
           if (!decision.retry) {
             console.error(`[PLAYER] Abandon après ${attempt} essai(s): ${data.details} (${status})`)
             stopWithMessage(decision.reason)
@@ -500,7 +536,6 @@ export function useVideoCore({
           }
 
           console.warn(`[PLAYER] ${data.details} (${status}), essai ${attempt}, nouvel essai dans ${decision.delayMs}ms`)
-          const reloadManifest = failureRun.channel === 'playlist:manifest'
           clearRetryTimer()
           retryTimer = setTimeout(() => {
             retryTimer = null

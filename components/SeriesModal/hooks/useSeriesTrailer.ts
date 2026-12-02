@@ -6,6 +6,7 @@
 import { useState, useEffect, useRef } from 'react'
 import type { TrailerPlayerRef } from '@/components/TrailerPlayer/TrailerPlayer'
 import { extractYoutubeId } from '@/lib/youtube'
+import { sessionFetch } from '@/lib/session-client'
 
 interface SeriesTrailerInput {
   id: string
@@ -53,7 +54,7 @@ export function useSeriesTrailer(series: SeriesTrailerInput): UseSeriesTrailerRe
       }
 
       try {
-        const response = await fetch(`/api/trailer?tmdb_id=${tmdbId}&type=tv`)
+        const response = await sessionFetch(`/api/trailer?tmdb_id=${tmdbId}&type=tv`)
         const result = await response.json()
 
         if (result.success && result.trailer?.key) {
