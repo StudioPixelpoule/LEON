@@ -139,3 +139,35 @@ export async function recordWatchHistory(
   })
   if (error) console.error('[DB] Watch history insert failed:', error.message)
 }
+
+/**
+ * Applies a position reported by the player, the same way for every route:
+ * finished media -> one history line and the position is cleared; position 0
+ * -> cleared; anything else -> saved.
+ */
+export async function applyReportedPosition(
+  supabase: SupabaseClient,
+  userId: string,
+  input: PositionInput
+): Promise<PositionAction> {
+  const action = resolvePositionAction(input.time, input.duration)
+
+  if (action === 'completed') {
+    await recordWatchHistory(supabase, userId, {
+      mediaId: input.mediaId,
+      mediaType: input.mediaType,
+      watchDuration: Math.round(input.time),
+      completed: true,
+    })
+    await deletePosition(supabase, userId, input.mediaId)
+    return action
+  }
+
+  if (action === 'deleted') {
+    await deletePosition(supabase, userId, input.mediaId)
+    return action
+  }
+
+  await savePosition(supabase, userId, input)
+  return action
+}
