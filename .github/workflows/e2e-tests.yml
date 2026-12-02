@@ -142,18 +142,16 @@ jobs:
             --no-deps \
             --reporter=github
 
-      - name: Upload test report
-        uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: playwright-report
-          path: e2e/playwright-report/
-          retention-days: 14
-
+      # Playwright writes screenshots, videos and traces next to package.json
+      # (test-results/ at the root), not next to its config in e2e/. Each run
+      # empties that folder first: what is kept is the output of the step that
+      # failed, the later steps do not run. No HTML report is produced (the
+      # reporter is 'github'), so there is none to upload.
       - name: Upload test results
         uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: test-results
-          path: e2e/test-results/
+          path: test-results/
+          if-no-files-found: warn
           retention-days: 7

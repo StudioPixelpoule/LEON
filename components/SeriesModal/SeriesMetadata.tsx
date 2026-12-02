@@ -9,7 +9,7 @@
 import { Play } from 'lucide-react'
 import { TrailerPlayerRef, IconVolumeOff, IconVolumeOn } from '@/components/TrailerPlayer/TrailerPlayer'
 import type { SeriesDetails, Episode } from './hooks/useSeriesDetails'
-import type { EpisodeProgress } from './hooks/useEpisodeProgress'
+import type { NextEpisodeAction } from '@/lib/series-next-episode'
 import styles from './SeriesModal.module.css'
 
 interface SeriesMetadataProps {
@@ -19,7 +19,8 @@ interface SeriesMetadataProps {
   trailerMuted: boolean
   trailerRef: React.RefObject<TrailerPlayerRef>
   nextToWatch: Episode | null
-  episodeProgress: Map<string, EpisodeProgress>
+  /** 'resume' when nextToWatch has a position in progress */
+  nextAction: NextEpisodeAction
   onPlayEpisode: (episode: Episode) => void
 }
 
@@ -34,7 +35,7 @@ export function SeriesMetadata({
   trailerMuted,
   trailerRef,
   nextToWatch,
-  episodeProgress,
+  nextAction,
   onPlayEpisode,
 }: SeriesMetadataProps) {
   const year = seriesDetails.first_air_date
@@ -76,7 +77,7 @@ export function SeriesMetadata({
             onClick={() => onPlayEpisode(nextToWatch)}
           >
             <Play size={20} fill="black" />
-            {episodeProgress.get(nextToWatch.id)?.position ? 'Reprendre' : 'Commencer'}
+            {nextAction === 'resume' ? 'Reprendre' : 'Commencer'}
             <span className={styles.resumeEpisode}>
               S{nextToWatch.season_number}E{nextToWatch.episode_number}
             </span>

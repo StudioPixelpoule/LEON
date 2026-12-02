@@ -279,6 +279,75 @@ describe('playback position routes', () => {
     expect(body.positions['media-1'].currentTime).toBe(100)
   })
 
+  function batch(query: string): Promise<Response> {
+    return BATCH(new NextRequest(`${BASE}/api/playback-position/batch?${query}`))
+  }
+
+  function history(userId: string, mediaId: string, watchedAt: string, completed = true): Row {
+    return { user_id: userId, media_id: mediaId, media_type: 'episode', completed, watched_at: watchedAt, created_at: watchedAt }
+  }
+
+  it('batch returns only the episodes finished by the session user', async () => {
+    state.tables.watch_history = [
+      history('user-a', 'ep-1', '2026-12-02T10:00:00Z'),
+      history('user-b', 'ep-2', '2026-12-02T11:00:00Z'),
+      // Not finished: left in the middle
+      history('user-a', 'ep-3', '2026-12-02T12:00:00Z', false),
+      // Finished, but not asked for
+      history('user-a', 'ep-9', '2026-12-02T13:00:00Z'),
+      // Old line without a user
+      { media_id: 'ep-2', media_type: 'episode', completed: true, watched_at: '2026-12-02T14:00:00Z' },
+    ]
+
+    const response = await batch('mediaIds=ep-1,ep-2,ep-3')
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.completed).toEqual({ 'ep-1': { watchedAt: '2026-12-02T10:00:00Z' } })
+  })
+
+  it('batch ignores a userId sent in the query for the finished episodes', async () => {
+    state.tables.watch_history = [
+      history('user-a', 'ep-1', '2026-12-02T10:00:00Z'),
+      history('user-b', 'ep-2', '2026-12-02T11:00:00Z'),
+    ]
+
+    const body = await (await batch('mediaIds=ep-1,ep-2&userId=user-b')).json()
+    expect(Object.keys(body.completed)).toEqual(['ep-1'])
+  })
+
+  it('batch answers 401 without a session and gives nothing away', async () => {
+    state.tables.watch_history = [history('user-a', 'ep-1', '2026-12-02T10:00:00Z')]
+    state.sessionUserId = ''
+
+    const response = await batch('mediaIds=ep-1&userId=user-a')
+    expect(response.status).toBe(401)
+    const body = await response.json()
+    expect(body.completed).toBeUndefined()
+    expect(body.positions).toBeUndefined()
+  })
+
+  it('batch gives one entry per episode watched several times, dated by the latest viewing', async () => {
+    state.tables.watch_history = [
+      history('user-a', 'ep-1', '2026-12-01T10:00:00Z'),
+      history('user-a', 'ep-1', '2026-12-02T21:30:00Z'),
+      history('user-a', 'ep-1', '2026-11-28T08:00:00Z'),
+      // A later viewing by someone else must not move the date
+      history('user-b', 'ep-1', '2026-12-02T23:00:00Z'),
+    ]
+
+    const body = await (await batch('mediaIds=ep-1')).json()
+    expect(body.completed).toEqual({ 'ep-1': { watchedAt: '2026-12-02T21:30:00Z' } })
+  })
+
+  it('batch returns an episode finished then started again as both finished and in progress', async () => {
+    await post({ mediaId: 'ep-1', currentTime: 2300, duration: 2400, media_type: 'episode' })
+    await post({ mediaId: 'ep-1', currentTime: 300, duration: 2400, media_type: 'episode' })
+
+    const body = await (await batch('mediaIds=ep-1')).json()
+    expect(Object.keys(body.completed)).toEqual(['ep-1'])
+    expect(body.positions['ep-1'].currentTime).toBe(300)
+  })
+
   it('in-progress returns only the titles of the session user', async () => {
     state.tables.media = [
       { id: 'media-1', title: 'One', is_transcoded: true },
