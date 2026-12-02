@@ -40,6 +40,10 @@ export interface SeriesDetails {
 interface UseSeriesDetailsResult {
   seriesDetails: SeriesDetails | null
   loading: boolean
+  /** True when the last load failed (network, refusal, series not ready) */
+  loadFailed: boolean
+  /** Loads the series again, after a failure */
+  reload: () => void
   selectedSeason: number
   setSelectedSeason: (season: number) => void
   currentSeasonData: Season | undefined
@@ -60,11 +64,13 @@ export function useSeriesDetails(
 ): UseSeriesDetailsResult {
   const [seriesDetails, setSeriesDetails] = useState<SeriesDetails | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [selectedSeason, setSelectedSeason] = useState(1)
 
   const loadSeriesDetails = useCallback(async () => {
     try {
       setLoading(true)
+      setLoadFailed(false)
       const response = await sessionFetch(`/api/series/${seriesId}`)
       const data = await response.json()
 
@@ -78,9 +84,13 @@ export function useSeriesDetails(
           const allEps = data.serie.seasons.flatMap((s: Season) => s.episodes)
           onEpisodesLoaded?.(allEps)
         }
+      } else {
+        console.error(`[SERIES_MODAL] Série non chargée (statut ${response.status})`)
+        setLoadFailed(true)
       }
     } catch (error) {
       console.error('[SERIES_MODAL] Erreur chargement détails série:', error)
+      setLoadFailed(true)
     } finally {
       setLoading(false)
     }
@@ -100,6 +110,8 @@ export function useSeriesDetails(
   return {
     seriesDetails,
     loading,
+    loadFailed,
+    reload: loadSeriesDetails,
     selectedSeason,
     setSelectedSeason,
     currentSeasonData,

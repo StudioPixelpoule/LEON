@@ -451,6 +451,46 @@
   color: rgba(255, 255, 255, 0.6);
 }
 
+/* Series that could not be loaded: message, "Réessayer", "Fermer".
+   Plain properties only (old TV browsers): margins rather than gap. */
+.loadError {
+  padding: var(--spacing-2xl);
+  text-align: center;
+}
+
+.loadErrorMessage {
+  margin: 0 0 var(--spacing-lg);
+  color: var(--color-white);
+  font-size: 1.125rem;
+}
+
+.loadErrorButton {
+  margin: 0 8px 8px;
+  padding: 12px 28px;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-white);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.loadErrorPrimary {
+  background: var(--color-white);
+  border-color: var(--color-white);
+  color: #000;
+}
+
+.loadErrorButton:hover {
+  border-color: var(--color-white);
+}
+
+.loadErrorButton:focus {
+  outline: 3px solid #4d9fff;
+  outline-offset: 3px;
+}
+
 /* Mobile */
 @media (max-width: 768px) {
   .modal {
