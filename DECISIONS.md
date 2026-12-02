@@ -296,3 +296,13 @@
 - Décision : LECTURE-3A traite le côté serveur (renouvellement de la connexion au chargement d'une page, refus net des routes d'administration sans connexion). LECTURE-3B traite le côté navigateur (réaction à un refus, retour à la page quittée).
 - Pourquoi : la partie serveur touche à la connexion de tout le monde et doit pouvoir être relue, essayée et annulée seule. Elle est aussi la cause possible du défaut, à vérifier avant de bâtir le reste.
 - Prise par : orchestration.
+
+## 2026-12-02 : renouvellement de la connexion par le serveur (LECTURE-3A)
+- Décision : la correction du renvoi de la connexion renouvelée est gardée bien que le défaut ne se déclenche probablement chez personne aujourd'hui (les connexions tiennent en un seul fragment, avec 700 caractères de marge). Quand un renouvellement échoue, le serveur ne touche pas aux témoins de connexion du navigateur. Une route d'administration appelée sans connexion reçoit un refus net au lieu d'une redirection.
+- Pourquoi : le défaut est démontré et se déclencherait dès qu'une connexion grossirait un peu. Effacer la connexion sur un échec passager de Supabase aurait déconnecté des appareils pour une panne brève.
+- Prise par : session L, acceptée par l'orchestration.
+
+## 2026-12-02 : pas de fusion sans tests GitHub verts
+- Décision : la pull request n° 17 attend que les tests GitHub aient tourné, malgré des tests locaux tous verts.
+- Pourquoi : c'est la règle du circuit de livraison, et cette tâche touche à la connexion de tout le monde. La mise en ligne dépend de toute façon du même service.
+- Prise par : orchestration.
