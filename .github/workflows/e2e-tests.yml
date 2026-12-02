@@ -101,9 +101,15 @@ jobs:
       - name: Build LEON
         run: npx next build
 
-      # Les projets 'user' (catalog, navigation) et 'player' dependent de donnees
-      # media reelles sur le NAS — on ne les lance pas en CI
-      - name: Run E2E tests (auth, api, admin)
+      # The 'player' project needs real media files on the NAS: it does not run here.
+      #
+      # Same projects and same tests as a single run asking for setup, auth, api,
+      # admin and auth-logout (which pulls in 'user' as a dependency), split in
+      # three so that 'user' runs one test at a time: its pages wait fixed delays
+      # (500 ms after typing a search, for instance) and one of them needed a retry
+      # when three browsers shared the runner. The sessions saved by 'setup' stay
+      # in e2e/.auth between the steps, hence --no-deps afterwards.
+      - name: Run E2E tests (setup, auth, api, admin)
         working-directory: e2e
         run: |
           npx playwright test \
@@ -111,7 +117,24 @@ jobs:
             --project=auth \
             --project=api \
             --project=admin \
+            --reporter=github
+
+      - name: Run E2E tests (user, one at a time)
+        working-directory: e2e
+        run: |
+          npx playwright test \
+            --project=user \
+            --no-deps \
+            --workers=1 \
+            --reporter=github
+
+      # Last: signing out invalidates every session of the test user
+      - name: Run E2E tests (auth-logout)
+        working-directory: e2e
+        run: |
+          npx playwright test \
             --project=auth-logout \
+            --no-deps \
             --reporter=github
 
       - name: Upload test report
