@@ -100,6 +100,10 @@ const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(({
   const [playerReady, setPlayerReady] = useState(false)
   const [isMuted, setIsMuted] = useState(true) // 🔊 État du son
   const playerRef = useRef<YT.Player | null>(null)
+  // The YouTube player object exists as soon as it is created, but its methods
+  // (mute, unMute, setVolume...) only appear once its iframe has loaded and
+  // onReady has fired. Calling one before that throws, and takes the page down.
+  const playerUsableRef = useRef(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
 
@@ -155,6 +159,7 @@ const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(({
     }
 
     return () => {
+      playerUsableRef.current = false
       if (playerRef.current) {
         playerRef.current.destroy()
         playerRef.current = null
@@ -166,6 +171,7 @@ const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(({
   }, [youtubeKey])
 
   const handlePlayerReady = useCallback(() => {
+    playerUsableRef.current = true
     setPlayerReady(true)
     onReady?.()
     
@@ -194,7 +200,8 @@ const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(({
 
   // 🔊 Toggle mute/unmute
   const toggleMute = useCallback(() => {
-    if (!playerRef.current) return
+    // Not ready yet: the trailer starts muted, there is nothing to toggle
+    if (!playerRef.current || !playerUsableRef.current) return
     
     const newMutedState = !isMuted
     if (newMutedState) {
@@ -209,7 +216,8 @@ const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(({
 
   // 🔇 Forcer le mute (pour quand une modal s'ouvre)
   const forceMute = useCallback(() => {
-    if (!playerRef.current) return
+    // Not ready yet: the trailer starts muted, it already is what is asked
+    if (!playerRef.current || !playerUsableRef.current) return
     playerRef.current.mute()
     setIsMuted(true)
     onMuteChange?.(true)
