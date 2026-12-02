@@ -42,6 +42,8 @@ const ADMIN_ROUTES: ProtectedRoute[] = [
   { method: 'GET', url: '/api/transcode?quick=true' },
   { method: 'GET', url: '/api/media/list' },
   { method: 'DELETE', url: `/api/hls?path=${SAMPLE_PATH}` },
+  // Under /api/admin the middleware answers first: a refusal, never a redirect to /login
+  { method: 'GET', url: '/api/admin/invitations' },
 ]
 
 function send(context: APIRequestContext, route: ProtectedRoute) {
