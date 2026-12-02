@@ -35,7 +35,7 @@ Mise à jour : 2026-12-01
 | Lettre | Mandat | État |
 |---|---|---|
 | A | Étape A : protéger et désengorger (A1, A1b, A2, A2d) | Close le 2026-12-01 |
-| B | Automatisation du circuit (AUTO-1, AUTO-2), puis A3 (invitations depuis l'admin) | Ouverte. AUTO-1 et AUTO-2 terminées, A3 à confier |
+| B | Automatisation du circuit (AUTO-1, AUTO-2), puis A3 (invitations depuis l'admin) | Ouverte. AUTO-1, AUTO-2 et REPRISE terminées, USERS-KEY en cours |
 
 ## Tâche en cours et suivante
 
@@ -44,7 +44,7 @@ Mise à jour : 2026-12-01
 - Fait : A2 en production depuis le 2026-12-01 à 16 h 40 (commit de fusion d55c62e). Contrôlé de l'extérieur : dix services refusent un inconnu, le test de santé et la page de connexion répondent. Essai de lecture par Lionel réussi (catalogue, lecture, avance rapide, pistes audio et sous-titres). Essai sur télé Samsung à confirmer.
 - Fait : AUTO-1 en production depuis le 2026-12-01 à 17 h 10 (commit 7ed8603), et réglage `WATCHTOWER_LIFECYCLE_HOOKS=true` appliqué sur le NAS à 17 h 13 (sauvegarde : `/volume1/docker/leon/docker-compose.yml.sauvegarde-20261201`). Vérifié : réglage actif dans watchtower, étiquette présente sur le conteneur leon.
 - Fait : AUTO-2 en service depuis le 2026-12-01 (pull request n° 4, commit de fusion 237d5a5, version en production 237d5a5 ; version précédente pour retour arrière : 7ed8603). Après chaque déploiement, le workflow « Post-deploy check » attend la nouvelle version puis contrôle la production (`scripts/smoke-test.mjs`) ; lancement manuel possible depuis l'onglet Actions de GitHub. Premier passage réussi. Observé à cette occasion : la mise à jour a été reportée environ 20 minutes pendant une lecture, puis faite 4 minutes après la fin (AUTO-1 vérifiée en conditions réelles).
-- Suivante : A3 (invitations depuis l'admin, mot de passe oublié, confidentialité de la liste « en cours »), puis étapes B à F.
+- Suivantes, dans l'ordre : CONTINUER (rangée « Continuer le visionnage » : un clic reprend la lecture, un bouton i ouvre la fiche), A3 (invitations depuis l'admin, mot de passe oublié), puis étapes B à F.
 
 ## Points en suspens (décisions de Lionel)
 
@@ -69,8 +69,8 @@ Mise à jour : 2026-12-01
 - Les règles d'accès de cette table sont ouvertes à tous (lecture, écriture, suppression publiques).
 - La route d'enregistrement fait confiance à l'identifiant d'utilisateur envoyé par le navigateur au lieu d'utiliser celui de la connexion.
 - Fait le 2026-12-01 à 18 h 13, par l'orchestration avec l'accord de Lionel : contrainte `playback_positions_media_id_media_type_key` retirée en production (migration Supabase `drop_playback_positions_media_id_media_type_unique`). L'unicité par (média, utilisateur) reste assurée par l'index `idx_playback_positions_media_user`. Les 106 lignes sont intactes. À confirmer par un essai de lecture de Lionel.
-- En cours (tâche REPRISE, session B, changement sensible) : code terminé sur la branche `fix/playback-positions-per-user`, pull request ouverte, à relire par l'orchestration puis à fusionner par Lionel. Les deux migrations sont dans `supabase/migrations` (`20261201_drop_playback_positions_media_type_unique.sql`, déjà appliquée ; `20261202_playback_positions_owner_only_rls.sql`, À APPLIQUER par l'orchestration après le déploiement du code).
-- Bloquant avant d'appliquer la migration des règles d'accès : la route d'administration `/api/users` lit et supprime les positions (et lit l'historique) avec la clé anonyme. Une fois les règles resserrées, l'écran Personnes n'afficherait plus aucune position et la suppression d'une position par l'admin ne ferait plus rien, sans erreur. À passer sur la clé de service (deux lignes) avant la migration.
+- Fait (tâche REPRISE) : code fusionné le 2026-12-01 (pull request n° 6, commit de fusion de5cef8). Les routes de position et de liste « en cours » prennent l'utilisateur de la connexion et passent par la clé de service. Migration `20261201_drop_playback_positions_media_type_unique.sql` déjà appliquée en production. Migration `20261202_playback_positions_owner_only_rls.sql` EN ATTENTE : à appliquer par l'orchestration après la tâche USERS-KEY.
+- En cours (tâche USERS-KEY, session B) : passer la route d'administration `/api/users` sur la clé de service pour ses accès aux positions et à l'historique. Branche `fix/users-route-service-client`. C'était le dernier accès aux positions par la clé anonyme ; une fois fusionnée et déployée, la migration des règles d'accès peut être appliquée.
 - Lignes sans utilisateur déjà en base (anciens tests, anciennes lectures) : non supprimées, elles deviennent simplement invisibles.
 
 ## Défauts connus, hors périmètre de A2 (à planifier)
@@ -83,7 +83,7 @@ Mise à jour : 2026-12-01
 
 ## Copies de travail conservées
 
-Aucune copie de travail. Branches locales `fix/api-auth` et `feat/update-when-idle` supprimées.
+Aucune copie de travail. Toutes les branches locales fusionnées sont supprimées.
 
 ## Dossiers et accès nécessaires
 
