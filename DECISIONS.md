@@ -291,3 +291,8 @@
 - Décision : pour un film pré-transcodé, le lecteur prend la durée dans la liste de lecture et ne demande plus l'analyse du fichier d'origine. Pour un transcodage incomplet, la durée affichée devient donc celle de la partie réellement lisible.
 - Pourquoi : l'analyse sollicite le NAS à chaque lancement pour une information déjà disponible, et la durée lisible est la seule utile au spectateur.
 - Prise par : orchestration.
+
+## 2026-12-02 : LECTURE-3 découpée en deux
+- Décision : LECTURE-3A traite le côté serveur (renouvellement de la connexion au chargement d'une page, refus net des routes d'administration sans connexion). LECTURE-3B traite le côté navigateur (réaction à un refus, retour à la page quittée).
+- Pourquoi : la partie serveur touche à la connexion de tout le monde et doit pouvoir être relue, essayée et annulée seule. Elle est aussi la cause possible du défaut, à vérifier avant de bâtir le reste.
+- Prise par : orchestration.

@@ -1,10 +1,10 @@
 # PASSATION : LEON
 
-Mise à jour : 2026-12-02, 10 h 50 (troisième conversation d'orchestration)
+Mise à jour : 2026-12-02, 12 h 25 (troisième conversation d'orchestration)
 
 ## État du projet
 
-- LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel) : 5 utilisateurs, 2 comptes de test, 522 films, 42 séries. Version en service : `4ff135e` (LECTURE-2, en ligne le 2026-12-02 vers 10 h 30). Un compte d'essai créé par Lionel pour tester l'invitation existe peut-être encore : il peut le supprimer dans Supabase.
+- LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel) : 5 utilisateurs, 2 comptes de test, 522 films, 42 séries. Version en service : `4e3614d` (LECTURE-2B, en ligne le 2026-12-02 à 11 h 09). Un compte d'essai créé par Lionel pour tester l'invitation existe peut-être encore : il peut le supprimer dans Supabase.
 - Journée du 2026-12-01 : audit complet, puis corrections en production. Le NAS n'est plus saturé par l'admin (charge de 108 revenue sous 2), tous les services exigent une connexion, l'inscription publique est fermée, le site force le chiffrement, la reprise de lecture est réparée et strictement personnelle.
 - Le circuit de livraison est automatisé : tests sur chaque pull request, mise à jour de LEON seulement quand personne ne regarde, contrôle automatique de la production après chaque mise en ligne.
 - CONTINUER est faite et fusionnée (pull request n° 8), essayée par Lionel sur ordinateur : un clic sur une jaquette de « Continuer le visionnage » reprend la lecture, le bouton « i » ouvre la fiche.
@@ -16,22 +16,24 @@ Mise à jour : 2026-12-02, 10 h 50 (troisième conversation d'orchestration)
 - FIN-DE-LECTURE est faite : un film ou un épisode regardé jusqu'au générique est déclaré terminé, repart du début et sort de « Continuer le visionnage ». Fusionnée (pull request n° 13), en ligne (version `14984ff`), essayée par Lionel le 2026-12-02 (fin de film et reprise au milieu : les deux fonctionnent). Les positions figées entre 94 % et 95 % ont été supprimées de la base avec son accord : 57 films, puis 24 épisodes.
 - ACCENTS est faite : les films et épisodes dont le nom de fichier a ses accents écrits en deux caractères sont de nouveau lisibles. Fusionnée (pull request n° 14), en ligne (version `f3322cc`), essayée par Lionel le 2026-12-02 sur le NAS (« Kiki la petite sorcière » avec durée, piste audio et sous-titres, « Boogie Nights », « Alien, le huitième passager », et « Un poisson nommé Wanda » toujours lisible).
 - LECTURE-2 est faite : le lecteur s'arrête vite avec un message clair sur un morceau absent, patiente sur une coupure passagère, et « Réessayer » reprend à la position d'arrêt. Fusionnée (pull request n° 15), en ligne (version `4ff135e`), essayée par Lionel le 2026-12-02 : « essayé, tout fonctionne » (essais demandés : ordinateur, coupure du Wi-Fi dix secondes, télé Samsung ; il n'a pas détaillé lesquels, à lui redemander pour la télé en cas de doute).
-- LECTURE-2B est en cours : session K ouverte, prompt remis à Lionel le 2026-12-02, rapport attendu.
-- Reste à faire, dans l'ordre : LECTURE-2B, LECTURE-3, LECTURE-4, TRANSCODAGE, MÉNAGE, ADMIN, FRONT.
+- LECTURE-2B est faite : la durée d'un film vient de sa liste de lecture, sans analyse du fichier d'origine, et repart de zéro à chaque changement de vidéo. Fusionnée (pull request n° 16), en ligne (version `4e3614d`), essayée par Lionel le 2026-12-02 (« tout est ok » : durée, épisodes enchaînés, reprise au milieu, fin de lecture).
+- LECTURE-3 (connexion expirée) est découpée en deux : LECTURE-3A côté serveur, LECTURE-3B côté navigateur. LECTURE-3A est en cours : session L ouverte, prompt remis à Lionel le 2026-12-02, rapport attendu.
+- Reste à faire, dans l'ordre : LECTURE-3A, LECTURE-3B, LECTURE-4, TRANSCODAGE, MÉNAGE, ADMIN, FRONT.
 
 ## À faire en premier dans la prochaine conversation
 
-1. Si Lionel colle le rapport de la session K : l'analyser, relire la branche `perf/player-duration-from-playlist` depuis la liaison (lecture seule), puis lui dire s'il peut fusionner. Changement sensible : la session ne fusionne pas.
-2. Si le rapport n'est pas encore venu : lire l'état Git du dossier. Tant que `PASSATION.md` et `DECISIONS.md` sont modifiés sur `fix/player-ready-files` (branche fusionnée), le prompt de LECTURE-2B n'a pas été exécuté. Son préambule commence par `git stash`, `git checkout main`, `git pull`, `git stash pop`, création de la branche, puis commit `docs: update handover` des deux fichiers tels quels.
+1. Si Lionel colle le rapport de la session L : l'analyser, relire la branche `fix/session-refresh-cookies` depuis la liaison (lecture seule), puis lui dire s'il peut fusionner. Changement très sensible (la connexion de tout le monde) : la session ne fusionne pas.
+2. Si le rapport n'est pas encore venu : lire l'état Git du dossier. Tant que `PASSATION.md` et `DECISIONS.md` sont modifiés sur `perf/player-duration-from-playlist` (branche fusionnée), le prompt de LECTURE-3A n'a pas été exécuté. Son préambule commence par `git stash`, `git checkout main`, `git pull`, `git stash pop`, création de la branche, puis commit `docs: update handover` des deux fichiers tels quels.
 
 ## Tâche en cours
 
-LECTURE-2B, session K, branche `perf/player-duration-from-playlist`, prompt remis le 2026-12-02. Changement sensible : l'orchestration relit, Lionel fusionne.
+LECTURE-3A, session L, branche `fix/session-refresh-cookies`, prompt remis le 2026-12-02. Changement très sensible : l'orchestration relit, Lionel fusionne.
 
-- Constat : à chaque lancement d'un film, le lecteur demande au serveur d'analyser le fichier d'origine (plusieurs gigaoctets sur le NAS) pour connaître sa durée, alors que la liste de lecture du film la donne déjà. Et quand on enchaîne deux épisodes, la durée du précédent reste affichée un instant, ce qui peut faire déclarer le suivant terminé trop tôt.
-- Attendu : pour un film pré-transcodé, la durée vient de la liste de lecture, sans appel d'analyse. Elle est remise à zéro à chaque changement de vidéo.
-- Inchangés : la route d'analyse elle-même (elle reste pour un éventuel autre usage, à voir dans MÉNAGE), la gestion des erreurs, les positions de lecture.
-- Contrôle après fusion par Lionel : la durée affichée d'un film est correcte dès le démarrage, la barre de progression et le saut en avant fonctionnent, deux épisodes enchaînés affichent chacun leur durée, la reprise au milieu d'un film fonctionne toujours.
+- Soupçon à vérifier puis corriger : quand le serveur renouvelle une connexion expirée au chargement d'une page, il reconstruit sa réponse à chaque fragment de la nouvelle connexion (elle est rangée en plusieurs fragments) et ne renverrait donc au navigateur que le dernier. Le navigateur se retrouverait avec une connexion incohérente. Ce serait une cause des appareils qui « ne renouvellent pas leur connexion ».
+- Aussi dans la tâche : une route d'administration appelée sans connexion doit répondre par un refus net, et non par une redirection vers la page de connexion.
+- Hors de la tâche (LECTURE-3B) : la réaction du navigateur à un refus du serveur, le retour à la page quittée après reconnexion (la page de connexion ignore aujourd'hui le paramètre de retour).
+- Contrôle après fusion par Lionel : se déconnecter et se reconnecter sur ordinateur, ouvrir films, séries et admin ; vérifier que la télé est toujours connectée. Puis, sur la durée : un onglet ou la télé laissés ouverts plus d'une heure doivent rester connectés à la navigation suivante.
+- En cas de souci (personne ne peut plus se connecter) : bouton Revert de la pull request, sans attendre.
 
 ## Règles de production
 
@@ -63,8 +65,9 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | FIN-DE-LECTURE | Un film ou un épisode regardé jusqu'au générique est déclaré terminé : il repart du début et sort de « Continuer le visionnage » | Faite, fusionnée (pull request n° 13), en ligne (version `14984ff`), essayée par Lionel le 2026-12-02 |
 | ACCENTS | Rendre lisibles les 34 films et 14 épisodes dont le nom de fichier a ses accents écrits en deux caractères | Faite, fusionnée (pull request n° 14), en ligne (version `f3322cc`), essayée par Lionel le 2026-12-02 |
 | LECTURE-2 | Le lecteur face aux erreurs, pour des fichiers déjà prêts : arrêt rapide et message clair sur un morceau absent, patience sur une coupure passagère, un seul jeu de réglages, fin des messages de transcodage | Faite, fusionnée (pull request n° 15), en ligne (version `4ff135e`), essayée par Lionel le 2026-12-02 |
-| LECTURE-2B | Durée du film donnée par la liste de lecture, sans analyse du fichier d'origine à chaque lancement, et remise à zéro quand on enchaîne deux épisodes | En cours, session K. L'orchestration relit, Lionel fusionne |
-| LECTURE-3 | Connexion expirée : vérifier d'abord le renouvellement fait par le serveur au chargement d'une page, puis renouvellement automatique côté navigateur, sinon retour à la page de connexion puis à l'endroit quitté. Positions de lecture toujours enregistrées. Refus net des routes d'administration appelées sans connexion. Les écrans de l'admin sont repris dans ADMIN | À faire. L'orchestration relit, Lionel fusionne |
+| LECTURE-2B | Durée du film donnée par la liste de lecture, sans analyse du fichier d'origine à chaque lancement, et remise à zéro quand on enchaîne deux épisodes | Faite, fusionnée (pull request n° 16), en ligne (version `4e3614d`), essayée par Lionel le 2026-12-02 |
+| LECTURE-3A | Connexion expirée, côté serveur : le renouvellement fait au chargement d'une page renvoie la connexion complète au navigateur ; refus net des routes d'administration appelées sans connexion | En cours, session L. L'orchestration relit, Lionel fusionne |
+| LECTURE-3B | Connexion expirée, côté navigateur : sur un refus du serveur, renouvellement automatique et nouvel essai, sinon retour à la page de connexion puis à l'endroit quitté. Positions de lecture toujours enregistrées. Les écrans de l'admin sont repris dans ADMIN | À faire. L'orchestration relit, Lionel fusionne |
 | LECTURE-4 | Rangée « Continuer le visionnage » : plus d'écran « Chargement… » avant un épisode, message si la série ne se charge pas | À faire. La session fusionne si les tests sont verts |
 | TRANSCODAGE (ex étape C) | Décodage HEVC par la puce graphique avec repli, pause quand quelqu'un regarde, plafond 1080p et débit maîtrisé, conversion HDR à valider, morceaux de 6 secondes pour les nouveaux films | À faire |
 | MÉNAGE (ex étape D) | Code jamais utilisé, restes de pCloud et du temps réel, puis inventaire du NAS en lecture seule (dossiers transcodés orphelins ou incomplets), vérification planifiée des disques | À faire |
@@ -86,7 +89,8 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | H | FIN-DE-LECTURE | Close le 2026-12-02 |
 | I | ACCENTS | Close le 2026-12-02 |
 | J | LECTURE-2 | Close le 2026-12-02 |
-| K | LECTURE-2B | Ouverte le 2026-12-02, prompt remis, rapport attendu |
+| K | LECTURE-2B | Close le 2026-12-02 |
+| L | LECTURE-3A | Ouverte le 2026-12-02, prompt remis, rapport attendu |
 
 ## Points en suspens (décisions de Lionel)
 
@@ -127,11 +131,12 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 
 ## Défauts connus à planifier
 
+- Page de connexion : elle ignore le paramètre de retour posé par le serveur et renvoie toujours à l'accueil après connexion. À traiter dans LECTURE-3B, en n'acceptant qu'une adresse interne à LEON.
 - Lecteur, après LECTURE-2 : sur un morceau absent, le bouton « Réessayer » redonne le même message pendant une heure (la liste de lecture reste dans le cache du navigateur). Le délai d'attente du premier octet est passé de 30 à 15 secondes : si des disques en veille mettaient plus longtemps à répondre, le lecteur réessaierait de lui-même. Une connexion si lente qu'un morceau met plus de 30 secondes fait abandonner après une minute (délai inchangé).
 - Pour MÉNAGE : la documentation Cursor (`.cursor/rules/ffmpeg-streaming.mdc`, `.cursor/agents/streaming-specialist.md`) cite d'anciens réglages du lecteur, et la mesure de la qualité de connexion du lecteur ne sert plus à rien.
 - Accents, ce qui reste après ACCENTS (pour MÉNAGE) : le scanner, la file de transcodage, la suppression d'un média et le marquage « transcodé » recalculent chacun de leur côté le nom du dossier transcodé. Ils fonctionnent aujourd'hui parce qu'ils partent du nom tel qu'il est sur le disque ou en base. Si un chemin leur arrivait dans l'autre écriture, un film pourrait être transcodé une seconde fois à côté, ou une suppression ne rien supprimer sans le dire. À faire passer par la fonction partagée `lib/transcoded-dir.ts`. Aussi : l'aperçu de suppression ne regarde jamais le dossier des séries, et la route `app/api/hls/subtitles` ne passe pas par le contrôle général des chemins.
 - Les 34 films et 14 épisodes concernés par ACCENTS n'ont pas été vérifiés un par un : seul Kiki a été examiné sur le NAS. Si l'un d'eux ne démarre toujours pas après ACCENTS, c'est une autre cause.
-- Durée d'un épisode : le lecteur garde un instant la durée de l'épisode précédent. Si la durée du nouvel épisode n'arrive jamais et qu'il est plus long, il peut être déclaré terminé trop tôt. À traiter dans LECTURE-2 (durée du film sans analyse du fichier d'origine).
+- Lecture directe (hors films pré-transcodés) : si le navigateur ne sait pas lire la durée d'un fichier, elle reste à 0:00 depuis LECTURE-2B (avant, le serveur la donnait). Cas théorique aujourd'hui, toute la lecture étant pré-transcodée. La route d'analyse `app/api/video-duration` n'est plus appelée par le lecteur : à supprimer dans MÉNAGE avec son test de protection.
 - Fiche d'une série : un épisode terminé n'a plus de position, donc la fiche ne sait pas qu'il a été vu et propose le premier épisode sans position, souvent le tout premier. Défaut ancien, relevé par la session H. À traiter avec LECTURE-4 ou à part.
 - Le seuil « terminé » est fixé à 95 % de la durée. Pour un film dont le générique commence avant, quitter au début du générique laisse une reprise dans le générique. À revoir seulement si Lionel le remarque.
 - À chaque lancement d'un film, LEON fait analyser le fichier d'origine pour connaître sa durée, et le lecteur garde des réglages et des messages de l'époque du transcodage en direct (jusqu'à 2 ou 3 minutes d'insistance sur un morceau manquant). À traiter dans LECTURE-2.
@@ -164,7 +169,7 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 
 ## Copies de travail conservées
 
-Aucune copie de travail. Le dossier local est resté sur la branche `fix/player-ready-files`, fusionnée (voir « À faire en premier »). Des branches déjà fusionnées subsistent, en local ou sur GitHub (`fix/player-ready-files`, `fix/accented-filenames`, `fix/playback-completion`, `perf/hls-segment-serving`, `feat/admin-invitations`, `feat/password-reset`, `ci/faster-e2e`, `ci/fix-e2e-runner`, `ci/post-deploy-check`, `feat/continue-watching-direct-resume`, `feat/update-when-idle`, `fix/api-auth`, `fix/playback-positions-per-user`, `fix/users-route-service-client`) : à supprimer dans MÉNAGE.
+Aucune copie de travail. Le dossier local est resté sur la branche `perf/player-duration-from-playlist`, fusionnée (voir « À faire en premier »). Des branches déjà fusionnées subsistent, en local ou sur GitHub (`perf/player-duration-from-playlist`, `fix/player-ready-files`, `fix/accented-filenames`, `fix/playback-completion`, `perf/hls-segment-serving`, `feat/admin-invitations`, `feat/password-reset`, `ci/faster-e2e`, `ci/fix-e2e-runner`, `ci/post-deploy-check`, `feat/continue-watching-direct-resume`, `feat/update-when-idle`, `fix/api-auth`, `fix/playback-positions-per-user`, `fix/users-route-service-client`) : à supprimer dans MÉNAGE.
 
 ## Dossiers et accès nécessaires
 
@@ -189,13 +194,13 @@ Je reprends le projet LEON, ma plateforme de streaming personnelle, qui est EN P
 
 Demande l'accès au dossier /Users/lionelvernay/Documents/Cursor/LEON, puis lis PASSATION.md en entier et DECISIONS.md.
 
-État : audit et corrections faits le 2026-12-01 (NAS désengorgé, connexion obligatoire partout, inscription fermée, chiffrement forcé, reprise de lecture réparée et personnelle, circuit de livraison automatisé). Faits ensuite, tous en production : CONTINUER (reprise directe depuis « Continuer le visionnage »), TESTS-RAPIDES (tests en 3 min 30) et le chantier INVITATIONS au complet (courriels envoyés par Resend au nom de LEON, « Mot de passe oublié », page « Choisissez votre mot de passe », invitation d'une personne depuis l'admin, liens valables 24 heures). J'ai essayé moi-même les parcours réels le 2026-12-02 : tout fonctionne. Version en service : 4ff135e, à vérifier sur https://leon.direct/api/health.
+État : audit et corrections faits le 2026-12-01 (NAS désengorgé, connexion obligatoire partout, inscription fermée, chiffrement forcé, reprise de lecture réparée et personnelle, circuit de livraison automatisé). Faits ensuite, tous en production : CONTINUER (reprise directe depuis « Continuer le visionnage »), TESTS-RAPIDES (tests en 3 min 30) et le chantier INVITATIONS au complet (courriels envoyés par Resend au nom de LEON, « Mot de passe oublié », page « Choisissez votre mot de passe », invitation d'une personne depuis l'admin, liens valables 24 heures). J'ai essayé moi-même les parcours réels le 2026-12-02 : tout fonctionne. Version en service : 4e3614d, à vérifier sur https://leon.direct/api/health.
 
 LECTURE est cadrée et découpée en quatre tâches (LECTURE-1 à LECTURE-4, voir le plan de la passation). LECTURE-1 est faite, en ligne et essayée par moi. Deux défauts anciens, découverts pendant l'essai, sont corrigés, en ligne et essayés eux aussi : un film regardé jusqu'au générique redémarrait presque à la fin (FIN-DE-LECTURE), et 34 films à nom accentué ne démarraient pas (ACCENTS). Version en service : f3322cc.
 
-LECTURE-2 (le lecteur face aux erreurs, pour des fichiers déjà prêts) est faite, en ligne et essayée par moi. La session K est ouverte pour LECTURE-2B (durée du film sans analyse du fichier d'origine) : le prompt m'a été remis le 2026-12-02. Les sessions A à J sont closes.
+LECTURE-2 (le lecteur face aux erreurs) et LECTURE-2B (durée du film sans analyse du fichier d'origine) sont faites, en ligne et essayées par moi. LECTURE-3 (connexion expirée) est découpée en deux. La session L est ouverte pour LECTURE-3A (côté serveur) : le prompt m'a été remis le 2026-12-02. Les sessions A à K sont closes.
 
-À faire en premier : suis la section « À faire en premier » de la passation. Si je te colle le rapport de la session K, analyse-le et relis la branche perf/player-duration-from-playlist avant que je fusionne (changement sensible). Ne me demande rien sur les fichiers de suivi.
+À faire en premier : suis la section « À faire en premier » de la passation. Si je te colle le rapport de la session L, analyse-le et relis la branche fix/session-refresh-cookies avant que je fusionne (changement très sensible : la connexion de tout le monde). Ne me demande rien sur les fichiers de suivi.
 
 Points qui m'attendent, sans rien bloquer : l'essai sur la télé Samsung (connexion obligatoire et rangée « Continuer le visionnage »), la validation de l'admin en 4 entrées avant sa maquette, l'accord de principe sur le ménage du code.
 
