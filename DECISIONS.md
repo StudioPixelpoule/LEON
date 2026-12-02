@@ -153,3 +153,74 @@
 - Décision : inviter, afficher l'état, renvoyer. L'annulation d'une invitation est reportée à ADMIN.
 - Pourquoi : annuler une invitation revient à supprimer un compte, ce qui demande plus de précautions qu'un simple envoi.
 - Prise par : orchestration.
+
+## 2026-12-01 : reprise d'un épisode depuis « Continuer le visionnage »
+- Décision : la reprise directe d'un épisode passe par la fiche de la série existante, qui reçoit l'épisode à lancer et sert seulement d'hôte au lecteur. Le lecteur n'est pas modifié. Si l'épisode est introuvable, la fiche de la série s'affiche.
+- Pourquoi : aucune logique d'épisode suivant n'est dupliquée, et la reprise à la bonne seconde garde le chemin déjà éprouvé en production.
+- Prise par : session C.
+
+## 2026-12-01 : fonctionnement des tests de bout en bout sur GitHub
+- Décision : sur GitHub, les tests tournent sur une version construite de LEON (et non en mode développement), trois à la fois, avec le navigateur de test gardé en cache. Le groupe « user » reste à un test à la fois. Un nouvel envoi sur une pull request annule le passage précédent, jamais sur `main`. Le mode développement est conservé en local.
+- Pourquoi : passer de 7 à 13 minutes par envoi à 3 min 30 environ, sans retirer ni assouplir aucun test. Le groupe « user » est ralenti plutôt que de masquer un test de recherche fragile.
+- Prise par : session D.
+
+## 2026-12-02 : INVITATIONS découpée en trois tâches
+- Décision : INVITATIONS-0 (réglage de l'envoi des courriels, sans code), INVITATIONS-1 (choix du mot de passe et mot de passe oublié), INVITATIONS-2 (inviter depuis l'admin).
+- Pourquoi : la tâche d'origine contenait quatre livrables et dépendait d'un service d'envoi qui n'existait pas. Chaque morceau a pu être essayé seul en production.
+- Prise par : orchestration.
+
+## 2026-12-02 : expéditeur et protection des courriels de LEON
+- Décision : les courriels partent de `ne-pas-repondre@leon.direct`, au nom de « LEON ». Une ligne DMARC (`p=none`) est ajoutée au domaine. La clé Resend utilisée par Supabase est limitée à l'envoi et au domaine leon.direct.
+- Pourquoi : personne ne lit de boîte à cette adresse, la ligne DMARC est attendue par les messageries, et une clé limitée ne peut servir à rien d'autre si elle fuit.
+- Prise par : orchestration, réglages faits par Lionel.
+
+## 2026-12-02 : détails du parcours « mot de passe »
+- Décision : pages aux adresses françaises `/mot-de-passe-oublie` et `/choisir-mot-de-passe`. Mot de passe de 8 caractères au moins. Le mot de passe est contrôlé avant le jeton, pour qu'une faute de frappe ne brûle pas le lien. Le jeton est retiré de la barre d'adresse dès l'affichage. Choisir le même mot de passe qu'avant compte comme un succès. Les pages publiques sont reconnues par leur adresse exacte, et non plus par leur début.
+- Pourquoi : un parcours qui pardonne les erreurs courantes sans rien céder sur la sécurité.
+- Prise par : session E, cadrage de l'orchestration.
+
+## 2026-12-02 : limites d'envoi
+- Décision : 5 demandes de « Mot de passe oublié » et 10 essais de validation par quart d'heure et par connexion ; 10 invitations par quart d'heure et par administrateur. Limites tenues en mémoire.
+- Pourquoi : personne ne doit pouvoir bombarder un proche de courriels depuis LEON. Une seule instance de LEON tourne, la mémoire suffit. Contrepartie : les compteurs repartent de zéro à chaque redémarrage.
+- Prise par : sessions E et F.
+
+## 2026-12-02 : aucune adresse courriel ni jeton dans les journaux
+- Décision : les journaux de LEON n'écrivent jamais d'adresse courriel (un identifiant de compte à la place), ni de jeton de lien. Le jeton est aussi retiré de tout ce qui part vers Sentry.
+- Pourquoi : un journal ou un outil de suivi d'erreurs ne doit pas permettre de retrouver qui utilise LEON ni de réutiliser un lien.
+- Prise par : orchestration, mise en œuvre par les sessions E et F.
+
+## 2026-12-02 : renvoi d'une invitation par identifiant de compte
+- Décision : « Renvoyer l'invitation » transmet l'identifiant du compte. L'adresse est relue sur le compte, jamais reçue du navigateur. Inviter une adresse déjà invitée mais pas encore activée renvoie simplement un nouveau lien. Un compte déjà actif ne reçoit rien.
+- Pourquoi : le bouton ne peut pas être détourné pour écrire à une autre adresse.
+- Prise par : session F.
+
+## 2026-12-02 : liens de courriel valables 24 heures
+- Décision : les liens d'invitation et de mot de passe oublié sont valables 24 heures (réglage Supabase « Email OTP Expiration » à 86400), au lieu d'une heure.
+- Pourquoi : un proche peut lire son courriel le lendemain. Contrepartie acceptée : les liens de mot de passe oublié vivent aussi 24 heures, et Supabase peut afficher un avertissement de sécurité.
+- Écartée : garder une heure et compter sur « Renvoyer l'invitation ».
+- Prise par : Lionel.
+
+## 2026-12-02 : suppression d'un compte
+- Décision : en attendant ADMIN, un compte se supprime dans Supabase. La suppression depuis l'admin de LEON est reportée à ADMIN, où il faudra traiter le cas d'une personne qui a fait des demandes de médias (la suppression est alors refusée par la base).
+- Pourquoi : supprimer un compte est définitif et emporte ses données ; cela mérite une tâche à part.
+- Prise par : orchestration, Lionel informé.
+
+## 2026-12-02 : LECTURE découpée en quatre tâches
+- Décision : LECTURE-1 (servir les morceaux sans travail inutile), LECTURE-2 (réglages du lecteur pour des fichiers déjà prêts), LECTURE-3 (connexion expirée), LECTURE-4 (défauts de la rangée « Continuer le visionnage »), dans cet ordre. Les trois premières sont des changements sensibles : l'orchestration relit, Lionel fusionne.
+- Pourquoi : quatre livrables distincts, chacun essayable seul en production. LECTURE-1 passe en premier parce qu'elle est invisible pour les utilisateurs et la moins risquée.
+- Prise par : Lionel, sur proposition de l'orchestration.
+
+## 2026-12-02 : nom des morceaux contrôlé, vidéo étiquetée « privée »
+- Décision : la route qui sert la vidéo n'accepte qu'un nom de morceau simple (lettres, chiffres, tirets, terminé par `.ts`, sans dossier). Les morceaux et les listes de lecture sont étiquetés « privés » pour les caches, au lieu de « publics ».
+- Pourquoi : sans ce contrôle, une personne connectée pouvait demander un autre fichier du conteneur. Un contenu qui exige une connexion ne doit pas être présenté comme public à un cache intermédiaire.
+- Prise par : orchestration.
+
+## 2026-12-02 : un morceau manquant garde sa réponse actuelle jusqu'à LECTURE-2
+- Décision : LECTURE-1 ne change pas la réponse du serveur pour un morceau manquant. Elle sera revue avec les réglages du lecteur.
+- Pourquoi : la réponse du serveur et la patience du lecteur vont ensemble, les changer séparément risquerait de couper des lectures.
+- Prise par : orchestration.
+
+## 2026-12-02 : les écrans de l'admin hors de LECTURE-3
+- Décision : le traitement d'une connexion expirée couvre le catalogue, les rangées, le lecteur et les positions de lecture. Les écrans de l'admin seront repris dans ADMIN.
+- Pourquoi : l'admin sera refaite, et elle n'est utilisée que par Lionel.
+- Prise par : orchestration.
