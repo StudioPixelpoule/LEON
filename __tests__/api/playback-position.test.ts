@@ -216,6 +216,56 @@ describe('playback position routes', () => {
     expect(positions()).toEqual([expect.objectContaining({ user_id: 'user-a', position: 400 })])
   })
 
+  it('beacon past the threshold records the history and clears the position, like the main route', async () => {
+    const send = (position: number, duration: number | null) => BEACON(new NextRequest(`${BASE}/api/playback-position/beacon`, {
+      method: 'POST',
+      body: JSON.stringify({ mediaId: MEDIA, position, duration, media_type: 'episode', userId: 'user-b' }),
+    }))
+
+    expect((await send(6800, 7200)).status).toBe(204)
+    expect(positions()).toHaveLength(1)
+
+    expect((await send(6840, 7200)).status).toBe(204)
+    expect(positions()).toHaveLength(0)
+    expect(state.tables.watch_history).toEqual([
+      expect.objectContaining({ user_id: 'user-a', media_id: MEDIA, media_type: 'episode', watch_duration: 6840, completed: true }),
+    ])
+  })
+
+  it('beacon with position 0 clears the position without a history line', async () => {
+    await post({ mediaId: MEDIA, currentTime: 6000, duration: 7200 })
+    const response = await BEACON(new NextRequest(`${BASE}/api/playback-position/beacon`, {
+      method: 'POST',
+      body: JSON.stringify({ mediaId: MEDIA, position: 0, duration: null }),
+    }))
+
+    expect(response.status).toBe(204)
+    expect(positions()).toHaveLength(0)
+    expect(state.tables.watch_history).toHaveLength(0)
+  })
+
+  it('beacon never completes or clears the position of another user', async () => {
+    asUser('user-b')
+    await post({ mediaId: MEDIA, currentTime: 900, duration: 7200 })
+    asUser('user-a')
+
+    await BEACON(new NextRequest(`${BASE}/api/playback-position/beacon`, {
+      method: 'POST',
+      body: JSON.stringify({ mediaId: MEDIA, position: 7000, duration: 7200, userId: 'user-b' }),
+    }))
+
+    expect(positions()).toEqual([expect.objectContaining({ user_id: 'user-b', position: 900 })])
+    expect(state.tables.watch_history).toEqual([expect.objectContaining({ user_id: 'user-a' })])
+  })
+
+  it('a finish request after the announcement adds no second history line', async () => {
+    await post({ mediaId: MEDIA, currentTime: 6000, duration: 7200 })
+    await post({ mediaId: MEDIA, currentTime: 6900, duration: 7200 })
+    await del(`mediaId=${MEDIA}&recordHistory=true&mediaType=movie`)
+
+    expect(state.tables.watch_history).toHaveLength(1)
+  })
+
   it('batch returns only the positions of the session user', async () => {
     await post({ mediaId: 'media-1', currentTime: 100, duration: 7200 })
     asUser('user-b')

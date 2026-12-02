@@ -13,13 +13,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 import { createSupabaseAdmin } from '@/lib/supabase'
 import {
+  applyReportedPosition,
   deletePosition,
   getPosition,
   isMediaId,
   isPosition,
   recordWatchHistory,
-  resolvePositionAction,
-  savePosition,
   toMediaType,
 } from '@/lib/playback-positions'
 
@@ -87,28 +86,20 @@ export async function POST(request: NextRequest) {
     }
     const duration = isPosition(rawDuration) ? rawDuration : null
 
-    const supabase = createSupabaseAdmin()
-    const action = resolvePositionAction(time, duration)
+    // Finished (>= 95%): history line and position cleared. Position 0: cleared.
+    const action = await applyReportedPosition(createSupabaseAdmin(), userId, {
+      mediaId,
+      time,
+      duration,
+      mediaType,
+    })
 
-    // Finished (> 95%): history line, then the position is cleared
     if (action === 'completed') {
-      await recordWatchHistory(supabase, userId, {
-        mediaId,
-        mediaType,
-        watchDuration: Math.round(time),
-        completed: true,
-      })
-      await deletePosition(supabase, userId, mediaId)
       return NextResponse.json({ success: true, action: 'completed', recorded: true })
     }
-
-    // Position 0: cleared
     if (action === 'deleted') {
-      await deletePosition(supabase, userId, mediaId)
       return NextResponse.json({ success: true, action: 'deleted' })
     }
-
-    await savePosition(supabase, userId, { mediaId, time, duration, mediaType })
     return NextResponse.json({ success: true })
   } catch (error: unknown) {
     return serverError('Erreur sauvegarde position', error)

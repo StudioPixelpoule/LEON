@@ -224,3 +224,19 @@
 - Décision : le traitement d'une connexion expirée couvre le catalogue, les rangées, le lecteur et les positions de lecture. Les écrans de l'admin seront repris dans ADMIN.
 - Pourquoi : l'admin sera refaite, et elle n'est utilisée que par Lionel.
 - Prise par : orchestration.
+
+## 2026-12-02 : service des morceaux de vidéo (LECTURE-1)
+- Décision : le dossier transcodé d'un film est gardé en mémoire 10 minutes (200 films au plus, oublié dès qu'un morceau manque). Un morceau est lu et envoyé par blocs de 256 Ko, à la demande du lecteur, sans être chargé en entier en mémoire. Le fichier d'origine n'est plus consulté pendant la lecture.
+- Conséquence acceptée : un film dont le fichier d'origine a disparu, mais dont la version transcodée existe, reste lisible (avant, il était refusé).
+- Pourquoi : un film représente environ 10 000 demandes de morceaux. Chacune coûtait plusieurs vérifications sur disque et trois lignes de journal.
+- Prise par : session G, cadrage de l'orchestration.
+
+## 2026-12-02 : suppression des positions de films restées en fin de lecture
+- Décision : suppression, directement dans la base de production, des 57 positions de films situées à 94 % ou plus de la durée, tous comptes confondus. Les épisodes (24 positions dans le même cas) ne sont pas touchés pour l'instant.
+- Pourquoi : ces films redémarraient presque à la fin et restaient dans « Continuer le visionnage ». Pour les épisodes, il faut d'abord vérifier que l'épisode suivant ne s'appuie pas sur ces positions.
+- Prise par : Lionel (accord explicite), exécutée par l'orchestration.
+
+## 2026-12-02 : FIN-DE-LECTURE passe devant LECTURE-2
+- Décision : corriger la fin de lecture avant les réglages du lecteur. Changement sensible : l'orchestration relit, Lionel fusionne.
+- Pourquoi : tant que la cause n'est pas corrigée, chaque film regardé jusqu'au bout recrée une position juste sous 95 %, pour tous les utilisateurs.
+- Prise par : Lionel, sur proposition de l'orchestration.
