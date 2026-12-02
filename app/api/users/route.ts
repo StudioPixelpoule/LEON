@@ -79,7 +79,8 @@ export async function GET(request: NextRequest) {
     console.log(`[USERS] ${authUsers.length} utilisateurs récupérés depuis Supabase Auth`)
 
     // 2. Charger TOUTES les positions en une seule requête
-    const { data: allPositions, error: posError } = await supabase
+    // Service-role client: row level security only lets a user reach their own positions
+    const { data: allPositions, error: posError } = await supabaseAdmin
       .from('playback_positions')
       .select('user_id, media_id, media_type, position, duration, updated_at')
       .not('user_id', 'is', null)
@@ -90,7 +91,7 @@ export async function GET(request: NextRequest) {
     }
 
     // 3. Charger TOUT l'historique en une seule requête
-    const { data: allHistory, error: histError } = await supabase
+    const { data: allHistory, error: histError } = await supabaseAdmin
       .from('watch_history')
       .select('user_id, watch_duration, completed')
       .not('user_id', 'is', null)
@@ -318,7 +319,8 @@ export async function DELETE(request: NextRequest) {
 
     console.log(`[USERS] DELETE position par admin: ${user.email}`, { userId, mediaId })
 
-    const supabase = createSupabaseClient()
+    // Service-role client: the anonymous key cannot delete another user's position
+    const supabase = createSupabaseAdmin()
 
     const { error, count } = await supabase
       .from('playback_positions')
