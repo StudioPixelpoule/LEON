@@ -35,6 +35,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Linux compares file names byte by byte, a Mac does not: some unit tests
+      # (accented file names) only prove something here.
+      - name: Run unit tests
+        run: npm test
+
       - name: Read Playwright version
         id: playwright
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
