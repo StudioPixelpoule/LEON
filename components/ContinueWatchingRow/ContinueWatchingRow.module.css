@@ -163,7 +163,10 @@
 /* Poster button: transparent layer over the whole card, resumes playback */
 .playBtn {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
   z-index: 6;
   padding: 0;
   border: none;
