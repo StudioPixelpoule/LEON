@@ -65,6 +65,11 @@ const nextConfig = {
     NEXT_PUBLIC_BUILD_DATE: buildDate,
   },
   
+  // Public sign-up is closed: old links to /register land on the login page
+  async redirects() {
+    return [{ source: '/register', destination: '/login', permanent: false }]
+  },
+
   // Headers de sécurité
   async headers() {
     return [{

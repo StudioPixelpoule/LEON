@@ -2,8 +2,14 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 
-// Routes publiques (accessibles sans authentification)
-const publicRoutes = ['/login', '/register']
+// Public pages (no session required), matched exactly
+const publicRoutes = new Set([
+  '/login',
+  // "Forgot password" form: by definition used by someone who cannot sign in
+  '/mot-de-passe-oublie',
+  // Landing page of the reset and invitation email links
+  '/choisir-mot-de-passe',
+])
 
 // Routes admin (nécessitent le rôle admin)
 const adminRoutes = ['/admin', '/api/admin']
@@ -83,9 +89,11 @@ export async function middleware(req: NextRequest) {
   const pathname = req.nextUrl.pathname
   
   // Routes publiques
-  if (publicRoutes.some(route => pathname.startsWith(route))) {
-    // Si déjà connecté et sur login/register, rediriger vers l'accueil
-    if (session && (pathname === '/login' || pathname === '/register')) {
+  if (publicRoutes.has(pathname)) {
+    // Already signed in: the login page sends to the catalogue. The password
+    // pages stay reachable, an email link must work on a device where
+    // someone is signed in.
+    if (session && pathname === '/login') {
       return NextResponse.redirect(new URL('/films', req.url))
     }
     return res

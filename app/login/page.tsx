@@ -81,28 +81,11 @@ export default function LoginPage() {
         </form>
         
         <div className={styles.footer}>
-          <p>Pas encore de compte ?</p>
-          <Link href="/register" className={styles.link}>
-            Créer un compte
+          <Link href="/mot-de-passe-oublie" className={`${styles.link} ${styles.forgot}`}>
+            Mot de passe oublié ?
           </Link>
         </div>
       </div>
     </div>
   )
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

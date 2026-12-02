@@ -33,6 +33,14 @@ test.describe('Protection des routes - sans authentification', () => {
     await expect(page).toHaveURL(/\/login/)
   })
 
+  test('les pages publiques sont reconnues par correspondance exacte', async ({ page }) => {
+    for (const path of ['/login-autre', '/mot-de-passe-oublie/autre', '/choisir-mot-de-passe/autre']) {
+      await page.goto(path)
+      await page.waitForURL('**/login?**', { timeout: 10_000 })
+      expect(new URL(page.url()).searchParams.get('redirect')).toBe(path)
+    }
+  })
+
   test('le redirect conserve la page demandee', async ({ page }) => {
     await page.goto('/ma-liste')
     await page.waitForURL('**/login**', { timeout: 10_000 })

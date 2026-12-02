@@ -10,7 +10,6 @@ type AuthContextType = {
   session: Session | null
   loading: boolean
   signIn: (email: string, password: string) => Promise<{ error: string | null }>
-  signUp: (email: string, password: string, displayName?: string) => Promise<{ error: string | null }>
   signOut: () => Promise<void>
 }
 
@@ -101,32 +100,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [supabase, router])
 
-  const signUp = useCallback(async (email: string, password: string, displayName?: string) => {
-    if (!supabase) {
-      return { error: 'Client Supabase non disponible' }
-    }
-    
-    try {
-      const { error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            display_name: displayName || email.split('@')[0],
-          },
-        },
-      })
-
-      if (error) {
-        return { error: error.message }
-      }
-
-      return { error: null }
-    } catch {
-      return { error: 'Une erreur est survenue' }
-    }
-  }, [supabase])
-
   const signOut = useCallback(async () => {
     if (!supabase) return
     
@@ -136,8 +109,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [supabase, router])
 
   const value = useMemo(() => ({
-    user, session, loading, signIn, signUp, signOut
-  }), [user, session, loading, signIn, signUp, signOut])
+    user, session, loading, signIn, signOut
+  }), [user, session, loading, signIn, signOut])
 
   return (
     <AuthContext.Provider value={value}>

@@ -7,12 +7,11 @@
 export const AUTH = {
   emailInput: '#email',
   passwordInput: '#password',
-  confirmPasswordInput: '#confirmPassword',
-  displayNameInput: '#displayName',
+  confirmationInput: '#confirmation',
   submitButton: 'button[type="submit"]',
   errorMessage: '[class*="error"]',
   loginLink: 'a[href="/login"]',
-  registerLink: 'a[href="/register"]',
+  forgotPasswordLink: 'a[href="/mot-de-passe-oublie"]',
 } as const
 
 // -- Header --
