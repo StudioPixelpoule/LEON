@@ -45,6 +45,7 @@ vi.mock('@/components/SeriesModal/hooks/useEpisodeProgress', () => ({
   useEpisodeProgress: () => ({
     episodeProgress: new Map(),
     nextToWatch: null,
+    nextAction: 'start',
     loadProgress,
     getEpisodeProgressPercent: () => 0,
     isEpisodeCompleted: () => false,

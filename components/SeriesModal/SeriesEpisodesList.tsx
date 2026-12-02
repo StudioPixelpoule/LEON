@@ -104,7 +104,7 @@ export function SeriesEpisodesList({
                         {episode.episode_number}. {episode.title}
                       </span>
                       {completed && (
-                        <span className={styles.completedBadge}>
+                        <span className={styles.completedBadge} role="img" aria-label="Vu" title="Vu">
                           <Check size={14} />
                         </span>
                       )}

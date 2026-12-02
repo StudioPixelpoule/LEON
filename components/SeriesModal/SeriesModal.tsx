@@ -76,6 +76,13 @@ function episodeFromKnown(known: KnownEpisode | undefined): Episode | null {
 
 const DEFAULT_CREDITS_DURATION = 45
 
+/**
+ * Leaving the player sends the last position without waiting for the answer
+ * (sendBeacon). The sheet reads the progress at once, then once more after
+ * this delay, so that it also shows what that last message changed.
+ */
+const PROGRESS_SETTLE_DELAY_MS = 1500
+
 export default function SeriesModal({ series, onClose, autoPlayEpisodeId, autoPlayEpisode }: SeriesModalProps) {
   const { user } = useAuth()
   const resumeEpisodeId = autoPlayEpisode?.id ?? autoPlayEpisodeId
@@ -89,11 +96,12 @@ export default function SeriesModal({ series, onClose, autoPlayEpisodeId, autoPl
   const [directResume, setDirectResume] = useState(Boolean(resumeEpisodeId))
   const autoPlayStartedRef = useRef(immediateEpisode !== null)
   const retryButtonRef = useRef<HTMLButtonElement>(null)
+  const progressRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Hooks extraits
   const {
-    episodeProgress,
     nextToWatch,
+    nextAction,
     loadProgress,
     getEpisodeProgressPercent,
     isEpisodeCompleted,
@@ -123,6 +131,22 @@ export default function SeriesModal({ series, onClose, autoPlayEpisodeId, autoPl
     setTrailerEnded,
     setTrailerMuted,
   } = useSeriesTrailer(series)
+
+  // Back from the player to the sheet: show what was just watched
+  const refreshProgressAfterPlayback = useCallback((episodes: Episode[]) => {
+    void loadProgress(episodes)
+    if (progressRefreshTimerRef.current) clearTimeout(progressRefreshTimerRef.current)
+    progressRefreshTimerRef.current = setTimeout(() => {
+      progressRefreshTimerRef.current = null
+      void loadProgress(episodes)
+    }, PROGRESS_SETTLE_DELAY_MS)
+  }, [loadProgress])
+
+  useEffect(() => {
+    return () => {
+      if (progressRefreshTimerRef.current) clearTimeout(progressRefreshTimerRef.current)
+    }
+  }, [])
 
   // Charger la durée du générique pour cette série/saison
   const loadCreditsDuration = useCallback(async (seasonNumber: number) => {
@@ -287,7 +311,7 @@ export default function SeriesModal({ series, onClose, autoPlayEpisodeId, autoPl
             return
           }
           if (seriesDetails) {
-            loadProgress(allEpisodes)
+            refreshProgressAfterPlayback(allEpisodes)
           }
         }}
       />
@@ -361,7 +385,7 @@ export default function SeriesModal({ series, onClose, autoPlayEpisodeId, autoPl
             trailerMuted={trailerMuted}
             trailerRef={trailerRef}
             nextToWatch={nextToWatch}
-            episodeProgress={episodeProgress}
+            nextAction={nextAction}
             onPlayEpisode={handlePlayEpisode}
           />
 

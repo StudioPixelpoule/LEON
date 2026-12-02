@@ -1,35 +1,61 @@
 /**
  * Hook pour gérer la progression de visionnage des épisodes
- * Charge les positions en batch (avec support > 50 épisodes)
- * Cache local pour éviter de recharger les positions déjà connues
+ * Charge les positions et les épisodes terminés en batch (avec support > 50 épisodes)
  * Gestion d'erreur robuste (ne crash pas silencieusement)
+ *
+ * No cache: every call to loadProgress asks the server again. A position
+ * changes each time the player is used, and a finished episode loses its
+ * position, so anything kept from an earlier call is stale once the player
+ * closes. The episode to offer is chosen by chooseNextEpisode (pure, tested).
  */
 
 import { useState, useCallback, useRef } from 'react'
 import type { Episode } from './useSeriesDetails'
 import { sessionFetch } from '@/lib/session-client'
+import {
+  chooseNextEpisode,
+  classifyStoredPosition,
+  type NextEpisodeAction,
+} from '@/lib/series-next-episode'
 
+/** An episode left in the middle */
 export interface EpisodeProgress {
   episodeId: string
   position: number
   duration: number
-  completed: boolean
+  /** ISO date of the last save of this position */
+  updatedAt: string
 }
 
 interface UseEpisodeProgressResult {
+  /** Episodes with a position in progress */
   episodeProgress: Map<string, EpisodeProgress>
   nextToWatch: Episode | null
+  /** 'resume' when nextToWatch has a position in progress, 'start' otherwise */
+  nextAction: NextEpisodeAction
   loadProgress: (episodes: Episode[]) => Promise<void>
   getEpisodeProgressPercent: (episodeId: string) => number
+  /** True for a finished episode that has not been started again since */
   isEpisodeCompleted: (episodeId: string) => boolean
   formatTimeRemaining: (episodeId: string, runtime?: number) => string
-  /** Vider le cache (utile après un changement de saison ou de série) */
-  clearCache: () => void
   /** Indique si le chargement a rencontré une erreur */
   hasError: boolean
 }
 
+interface BatchPosition {
+  currentTime: number
+  duration: number | null
+  updatedAt: string
+}
+
+interface BatchResponse {
+  success?: boolean
+  positions?: Record<string, BatchPosition>
+  completed?: Record<string, { watchedAt: string }>
+}
+
 const BATCH_SIZE = 50 // Limite de l'API batch
+const DEFAULT_EPISODE_SECONDS = 45 * 60
 
 /**
  * Découpe un tableau en chunks de taille donnée
@@ -42,144 +68,140 @@ function chunkArray<T>(array: T[], size: number): T[][] {
   return chunks
 }
 
+/** One batch call. Null when it failed: the caller must not take silence for "nothing watched". */
+async function fetchChunk(episodeIds: string[]): Promise<BatchResponse | null> {
+  try {
+    const response = await sessionFetch(`/api/playback-position/batch?mediaIds=${episodeIds.join(',')}`)
+    if (!response.ok) {
+      throw new Error(`Erreur API batch: ${response.status}`)
+    }
+    const body = (await response.json()) as BatchResponse
+    if (!body.success) {
+      throw new Error('Réponse batch invalide')
+    }
+    return body
+  } catch (error) {
+    console.error('[EPISODE_PROGRESS] Erreur batch chunk:', error)
+    return null
+  }
+}
+
+function isLater(date: string, than: string | undefined): boolean {
+  if (than === undefined) return true
+  return (Date.parse(date) || 0) > (Date.parse(than) || 0)
+}
+
 /**
  * Gère la progression de visionnage des épisodes d'une série.
  * Charge les positions en batch, avec support pour > 50 épisodes.
- * Cache local pour éviter les appels API redondants.
  */
 export function useEpisodeProgress(userId?: string): UseEpisodeProgressResult {
   const [episodeProgress, setEpisodeProgress] = useState<Map<string, EpisodeProgress>>(new Map())
+  const [completedAt, setCompletedAt] = useState<Map<string, string>>(new Map())
   const [nextToWatch, setNextToWatch] = useState<Episode | null>(null)
+  const [nextAction, setNextAction] = useState<NextEpisodeAction>('start')
   const [hasError, setHasError] = useState(false)
 
-  // Cache local : stocke les progressions déjà chargées pour éviter les re-fetches
-  const cacheRef = useRef<Map<string, EpisodeProgress>>(new Map())
-  // IDs déjà chargés (même ceux sans progression)
-  const loadedIdsRef = useRef<Set<string>>(new Set())
-
-  const clearCache = useCallback(() => {
-    cacheRef.current.clear()
-    loadedIdsRef.current.clear()
-  }, [])
+  // Only the answer to the latest call is applied
+  const requestRef = useRef(0)
+  // True once a complete answer has been applied
+  const hasLoadedRef = useRef(false)
 
   const loadProgress = useCallback(async (episodes: Episode[]) => {
+    const requestId = ++requestRef.current
     setHasError(false)
 
     try {
-      const allEpisodeIds = episodes.map(ep => ep.id)
-
-      if (allEpisodeIds.length === 0) {
+      if (episodes.length === 0) {
         setEpisodeProgress(new Map())
+        setCompletedAt(new Map())
         setNextToWatch(null)
+        setNextAction('start')
         return
       }
 
-      // Déterminer quels IDs doivent être chargés (pas encore en cache)
-      const idsToFetch = allEpisodeIds.filter(id => !loadedIdsRef.current.has(id))
+      const chunks = chunkArray(episodes.map(ep => ep.id), BATCH_SIZE)
+      const results = await Promise.all(chunks.map(fetchChunk))
 
-      // Construire la map à partir du cache existant
-      const progressMap = new Map<string, EpisodeProgress>()
-      for (const id of allEpisodeIds) {
-        const cached = cacheRef.current.get(id)
-        if (cached) {
-          progressMap.set(id, cached)
-        }
+      // A newer call started meanwhile: its answer is the one to show
+      if (requestId !== requestRef.current) return
+
+      const anyError = results.some(result => result === null)
+      if (anyError) {
+        setHasError(true)
+        // A refresh that failed must not erase what the sheet already shows
+        if (hasLoadedRef.current) return
       }
 
-      // Charger les IDs manquants en chunks de 50
-      if (idsToFetch.length > 0) {
-        const chunks = chunkArray(idsToFetch, BATCH_SIZE)
+      const episodesById = new Map<string, Episode>()
+      for (const episode of episodes) episodesById.set(episode.id, episode)
 
-        // Exécuter tous les chunks en parallèle
-        const results = await Promise.allSettled(
-          chunks.map(async (chunk) => {
-            const url = `/api/playback-position/batch?mediaIds=${chunk.join(',')}`
+      const progressMap = new Map<string, EpisodeProgress>()
+      const completedMap = new Map<string, string>()
 
-            const response = await sessionFetch(url)
-            if (!response.ok) {
-              throw new Error(`Erreur API batch: ${response.status}`)
-            }
-            return response.json()
-          })
-        )
+      for (const result of results) {
+        if (!result) continue
 
-        let anyError = false
-
-        for (const result of results) {
-          if (result.status === 'fulfilled' && result.value?.success && result.value.positions) {
-            for (const [mediaId, pos] of Object.entries(result.value.positions)) {
-              const position = pos as { currentTime: number; duration: number | null; updatedAt: string }
-
-              if (position.currentTime && position.currentTime > 0) {
-                const episode = episodes.find(ep => ep.id === mediaId)
-                const duration = position.duration || (episode?.runtime ? episode.runtime * 60 : 45 * 60)
-                const completed = duration > 0 && position.currentTime >= duration * 0.95
-
-                const progress: EpisodeProgress = {
-                  episodeId: mediaId,
-                  position: position.currentTime,
-                  duration,
-                  completed,
-                }
-
-                progressMap.set(mediaId, progress)
-                cacheRef.current.set(mediaId, progress)
-              }
-            }
-          } else if (result.status === 'rejected') {
-            console.error('[EPISODE_PROGRESS] Erreur batch chunk:', result.reason)
-            anyError = true
+        for (const [episodeId, line] of Object.entries(result.completed ?? {})) {
+          if (episodesById.has(episodeId) && isLater(line.watchedAt, completedMap.get(episodeId))) {
+            completedMap.set(episodeId, line.watchedAt)
           }
         }
 
-        // Marquer tous les IDs comme chargés (même ceux sans progression)
-        for (const id of idsToFetch) {
-          loadedIdsRef.current.add(id)
-        }
+        for (const [episodeId, position] of Object.entries(result.positions ?? {})) {
+          const episode = episodesById.get(episodeId)
+          if (!episode) continue
 
-        if (anyError) setHasError(true)
+          const state = classifyStoredPosition(position.currentTime, position.duration)
+          if (state === 'completed') {
+            // A position kept past the end (saved before finished episodes
+            // were cleared): a finished viewing, dated by its last save
+            if (isLater(position.updatedAt, completedMap.get(episodeId))) {
+              completedMap.set(episodeId, position.updatedAt)
+            }
+          } else if (state === 'in-progress') {
+            progressMap.set(episodeId, {
+              episodeId,
+              position: position.currentTime,
+              // Only for display when the real duration is unknown
+              duration: position.duration || (episode.runtime ? episode.runtime * 60 : DEFAULT_EPISODE_SECONDS),
+              updatedAt: position.updatedAt,
+            })
+          }
+        }
       }
+
+      const inProgressAt = new Map<string, string>()
+      progressMap.forEach((progress, episodeId) => inProgressAt.set(episodeId, progress.updatedAt))
+      const choice = chooseNextEpisode(episodes, inProgressAt, completedMap)
 
       setEpisodeProgress(progressMap)
-
-      // Trouver le prochain épisode à regarder
-      const sortedEpisodes = [...episodes].sort((a, b) => {
-        if (a.season_number !== b.season_number) return a.season_number - b.season_number
-        return a.episode_number - b.episode_number
-      })
-
-      let foundNext = false
-      for (const ep of sortedEpisodes) {
-        const progress = progressMap.get(ep.id)
-        if (!progress || !progress.completed) {
-          setNextToWatch(ep)
-          foundNext = true
-          break
-        }
-      }
-      if (!foundNext) {
-        setNextToWatch(null)
-      }
+      setCompletedAt(completedMap)
+      setNextToWatch(choice ? choice.episode : null)
+      setNextAction(choice ? choice.action : 'start')
+      if (!anyError) hasLoadedRef.current = true
     } catch (error) {
       console.error('[EPISODE_PROGRESS] Erreur chargement progression:', error)
-      setHasError(true)
+      if (requestId === requestRef.current) setHasError(true)
     }
     // userId is not sent any more (the server reads the session), but a new
     // session must still reload the progress.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId])
 
+  const isEpisodeCompleted = useCallback((episodeId: string): boolean => {
+    // Watched, then started again: the progress in progress is what shows
+    return completedAt.has(episodeId) && !episodeProgress.has(episodeId)
+  }, [episodeProgress, completedAt])
+
   const getEpisodeProgressPercent = useCallback((episodeId: string): number => {
     const progress = episodeProgress.get(episodeId)
-    if (!progress || progress.duration === 0) return 0
-    if (progress.completed) return 100
-    return Math.min(100, (progress.position / progress.duration) * 100)
-  }, [episodeProgress])
-
-  const isEpisodeCompleted = useCallback((episodeId: string): boolean => {
-    const progress = episodeProgress.get(episodeId)
-    return progress?.completed || false
-  }, [episodeProgress])
+    if (progress) {
+      if (progress.duration === 0) return 0
+      return Math.min(100, (progress.position / progress.duration) * 100)
+    }
+    return completedAt.has(episodeId) ? 100 : 0
+  }, [episodeProgress, completedAt])
 
   const formatTimeRemaining = useCallback((episodeId: string, runtime?: number): string => {
     const progress = episodeProgress.get(episodeId)
@@ -187,21 +209,17 @@ export function useEpisodeProgress(userId?: string): UseEpisodeProgressResult {
 
     const remaining = Math.max(0, progress.duration - progress.position)
     const minutes = Math.ceil(remaining / 60)
-
-    if (progress.position > 0 && !progress.completed) {
-      return `${minutes} min restantes`
-    }
-    return runtime ? `${runtime} min` : ''
+    return `${minutes} min restantes`
   }, [episodeProgress])
 
   return {
     episodeProgress,
     nextToWatch,
+    nextAction,
     loadProgress,
     getEpisodeProgressPercent,
     isEpisodeCompleted,
     formatTimeRemaining,
-    clearCache,
     hasError,
   }
 }
