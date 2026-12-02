@@ -36,6 +36,7 @@ async function fetchAllAuthUsers(supabaseAdmin: ReturnType<typeof createSupabase
     created_at: string
     last_sign_in_at?: string
     email_confirmed_at?: string
+    invited_at?: string
     user_metadata: Record<string, unknown>
   }> = []
   let page = 1
@@ -259,6 +260,8 @@ export async function GET(request: NextRequest) {
         created_at: authUser.created_at,
         last_sign_in_at: authUser.last_sign_in_at || null,
         email_confirmed: !!authUser.email_confirmed_at,
+        invited_at: authUser.invited_at || null,
+        invitation_pending: !!authUser.invited_at && !authUser.email_confirmed_at && !authUser.last_sign_in_at,
         in_progress_count: userPositions.length,
         completed_count: userHistory.filter(h => h.completed).length,
         total_watch_time_minutes: Math.round(totalWatchTime / 60),

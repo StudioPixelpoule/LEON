@@ -19,7 +19,7 @@ setup('authentification utilisateur', async ({ page }) => {
   }
 
   await page.goto('/login')
-  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Adresse courriel').fill(email)
   await page.getByLabel('Mot de passe').fill(password)
   await page.getByRole('button', { name: /se connecter/i }).click()
 
@@ -39,7 +39,7 @@ setup('authentification admin', async ({ page }) => {
   }
 
   await page.goto('/login')
-  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Adresse courriel').fill(email)
   await page.getByLabel('Mot de passe').fill(password)
   await page.getByRole('button', { name: /se connecter/i }).click()
 

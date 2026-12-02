@@ -5,6 +5,12 @@ import type { AdminUser } from '@/types/admin'
 // TYPES
 // ============================================
 
+export interface InvitationResult {
+  ok: boolean
+  /** Message in French, ready to show to the admin. */
+  message: string
+}
+
 interface UseUsersReturn {
   users: AdminUser[]
   loading: boolean
@@ -14,6 +20,34 @@ interface UseUsersReturn {
   deletingItem: string | null
   refresh: () => Promise<void>
   deletePosition: (userId: string, mediaId: string, title: string) => Promise<boolean>
+  /** Id of the person whose invitation is being sent again, null otherwise. */
+  resendingInvitation: string | null
+  inviteUser: (email: string, firstName: string) => Promise<InvitationResult>
+  resendInvitation: (userId: string) => Promise<InvitationResult>
+}
+
+const INVITATION_FAILED_MESSAGE = 'L\'invitation n\'a pas pu être envoyée. Réessayez dans un instant.'
+
+/** POST to the admin invitation route and normalise its answer. */
+async function postInvitation(payload: { email: string; firstName: string } | { userId: string }): Promise<InvitationResult> {
+  try {
+    const response = await fetch('/api/admin/invitations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const data: { success?: boolean; message?: string; error?: string } | null =
+      await response.json().catch(() => null)
+
+    if (!response.ok || !data?.success) {
+      return { ok: false, message: data?.error || INVITATION_FAILED_MESSAGE }
+    }
+    return { ok: true, message: data.message || 'Invitation envoyée.' }
+  } catch (err) {
+    // Never log the payload: it holds an email address
+    console.error('[USERS] Erreur envoi invitation:', err instanceof Error ? err.name : 'unknown')
+    return { ok: false, message: INVITATION_FAILED_MESSAGE }
+  }
 }
 
 // ============================================
@@ -32,14 +66,16 @@ export function useUsers(): UseUsersReturn {
   const [error, setError] = useState<string | null>(null)
   const [expandedUser, setExpandedUser] = useState<string | null>(null)
   const [deletingItem, setDeletingItem] = useState<string | null>(null)
+  const [resendingInvitation, setResendingInvitation] = useState<string | null>(null)
   const fetchingRef = useRef(false)
 
-  const loadUsers = useCallback(async () => {
+  // `silent` reloads the list without swapping the whole view for the loader
+  const loadUsers = useCallback(async (silent: boolean = false) => {
     if (fetchingRef.current) return
     fetchingRef.current = true
 
     try {
-      setLoading(true)
+      if (!silent) setLoading(true)
       const response = await fetch('/api/users?includeInProgress=true')
 
       if (!response.ok) {
@@ -118,6 +154,23 @@ export function useUsers(): UseUsersReturn {
     }
   }, [users])
 
+  const inviteUser = useCallback(async (email: string, firstName: string): Promise<InvitationResult> => {
+    const result = await postInvitation({ email, firstName })
+    if (result.ok) await loadUsers(true)
+    return result
+  }, [loadUsers])
+
+  const resendInvitation = useCallback(async (userId: string): Promise<InvitationResult> => {
+    setResendingInvitation(userId)
+    try {
+      const result = await postInvitation({ userId })
+      if (result.ok) await loadUsers(true)
+      return result
+    } finally {
+      setResendingInvitation(null)
+    }
+  }, [loadUsers])
+
   return {
     users,
     loading,
@@ -125,7 +178,10 @@ export function useUsers(): UseUsersReturn {
     expandedUser,
     setExpandedUser,
     deletingItem,
-    refresh: loadUsers,
-    deletePosition
+    refresh: () => loadUsers(),
+    deletePosition,
+    resendingInvitation,
+    inviteUser,
+    resendInvitation
   }
 }

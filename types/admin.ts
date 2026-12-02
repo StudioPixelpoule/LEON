@@ -147,6 +147,10 @@ export interface AdminUser {
   created_at: string
   last_sign_in_at: string | null
   email_confirmed: boolean
+  /** Date of the last invitation email, null for accounts that were never invited. */
+  invited_at: string | null
+  /** Invited, and the person has not chosen a password yet. */
+  invitation_pending: boolean
   in_progress_count: number
   completed_count: number
   total_watch_time_minutes: number

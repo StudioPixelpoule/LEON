@@ -211,7 +211,8 @@ export async function requireAdmin(request?: Request): Promise<AuthResult> {
   const isAdmin = adminEmails.includes(userEmail)
   
   if (!isAdmin) {
-    console.warn(`[AUTH] Accès admin refusé pour: ${userEmail}`)
+    // The address is never logged, the account id is enough to investigate
+    console.warn(`[AUTH] Accès admin refusé pour: user=${authResult.user.id}`)
     return { user: null, error: 'Accès réservé aux administrateurs', status: 403 }
   }
   

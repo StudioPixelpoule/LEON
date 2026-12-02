@@ -44,7 +44,7 @@ export default function LoginPage() {
           )}
           
           <div className={styles.inputGroup}>
-            <label htmlFor="email" className={styles.label}>Email</label>
+            <label htmlFor="email" className={styles.label}>Adresse courriel</label>
             <input
               id="email"
               type="email"
