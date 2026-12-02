@@ -17,7 +17,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
 import styles from './ContinueWatchingRow.module.css'
 
-interface MediaWithProgress extends GroupedMedia {
+export interface MediaWithProgress extends GroupedMedia {
   position: number
   saved_duration: number | null
   progress_percent: number
@@ -30,9 +30,14 @@ interface MediaWithProgress extends GroupedMedia {
 }
 
 interface ContinueWatchingRowProps {
+  /** Opens the movie details sheet ("i" button, and poster fallback when onMoviePlay is absent) */
   onMovieClick: (movie: GroupedMedia) => void
+  /** Resumes the movie directly in the player (poster click) */
   onMoviePlay?: (movie: GroupedMedia) => void
-  onEpisodeClick?: (episode: MediaWithProgress) => void
+  /** Resumes the episode directly in the player (poster click) */
+  onEpisodePlay?: (episode: MediaWithProgress) => void
+  /** Opens the series details sheet of the episode ("i" button) */
+  onEpisodeInfo?: (episode: MediaWithProgress) => void
   onRefresh: () => void
   refreshKey?: number
   filter?: 'all' | 'movies' | 'episodes'
@@ -41,10 +46,18 @@ interface ContinueWatchingRowProps {
 const REFRESH_INTERVAL = 30_000 // 30s entre les refresh automatiques
 const DEBOUNCE_DELAY = 500 // Debounce sur le refresh
 
+/** Spoken name of a card: "Series, S1E3 · Episode title" or the movie title */
+function itemLabel(item: MediaWithProgress): string {
+  return item.content_type === 'episode' && item.subtitle
+    ? `${item.title}, ${item.subtitle}`
+    : item.title
+}
+
 function ContinueWatchingRowComponent({
   onMovieClick,
   onMoviePlay,
-  onEpisodeClick,
+  onEpisodePlay,
+  onEpisodeInfo,
   onRefresh,
   refreshKey,
   filter = 'all'
@@ -213,10 +226,7 @@ function ContinueWatchingRowComponent({
   }
 
   // Suppression optimiste avec rollback propre
-  async function handleRemove(mediaId: string, mediaType: string | undefined, event: React.MouseEvent) {
-    event.stopPropagation()
-    event.preventDefault()
-
+  async function handleRemove(mediaId: string, mediaType: string | undefined) {
     if (!userId) return
 
     console.log(`[REMOVE] Suppression de ${mediaId} (type: ${mediaType}) pour user ${userId}`)
@@ -250,11 +260,22 @@ function ContinueWatchingRowComponent({
     }
   }
 
-  function handleClick(item: MediaWithProgress) {
-    if (item.content_type === 'episode' && onEpisodeClick) {
-      onEpisodeClick(item)
+  // Poster click: resume playback directly
+  function handlePlay(item: MediaWithProgress) {
+    if (item.content_type === 'episode') {
+      if (onEpisodePlay) onEpisodePlay(item)
+      else onEpisodeInfo?.(item)
     } else if (onMoviePlay) {
       onMoviePlay(item)
+    } else {
+      onMovieClick(item)
+    }
+  }
+
+  // "i" button: open the details sheet (movie or series)
+  function handleInfo(item: MediaWithProgress) {
+    if (item.content_type === 'episode') {
+      onEpisodeInfo?.(item)
     } else {
       onMovieClick(item)
     }
@@ -286,27 +307,35 @@ function ContinueWatchingRowComponent({
 
         <div className={styles.scroll} ref={scrollRef}>
           {media.map((item) => (
-            <div
-              key={item.id}
-              className={styles.card}
-              onClick={() => handleClick(item)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  handleClick(item)
-                }
-              }}
-              role="button"
-              tabIndex={0}
-              aria-label={item.content_type === 'episode'
-                ? `Lire ${item.subtitle || item.title}`
-                : `Lire ${item.title}`}
-            >
+            <div key={item.id} className={styles.card}>
+              {/* Poster button: resumes playback. Sibling of the two small
+                  buttons below, never their parent (no nested buttons). */}
+              <button
+                type="button"
+                className={styles.playBtn}
+                onClick={() => handlePlay(item)}
+                aria-label={`Reprendre la lecture de ${itemLabel(item)}`}
+              />
+
+              {(item.content_type !== 'episode' || onEpisodeInfo) && (
+                <button
+                  type="button"
+                  className={styles.infoBtn}
+                  onClick={() => handleInfo(item)}
+                  title="Voir la fiche"
+                  aria-label={`Voir la fiche de ${item.title}`}
+                >
+                  <span aria-hidden="true">i</span>
+                </button>
+              )}
+
               {/* Bouton supprimer */}
               <button
+                type="button"
                 className={styles.removeBtn}
-                onClick={(e) => handleRemove(item.id, item.content_type, e)}
+                onClick={() => handleRemove(item.id, item.content_type)}
                 title="Marquer comme terminé"
+                aria-label={`Retirer ${itemLabel(item)} de la liste`}
               >
                 <X size={16} />
               </button>

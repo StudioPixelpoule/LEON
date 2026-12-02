@@ -6,7 +6,7 @@
 
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import styles from './SeriesModal.module.css'
 import SimpleVideoPlayer, { PlayerPreferences, SeasonInfo } from '@/components/SimpleVideoPlayer/SimpleVideoPlayer'
 import { useAuth } from '@/contexts/AuthContext'
@@ -28,14 +28,22 @@ interface SeriesInput {
 interface SeriesModalProps {
   series: SeriesInput
   onClose: () => void
+  /**
+   * Direct resume: open the player on this episode without showing the
+   * details sheet. Closing the player then closes the modal (back to the page).
+   */
+  autoPlayEpisodeId?: string
 }
 
-export default function SeriesModal({ series, onClose }: SeriesModalProps) {
+export default function SeriesModal({ series, onClose, autoPlayEpisodeId }: SeriesModalProps) {
   const { user } = useAuth()
   const [currentEpisode, setCurrentEpisode] = useState<Episode | null>(null)
   const [showPlayer, setShowPlayer] = useState(false)
   const [playerPreferences, setPlayerPreferences] = useState<PlayerPreferences | undefined>(undefined)
   const [creditsDuration, setCreditsDuration] = useState<number>(45)
+  // True while the modal only serves as a host for the player (direct resume)
+  const [directResume, setDirectResume] = useState(Boolean(autoPlayEpisodeId))
+  const autoPlayStartedRef = useRef(false)
 
   // Hooks extraits
   const {
@@ -70,7 +78,7 @@ export default function SeriesModal({ series, onClose }: SeriesModalProps) {
   } = useSeriesTrailer(series)
 
   // Lancer la lecture d'un épisode
-  async function handlePlayEpisode(episode: Episode, preferences?: PlayerPreferences) {
+  const handlePlayEpisode = useCallback(async (episode: Episode, preferences?: PlayerPreferences) => {
     if (preferences) {
       setPlayerPreferences(preferences)
     }
@@ -92,7 +100,24 @@ export default function SeriesModal({ series, onClose }: SeriesModalProps) {
 
     setCurrentEpisode(episode)
     setShowPlayer(true)
-  }
+  }, [series.title])
+
+  // Direct resume: start the requested episode once the series is loaded.
+  // Unknown episode: fall back to the details sheet.
+  useEffect(() => {
+    if (!autoPlayEpisodeId || autoPlayStartedRef.current || loading) return
+    autoPlayStartedRef.current = true
+
+    const episode = seriesDetails?.seasons
+      .flatMap(season => season.episodes)
+      .find(ep => String(ep.id) === String(autoPlayEpisodeId))
+
+    if (episode?.filepath) {
+      void handlePlayEpisode(episode)
+    } else {
+      setDirectResume(false)
+    }
+  }, [autoPlayEpisodeId, loading, seriesDetails, handlePlayEpisode])
 
   // Trouver l'épisode suivant dans l'ordre global
   function getNextEpisode(current: Episode): Episode | null {
@@ -113,7 +138,7 @@ export default function SeriesModal({ series, onClose }: SeriesModalProps) {
 
   // --- Rendu : états de chargement ---
 
-  if (loading) {
+  if (loading || (directResume && seriesDetails && !(showPlayer && currentEpisode))) {
     return (
       <div className={styles.overlay} onClick={onClose}>
         <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
@@ -202,6 +227,11 @@ export default function SeriesModal({ series, onClose }: SeriesModalProps) {
         onClose={() => {
           setShowPlayer(false)
           setCurrentEpisode(null)
+          if (directResume) {
+            // Opened from "Continuer le visionnage": back to the page, not the sheet
+            onClose()
+            return
+          }
           if (seriesDetails) {
             loadProgress(allEpisodes)
           }

@@ -311,7 +311,10 @@ export default function FilmsPage() {
             <div className={styles.content}>
               {/* Carrousel: Continuer le visionnage (FILMS uniquement) */}
               <ContinueWatchingRow 
-                onMovieClick={setSelectedMovie}
+                onMovieClick={(movie) => {
+                  setAutoPlay(false)
+                  setSelectedMovie(movie)
+                }}
                 onMoviePlay={(movie) => {
                   setSelectedMovie(movie)
                   setAutoPlay(true)
