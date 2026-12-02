@@ -1,119 +1,164 @@
 /**
- * Tests E2E : API Positions de lecture
- * Utilise fetch() dans le navigateur pour transmettre les cookies Supabase
- * IMPORTANT : credentials: 'include' sur TOUS les fetch pour envoyer les cookies
+ * E2E: playback positions are strictly personal.
+ *
+ * Two accounts (plain user and admin) save a different position on the same
+ * media. Each one reads back their own, and neither can read or change the
+ * other's by passing a userId. Every row created here is deleted at the end;
+ * no row is ever written without a user.
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect, type APIRequestContext } from '@playwright/test'
+import path from 'path'
+
+const BASE_URL = process.env.TEST_BASE_URL || 'http://localhost:3000'
+const USER_STATE = path.resolve(__dirname, '../../.auth/user.json')
+const ADMIN_STATE = path.resolve(__dirname, '../../.auth/admin.json')
+const MEDIA_ID = process.env.TEST_MEDIA_ID || ''
+
+const DURATION = 7200
+const USER_POSITION = 120
+const ADMIN_POSITION = 900
+
+interface PositionAnswer {
+  currentTime: number | null
+  duration?: number | null
+  userId?: string
+}
+
+interface InProgressItem {
+  id: string
+  position: number
+}
+
+function save(context: APIRequestContext, data: Record<string, unknown>) {
+  return context.post(`${BASE_URL}/api/playback-position`, {
+    data: { mediaId: MEDIA_ID, duration: DURATION, media_type: 'movie', ...data },
+    failOnStatusCode: false,
+  })
+}
+
+async function read(context: APIRequestContext, extraQuery = ''): Promise<PositionAnswer> {
+  const response = await context.get(`${BASE_URL}/api/playback-position?mediaId=${MEDIA_ID}${extraQuery}`)
+  expect(response.status()).toBe(200)
+  return response.json()
+}
+
+function remove(context: APIRequestContext, extraQuery = '') {
+  return context.delete(`${BASE_URL}/api/playback-position?mediaId=${MEDIA_ID}${extraQuery}`, {
+    failOnStatusCode: false,
+  })
+}
+
+async function inProgress(context: APIRequestContext, extraQuery = ''): Promise<InProgressItem[]> {
+  const response = await context.get(`${BASE_URL}/api/media/in-progress${extraQuery}`)
+  expect(response.status()).toBe(200)
+  const body: { media: InProgressItem[] } = await response.json()
+  return body.media.filter((item) => item.id === MEDIA_ID)
+}
 
 test.describe('API Playback Position', () => {
-  const testMediaId = process.env.TEST_MEDIA_ID || 'test-media-id'
+  // The tests share the same two rows: they must not run in parallel
+  test.describe.configure({ mode: 'serial' })
+  test.skip(!MEDIA_ID, 'TEST_MEDIA_ID is not set')
 
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/films')
-    await page.waitForLoadState('networkidle')
+  let user: APIRequestContext
+  let admin: APIRequestContext
+  let anonymous: APIRequestContext
+  let userId = ''
+  let adminId = ''
+
+  test.beforeAll(async ({ playwright }) => {
+    user = await playwright.request.newContext({ storageState: USER_STATE })
+    admin = await playwright.request.newContext({ storageState: ADMIN_STATE })
+    anonymous = await playwright.request.newContext({ storageState: { cookies: [], origins: [] } })
   })
 
-  test('POST sauvegarde une position de lecture', async ({ page }) => {
-    const result = await page.evaluate(async (mediaId) => {
-      const res = await fetch('/api/playback-position', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          mediaId,
-          currentTime: 120,
-          duration: 7200,
-          media_type: 'movie',
-        }),
-      })
-      return { status: res.status, body: await res.json() }
-    }, testMediaId)
-
-    expect(result.status).toBeLessThan(300)
-    expect(result.body.success).toBe(true)
+  test.afterAll(async () => {
+    // Clean up every row created by this file
+    await remove(user)
+    await remove(admin)
+    await Promise.all([user.dispose(), admin.dispose(), anonymous.dispose()])
   })
 
-  test('GET recupere la position sauvegardee', async ({ page }) => {
-    // Sauvegarder d'abord
-    await page.evaluate(async (mediaId) => {
-      await fetch('/api/playback-position', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          mediaId,
-          currentTime: 120,
-          duration: 7200,
-          media_type: 'movie',
-        }),
-      })
-    }, testMediaId)
+  test('each account saves and reads back its own position', async () => {
+    expect((await save(user, { currentTime: USER_POSITION })).status()).toBe(200)
+    expect((await save(admin, { currentTime: ADMIN_POSITION })).status()).toBe(200)
 
-    // Recuperer
-    const result = await page.evaluate(async (mediaId) => {
-      const res = await fetch(`/api/playback-position?mediaId=${mediaId}`, {
-        credentials: 'include',
-      })
-      return { status: res.status, body: await res.json() }
-    }, testMediaId)
+    const userAnswer = await read(user)
+    const adminAnswer = await read(admin)
+    expect(userAnswer.currentTime).toBe(USER_POSITION)
+    expect(adminAnswer.currentTime).toBe(ADMIN_POSITION)
 
-    expect(result.status).toBe(200)
-    expect(result.body).toHaveProperty('currentTime')
+    userId = userAnswer.userId ?? ''
+    adminId = adminAnswer.userId ?? ''
+    expect(userId).not.toBe('')
+    expect(adminId).not.toBe('')
+    expect(userId).not.toBe(adminId)
   })
 
-  test('DELETE sans userId retourne 400', async ({ page }) => {
-    const result = await page.evaluate(async (mediaId) => {
-      const res = await fetch(`/api/playback-position?mediaId=${mediaId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      })
-      return { status: res.status, body: await res.json() }
-    }, testMediaId)
-
-    expect(result.status).toBe(400)
-    expect(result.body.error).toContain('userId')
+  test('a userId in the query string does not give access to another position', async () => {
+    expect((await read(user, `&userId=${adminId}`)).currentTime).toBe(USER_POSITION)
+    expect((await read(admin, `&userId=${userId}`)).currentTime).toBe(ADMIN_POSITION)
   })
 
-  test('DELETE avec userId supprime la position', async ({ page }) => {
-    // Sauvegarder une position
-    await page.evaluate(async (mediaId) => {
-      await fetch('/api/playback-position', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          mediaId,
-          currentTime: 60,
-          duration: 7200,
-          media_type: 'movie',
-        }),
-      })
-    }, testMediaId)
+  test('batch returns only the own position, whatever userId is passed', async () => {
+    const response = await user.get(`${BASE_URL}/api/playback-position/batch?mediaIds=${MEDIA_ID}&userId=${adminId}`)
+    expect(response.status()).toBe(200)
+    const body: { positions: Record<string, { currentTime: number }> } = await response.json()
+    expect(body.positions[MEDIA_ID]?.currentTime).toBe(USER_POSITION)
+  })
 
-    // Recuperer le userId depuis GET
-    const getData = await page.evaluate(async (mediaId) => {
-      const res = await fetch(`/api/playback-position?mediaId=${mediaId}`, {
-        credentials: 'include',
-      })
-      return res.json()
-    }, testMediaId)
+  test('a userId in the body does not overwrite another position', async () => {
+    expect((await save(user, { currentTime: 300, userId: adminId })).status()).toBe(200)
 
-    const userId = getData.userId
-    if (!userId) {
-      test.skip(true, 'userId non disponible dans la reponse GET')
-      return
+    expect((await read(admin)).currentTime).toBe(ADMIN_POSITION)
+    expect((await read(user)).currentTime).toBe(300)
+
+    // Same through the sendBeacon route
+    const beacon = await user.post(`${BASE_URL}/api/playback-position/beacon`, {
+      data: { mediaId: MEDIA_ID, position: USER_POSITION, duration: DURATION, media_type: 'movie', userId: adminId },
+    })
+    expect(beacon.status()).toBe(204)
+    expect((await read(admin)).currentTime).toBe(ADMIN_POSITION)
+    expect((await read(user)).currentTime).toBe(USER_POSITION)
+  })
+
+  test('in-progress lists only the own titles', async () => {
+    // The media appears only if it is transcoded; when it does, it carries the caller's position
+    for (const item of await inProgress(user, `?userId=${adminId}`)) {
+      expect(item.position).toBe(USER_POSITION)
     }
+    for (const item of await inProgress(admin, `?userId=${userId}`)) {
+      expect(item.position).toBe(ADMIN_POSITION)
+    }
+  })
 
-    const result = await page.evaluate(async ({ mediaId, userId }) => {
-      const res = await fetch(`/api/playback-position?mediaId=${mediaId}&userId=${userId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      })
-      return { status: res.status, body: await res.json() }
-    }, { mediaId: testMediaId, userId })
+  test('a userId in the query string does not delete another position', async () => {
+    const response = await user.delete(`${BASE_URL}/api/playback-position?mediaId=${MEDIA_ID}&userId=${adminId}`)
+    expect(response.status()).toBe(200)
+    expect((await response.json()).deleted).toBe(1)
 
-    expect(result.status).toBeLessThan(300)
-    expect(result.body.success).toBe(true)
+    // The caller's own position is gone, the other one is intact
+    expect((await read(user)).currentTime).toBeNull()
+    expect((await read(admin)).currentTime).toBe(ADMIN_POSITION)
+
+    // And the title left the caller's in-progress list, even when asking for the other user's
+    expect(await inProgress(user, `?userId=${adminId}`)).toHaveLength(0)
+  })
+
+  test('DELETE without userId removes the own position', async () => {
+    const response = await remove(admin)
+    expect(response.status()).toBe(200)
+    expect((await response.json()).deleted).toBe(1)
+    expect((await read(admin)).currentTime).toBeNull()
+  })
+
+  test('nothing is written without a session', async () => {
+    expect((await save(anonymous, { currentTime: USER_POSITION })).status()).toBe(401)
+    const beacon = await anonymous.post(`${BASE_URL}/api/playback-position/beacon`, {
+      data: { mediaId: MEDIA_ID, position: USER_POSITION, duration: DURATION },
+      failOnStatusCode: false,
+    })
+    expect(beacon.status()).toBe(401)
   })
 })

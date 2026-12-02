@@ -81,3 +81,14 @@
 - Pourquoi : savoir en quelques minutes, sans y penser, si une mise en ligne a cassé la connexion, le catalogue ou la lecture. En cas d'échec, GitHub envoie son courriel habituel.
 - Contreparties : les journaux ne montrent ni titre ni chemin (identifiants tronqués). Le contrôle lit le début d'un film, donc LEON se déclare « occupé » pendant 3 minutes après lui.
 - Prise par : session B.
+
+## 2026-12-01 : une position de lecture par titre et par personne
+- Décision : retrait immédiat, directement dans la base de production, de la contrainte qui limitait chaque titre à une seule position tous utilisateurs confondus.
+- Pourquoi : seul le premier spectateur d'un titre avait sa reprise de lecture enregistrée. Le retrait répare le défaut sans redémarrage ni perte de données, et le code en place n'en dépend pas.
+- Prise par : Lionel (accord explicite), exécutée par l'orchestration.
+
+## 2026-12-01 : la position de lecture devient strictement personnelle (REPRISE)
+- Décision : les routes de position et de liste « en cours » prennent toujours l'utilisateur de la connexion ; un identifiant envoyé par le navigateur est ignoré. Ces routes lisent et écrivent avec la clé de service, le filtre par utilisateur étant imposé dans le code. Les règles d'accès de la table sont réduites à une seule : chacun n'atteint que ses propres lignes.
+- Pourquoi : un utilisateur connecté pouvait lire, écraser ou supprimer la position d'un autre, et la table était ouverte à tous, même sans connexion. La clé de service est le choix le plus simple : c'est déjà celui des favoris et des demandes de médias.
+- Ordre imposé : déployer le code d'abord, appliquer la migration des règles d'accès ensuite. Dans l'autre ordre, la reprise de lecture cesserait de fonctionner.
+- Prise par : orchestration (cadrage), session B (choix de la clé de service).

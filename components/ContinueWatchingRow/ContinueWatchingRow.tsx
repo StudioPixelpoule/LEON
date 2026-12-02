@@ -84,7 +84,7 @@ function ContinueWatchingRowComponent({
 
     try {
       if (!silent) setLoading(true)
-      const response = await fetch(`/api/media/in-progress?userId=${encodeURIComponent(userId)}`)
+      const response = await fetch('/api/media/in-progress')
 
       if (!response.ok) {
         console.error(`[CONTINUE] Erreur API: ${response.status}`)
@@ -226,7 +226,7 @@ function ContinueWatchingRowComponent({
     setMedia(prev => prev.filter(m => m.id !== mediaId))
 
     try {
-      const params = new URLSearchParams({ mediaId, userId })
+      const params = new URLSearchParams({ mediaId })
       const response = await fetch(`/api/playback-position?${params.toString()}`, {
         method: 'DELETE',
       })

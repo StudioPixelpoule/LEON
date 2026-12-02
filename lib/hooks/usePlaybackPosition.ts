@@ -4,6 +4,9 @@
  * Sauvegarde automatiquement la position de lecture toutes les 10s (avec retry)
  * Sauvegarde fiable au démontage via navigator.sendBeacon
  * Permet de reprendre un film là où on l'a arrêté
+ *
+ * The server takes the user from the session: userId is never sent, it only
+ * tells the hook that the session changed.
  */
 
 import { useEffect, useRef, useState, useCallback } from 'react'
@@ -33,16 +36,14 @@ function savePositionBeacon(
   mediaId: string,
   position: number,
   duration: number | null,
-  mediaType: string,
-  userId?: string | null
+  mediaType: string
 ): boolean {
   try {
     const payload = JSON.stringify({
       mediaId,
       position: Math.floor(position),
       duration: duration && duration > 0 ? Math.floor(duration) : null,
-      media_type: mediaType,
-      userId: userId || undefined
+      media_type: mediaType
     })
     const blob = new Blob([payload], { type: 'application/json' })
     return navigator.sendBeacon('/api/playback-position/beacon', blob)
@@ -59,7 +60,6 @@ async function savePositionWithRetry(
   position: number,
   duration: number | null,
   mediaType: string,
-  userId?: string | null,
   retries = MAX_SAVE_RETRIES
 ): Promise<boolean> {
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -71,8 +71,7 @@ async function savePositionWithRetry(
           mediaId,
           position: Math.floor(position),
           duration: duration && duration > 0 ? Math.floor(duration) : null,
-          media_type: mediaType,
-          userId: userId || undefined
+          media_type: mediaType
         })
       })
 
@@ -152,7 +151,6 @@ export function usePlaybackPosition({
     const loadPosition = async () => {
       try {
         const params = new URLSearchParams({ mediaId })
-        if (userId) params.append('userId', userId)
         const response = await fetch(`/api/playback-position?${params.toString()}`)
 
         if (!response.ok) {
@@ -175,7 +173,6 @@ export function usePlaybackPosition({
             console.log(`[PLAYBACK] Position ignorée (fin de lecture): ${Math.floor(data.currentTime)}s / ${Math.floor(savedDuration)}s`)
             // Nettoyer cette position terminée
             const deleteParams = new URLSearchParams({ mediaId })
-            if (userId) deleteParams.append('userId', userId)
             deleteParams.append('recordHistory', 'true')
             deleteParams.append('mediaType', mediaType)
             fetch(`/api/playback-position?${deleteParams.toString()}`, {
@@ -236,8 +233,7 @@ export function usePlaybackPosition({
         mediaId,
         time,
         dur > 0 ? dur : null,
-        mediaType,
-        userId
+        mediaType
       )
 
       if (success) {
@@ -279,7 +275,7 @@ export function usePlaybackPosition({
 
       // Utiliser sendBeacon (garanti même si la page se ferme)
       console.log(`[PLAYBACK] 💾 Sauvegarde finale via sendBeacon: ${Math.floor(time)}s (user: ${uid})`)
-      const sent = savePositionBeacon(id, time, dur, type, uid)
+      const sent = savePositionBeacon(id, time, dur, type)
 
       if (!sent) {
         // Fallback sur fetch si sendBeacon échoue (très rare)
@@ -291,8 +287,7 @@ export function usePlaybackPosition({
             mediaId: id,
             position: Math.floor(time),
             duration: dur > 0 ? Math.floor(dur) : null,
-            media_type: type,
-            userId: uid || undefined
+            media_type: type
           })
         }).catch(() => {})
       }
@@ -305,7 +300,6 @@ export function usePlaybackPosition({
 
     try {
       const params = new URLSearchParams({ mediaId })
-      if (userId) params.append('userId', userId)
       params.append('recordHistory', 'true')
       params.append('mediaType', mediaType)
 

@@ -63,6 +63,16 @@ Mise à jour : 2026-12-01
 - Statistiques répète le tableau de bord. Scanner est une section entière pour des actions que la page dit elle-même rarement utiles. Bibliothèque n'affiche rien tant qu'on ne cherche pas. Affiches met plusieurs secondes à charger pour dire qu'il n'y a rien à valider.
 - 8 utilisateurs, 522 films, 42 séries. Le site répond aussi en http simple (voir point en suspens si confirmé).
 
+## Défaut prioritaire : la reprise de lecture (trouvé le 2026-12-01)
+
+- La table `playback_positions` porte une contrainte d'unicité sur (média, type) : une seule position par titre, tous utilisateurs confondus. Le premier à lancer un titre a sa position enregistrée, les suivants jamais, sans aucune erreur. Vérifié : 106 lignes pour 106 titres, aucun titre avec deux lignes, dernière écriture d'un vrai utilisateur le 29 octobre (films) et le 25 août (épisodes), rien pour la lecture de Lionel du 2026-12-01.
+- Les règles d'accès de cette table sont ouvertes à tous (lecture, écriture, suppression publiques).
+- La route d'enregistrement fait confiance à l'identifiant d'utilisateur envoyé par le navigateur au lieu d'utiliser celui de la connexion.
+- Fait le 2026-12-01 à 18 h 13, par l'orchestration avec l'accord de Lionel : contrainte `playback_positions_media_id_media_type_key` retirée en production (migration Supabase `drop_playback_positions_media_id_media_type_unique`). L'unicité par (média, utilisateur) reste assurée par l'index `idx_playback_positions_media_user`. Les 106 lignes sont intactes. À confirmer par un essai de lecture de Lionel.
+- En cours (tâche REPRISE, session B, changement sensible) : code terminé sur la branche `fix/playback-positions-per-user`, pull request ouverte, à relire par l'orchestration puis à fusionner par Lionel. Les deux migrations sont dans `supabase/migrations` (`20261201_drop_playback_positions_media_type_unique.sql`, déjà appliquée ; `20261202_playback_positions_owner_only_rls.sql`, À APPLIQUER par l'orchestration après le déploiement du code).
+- Bloquant avant d'appliquer la migration des règles d'accès : la route d'administration `/api/users` lit et supprime les positions (et lit l'historique) avec la clé anonyme. Une fois les règles resserrées, l'écran Personnes n'afficherait plus aucune position et la suppression d'une position par l'admin ne ferait plus rien, sans erreur. À passer sur la clé de service (deux lignes) avant la migration.
+- Lignes sans utilisateur déjà en base (anciens tests, anciennes lectures) : non supprimées, elles deviennent simplement invisibles.
+
 ## Défauts connus, hors périmètre de A2 (à planifier)
 
 - Deux appels internes échouent en silence depuis avant l'audit : la vérification de cohérence qui relance le scan des séries, et l'ajout automatique au transcodage après un import manuel.
