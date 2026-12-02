@@ -281,3 +281,13 @@
 - Décision : un morceau absent du disque reçoit la réponse « introuvable », et le lecteur s'arrête vite avec un message clair au lieu d'insister deux à trois minutes. Une coupure de réseau ou une réponse d'indisponibilité passagère (redémarrage de LEON) est retentée avec patience, pendant une minute environ.
 - Pourquoi : les films sont tous prêts à l'avance, un morceau absent ne viendra jamais. En revanche une mise à jour de LEON ou un Wi-Fi capricieux ne doivent pas couper un film.
 - Prise par : orchestration.
+
+## 2026-12-02 : valeurs retenues pour les erreurs du lecteur (LECTURE-2)
+- Décision : erreur définitive (fichier introuvable, demande refusée, session expirée) : deux essais à une seconde d'écart, puis message. Erreur passagère (pas de réponse, délai dépassé, indisponibilité du serveur, erreur interne du serveur) : attentes de 1, 2, 3, 5, 8 puis 10 secondes, sans nouvel essai au-delà de 60 secondes. La bibliothèque de lecture ne réessaie plus rien elle-même : une seule logique décide, dans une fonction testée. Une série d'échecs ne prend fin que lorsqu'un chargement du même type réussit. Les erreurs de décodage sont bornées (deux tentatives, un redémarrage à la position, puis message). Attente du premier octet ramenée de 30 à 15 secondes.
+- Pourquoi : deux mécanismes de nouvel essai empilés rendaient le comportement imprévisible et pouvaient tourner sans fin.
+- Prise par : session J, cadrage et acceptation de l'orchestration.
+
+## 2026-12-02 : la durée d'un film vient de sa liste de lecture (LECTURE-2B)
+- Décision : pour un film pré-transcodé, le lecteur prend la durée dans la liste de lecture et ne demande plus l'analyse du fichier d'origine. Pour un transcodage incomplet, la durée affichée devient donc celle de la partie réellement lisible.
+- Pourquoi : l'analyse sollicite le NAS à chaque lancement pour une information déjà disponible, et la durée lisible est la seule utile au spectateur.
+- Prise par : orchestration.
