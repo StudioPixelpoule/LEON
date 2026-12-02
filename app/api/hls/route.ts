@@ -50,8 +50,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Chemin manquant' }, { status: 400 })
   }
 
-  // 2. Validate the media path (path traversal protection)
-  const pathValidation = validateMediaPath(filepathRaw)
+  // 2. Validate the media path (path traversal protection). The source file
+  //    is never opened during playback: no disk access here. The transcoded
+  //    folder is found whatever the Unicode form of the name.
+  const pathValidation = validateMediaPath(filepathRaw, { checkDisk: false })
   if (!pathValidation.valid || !pathValidation.normalized) {
     console.error('[HLS] Chemin invalide:', pathValidation.error)
     return NextResponse.json({ error: pathValidation.error || 'Chemin invalide' }, { status: 400 })
