@@ -7,6 +7,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# A new push to a pull request cancels the run it makes obsolete.
+# Runs on main (and manual runs) each get their own group: they are never cancelled.
+concurrency:
+  group: e2e-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   NODE_VERSION: '20'
 
@@ -29,9 +35,30 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Read Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install chromium
         working-directory: e2e
+
+      # The runner image already ships the libraries Chromium needs. `--with-deps`
+      # only added extra fonts through apt, which took from 30 seconds to 6 minutes.
+      # If a future image lacks a library, Chromium fails to start here and the
+      # system dependencies are installed as before.
+      - name: Check Chromium starts (install system dependencies otherwise)
+        run: |
+          node -e "require('@playwright/test').chromium.launch().then(b => b.close())" \
+            || npx playwright install-deps chromium
 
       - name: Create required directories
         run: |
@@ -60,6 +87,19 @@ jobs:
           NEXT_PUBLIC_APP_URL=http://localhost:3000
           ENVEOF
           sed -i 's/^[[:space:]]*//' .env
+
+      - name: Cache Next.js build cache
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('app/**', 'components/**', 'lib/**', 'contexts/**', 'types/**', 'middleware.ts', 'next.config.js') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+
+      # Tests run against a production build: pages answer at once instead of
+      # being compiled on first visit as in development mode
+      - name: Build LEON
+        run: npx next build
 
       # Les projets 'user' (catalog, navigation) et 'player' dependent de donnees
       # media reelles sur le NAS — on ne les lance pas en CI
