@@ -12,7 +12,7 @@ test.describe('Page de connexion', () => {
   test('affiche le formulaire de connexion', async ({ page }) => {
     await expect(page.getByText('LEON')).toBeVisible()
     await expect(page.getByText('Connexion')).toBeVisible()
-    await expect(page.getByLabel('Email')).toBeVisible()
+    await expect(page.getByLabel('Adresse courriel')).toBeVisible()
     await expect(page.getByLabel('Mot de passe')).toBeVisible()
     await expect(page.getByRole('button', { name: /se connecter/i })).toBeVisible()
   })
@@ -32,7 +32,7 @@ test.describe('Page de connexion', () => {
       return
     }
 
-    await page.getByLabel('Email').fill(email)
+    await page.getByLabel('Adresse courriel').fill(email)
     await page.getByLabel('Mot de passe').fill(password)
     await page.getByRole('button', { name: /se connecter/i }).click()
 
@@ -41,7 +41,7 @@ test.describe('Page de connexion', () => {
   })
 
   test('mauvais mot de passe affiche une erreur', async ({ page }) => {
-    await page.getByLabel('Email').fill('test@test.com')
+    await page.getByLabel('Adresse courriel').fill('test@test.com')
     await page.getByLabel('Mot de passe').fill('mauvais_mot_de_passe')
     await page.getByRole('button', { name: /se connecter/i }).click()
 
@@ -50,12 +50,12 @@ test.describe('Page de connexion', () => {
 
   test('champs obligatoires requis', async ({ page }) => {
     // Le bouton submit ne devrait rien faire avec des champs vides (validation HTML)
-    const emailInput = page.getByLabel('Email')
+    const emailInput = page.getByLabel('Adresse courriel')
     await expect(emailInput).toHaveAttribute('required', '')
   })
 
   test('bouton desactive pendant le chargement', async ({ page }) => {
-    await page.getByLabel('Email').fill('test@test.com')
+    await page.getByLabel('Adresse courriel').fill('test@test.com')
     await page.getByLabel('Mot de passe').fill('quelquechose')
 
     const button = page.getByRole('button', { name: /se connecter/i })
@@ -79,7 +79,7 @@ test.describe('Page de connexion', () => {
 
     // Le middleware ajoute ?redirect= quand on essaie d'acceder a une page protegee
     await page.goto('/login?redirect=/ma-liste')
-    await page.getByLabel('Email').fill(email)
+    await page.getByLabel('Adresse courriel').fill(email)
     await page.getByLabel('Mot de passe').fill(password)
     await page.getByRole('button', { name: /se connecter/i }).click()
 

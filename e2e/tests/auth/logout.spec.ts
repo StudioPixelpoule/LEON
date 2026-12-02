@@ -20,7 +20,7 @@ test.describe('Deconnexion', () => {
     // 1. Login frais via le formulaire
     await page.goto('/login')
     await page.waitForLoadState('domcontentloaded')
-    await page.getByLabel('Email').fill(email)
+    await page.getByLabel('Adresse courriel').fill(email)
     await page.getByLabel('Mot de passe').fill(password)
     await page.getByRole('button', { name: /se connecter/i }).click()
     await page.waitForURL('**/films', { timeout: 15_000 })
