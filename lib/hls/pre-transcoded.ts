@@ -4,7 +4,7 @@
  * Permet le seek instantané sans transcodage temps réel.
  * 
  * Robustesse : valide l'existence des segments sur disque et tronque la playlist
- * si le pré-transcodage est incomplet, évitant les erreurs 404 côté player.
+ * si le dossier est incomplet. Un segment qui disparaît ensuite répond 404.
  */
 
 import { NextResponse } from 'next/server'
@@ -210,8 +210,12 @@ export async function servePreTranscodedSegment(
 }
 
 /**
- * Answer for a segment that cannot be opened. Kept as before: 503 with
- * Retry-After instead of a blunt 404, so HLS.js treats it as retryable.
+ * Answer for a segment that cannot be opened.
+ *
+ * Every media is fully transcoded before it is offered, so a segment that is
+ * not on disk will never appear: 404, and the player stops at once. Any other
+ * failure (disk error, too many open files) may pass: 503, and the player
+ * tries again. Neither answer may be cached.
  */
 function segmentUnavailable(
   originalPath: string,
@@ -220,7 +224,8 @@ function segmentUnavailable(
   error: unknown
 ): NextResponse {
   const code = error instanceof Error && 'code' in error ? String(error.code) : ''
-  if (code === 'ENOENT') {
+  const isMissing = code === 'ENOENT'
+  if (isMissing) {
     console.warn(`[HLS-PRE] ⚠️ Segment manquant: ${segment} dans ${preTranscodedDir}`)
   } else {
     console.error(`[HLS-PRE] ❌ Erreur lecture segment ${segment} dans ${preTranscodedDir}:`, error)
@@ -231,19 +236,16 @@ function segmentUnavailable(
   preTranscodedDirCache.delete(originalPath)
   invalidatePlaylistCache(preTranscodedDir)
 
-  return new NextResponse(
-    JSON.stringify({
-      error: 'Segment non disponible (pré-transcodage potentiellement incomplet)',
-      segment,
-      retryable: true
-    }), {
-      status: 503,
-      headers: {
-        'Content-Type': 'application/json',
-        'Retry-After': '3',
-        'X-Pre-Transcoded': 'incomplete',
-      }
-    }
+  if (isMissing) {
+    return NextResponse.json(
+      { error: 'Segment introuvable', segment },
+      { status: 404, headers: { 'Cache-Control': 'no-store' } }
+    )
+  }
+
+  return NextResponse.json(
+    { error: 'Segment momentanément indisponible', segment },
+    { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '3' } }
   )
 }
 

@@ -28,6 +28,8 @@ const env = await vi.hoisted(async () => {
     diskCalls: [] as string[],
     /** File handles opened and not yet closed. */
     openHandles: 0,
+    /** When set, the next attempts to open a file fail with this system error code. */
+    openErrorCode: null as string | null,
   }
 })
 
@@ -69,6 +71,9 @@ vi.mock('fs/promises', async (importOriginal) => {
   }) as typeof actual.readFile
   const open = (async (...args: Parameters<typeof actual.open>) => {
     env.diskCalls.push('open')
+    if (env.openErrorCode) {
+      throw Object.assign(new Error(`${env.openErrorCode}: simulated failure`), { code: env.openErrorCode })
+    }
     const handle = await actual.open(...args)
     env.openHandles++
     return countHandle(handle)
@@ -203,6 +208,7 @@ beforeEach(() => {
   resetPreTranscodedCaches()
   resetCounters()
   env.openHandles = 0
+  env.openErrorCode = null
 })
 
 afterAll(() => {
@@ -416,17 +422,16 @@ describe('GET /api/hls: refused segment names', () => {
 })
 
 describe('GET /api/hls: missing segment', () => {
-  it('keeps the 503 answer with Retry-After', async () => {
+  it('answers 404, never cached and without Retry-After: the segment will not appear', async () => {
     const response = await GET(hlsRequest(MOVIE_PATH, { segment: 'video_segment99.ts' }))
 
-    expect(response.status).toBe(503)
-    expect(response.headers.get('Retry-After')).toBe('3')
+    expect(response.status).toBe(404)
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(response.headers.get('Retry-After')).toBeNull()
     expect(response.headers.get('Content-Type')).toBe('application/json')
-    expect(response.headers.get('X-Pre-Transcoded')).toBe('incomplete')
     expect(await response.json()).toEqual({
-      error: 'Segment non disponible (pré-transcodage potentiellement incomplet)',
+      error: 'Segment introuvable',
       segment: 'video_segment99.ts',
-      retryable: true,
     })
     expect(warnSpy).toHaveBeenCalledTimes(1)
     expect(env.openHandles).toBe(0)
@@ -440,7 +445,7 @@ describe('GET /api/hls: missing segment', () => {
     renameSync(MOVIE_DIR, movedDir)
 
     const missing = await GET(hlsRequest(MOVIE_PATH, { segment: 'video_segment1.ts' }))
-    expect(missing.status).toBe(503)
+    expect(missing.status).toBe(404)
 
     const found = await GET(hlsRequest(MOVIE_PATH, { segment: 'video_segment1.ts' }))
     expect(found.status).toBe(200)
@@ -456,7 +461,8 @@ describe('GET /api/hls: missing segment', () => {
     const cached = await GET(hlsRequest(MOVIE_PATH, { variant: 'video.m3u8' }))
     expect(cached.headers.get('X-Pre-Transcoded')).toBe('true')
 
-    await GET(hlsRequest(MOVIE_PATH, { segment: 'video_segment2.ts' }))
+    const missing = await GET(hlsRequest(MOVIE_PATH, { segment: 'video_segment2.ts' }))
+    expect(missing.status).toBe(404)
 
     const after = await GET(hlsRequest(MOVIE_PATH, { variant: 'video.m3u8' }))
     expect(after.headers.get('X-Pre-Transcoded')).toBe('partial')
@@ -473,6 +479,33 @@ describe('GET /api/hls: missing segment', () => {
       api(MOVIE_PATH, 'segment', 'video_segment1.ts'),
       '#EXT-X-ENDLIST',
     ].join('\n'))
+  })
+
+  it.each([
+    ['too many open files', 'EMFILE'],
+    ['disk input/output error', 'EIO'],
+  ])('answers 503 for a read failure that may pass: %s', async (_label, code) => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    env.openErrorCode = code
+
+    const response = await GET(hlsRequest(MOVIE_PATH, { segment: 'video_segment1.ts' }))
+
+    expect(response.status).toBe(503)
+    expect(response.headers.get('Retry-After')).toBe('3')
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(await response.json()).toEqual({
+      error: 'Segment momentanément indisponible',
+      segment: 'video_segment1.ts',
+    })
+    expect(errorSpy).toHaveBeenCalledTimes(1)
+    expect(env.openHandles).toBe(0)
+
+    // The failure has passed: the same segment is served again
+    env.openErrorCode = null
+    const recovered = await GET(hlsRequest(MOVIE_PATH, { segment: 'video_segment1.ts' }))
+    expect(recovered.status).toBe(200)
+    expect((await bodyBytes(recovered)).equals(VIDEO_SEGMENT_1)).toBe(true)
+    errorSpy.mockRestore()
   })
 
   it('answers 404 for a media that has no transcoded folder', async () => {
