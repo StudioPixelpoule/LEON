@@ -331,3 +331,8 @@
 - Décision : la fiche suit l'activité la plus récente de la personne sur la série. Un épisode en cours est proposé à la reprise. Après un épisode terminé, c'est le suivant qui est proposé. Sans activité connue, le premier épisode. Les épisodes terminés sont lus dans l'historique des visionnages, qui n'est rempli que depuis le 2026-12-02 : rien n'est deviné pour ce qui a été vu avant.
 - Pourquoi : la fiche proposait toujours le tout premier épisode. Reprendre un épisode réellement en cours n'invente rien, alors que deviner l'avancement d'une série vue avant le 2 décembre pourrait tomber faux.
 - Prise par : orchestration, sur la base de la recommandation présentée à Lionel (il a demandé de lancer la tâche sans objecter).
+
+## 2026-12-02 : TRANSCODAGE découpé en une sonde et cinq tâches
+- Décision : d'abord une SONDE sur le NAS (une commande collée par Lionel, rien de modifié), puis TRANSCODAGE-1 (suspendre la conversion quand quelqu'un regarde), TRANSCODAGE-2 (morceaux de 6 secondes), TRANSCODAGE-3 (plafond 1080p et débit maîtrisé), TRANSCODAGE-4 (décodage HEVC par la puce graphique) et TRANSCODAGE-5 (couleurs HDR). Les trois dernières attendent les résultats de la sonde. Tout ne s'applique qu'aux nouveaux films.
+- Pourquoi : un essai de décodage par la puce a déjà été annulé en août 2026 sans mesure conservée. Les choix de qualité et de débit engagent de la place sur un volume plein à 83 %, ils doivent s'appuyer sur des chiffres. Lionel ajoute aussi du 4K et du HDR, et la lecture saccade parfois pendant une conversion.
+- Prise par : Lionel, sur proposition de l'orchestration.
