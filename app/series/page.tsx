@@ -37,7 +37,7 @@ export default function SeriesPage() {
   const [loading, setLoading] = useState(true)
   const [selectedSeries, setSelectedSeries] = useState<SeriesData | null>(null)
   // Episode to resume directly when the series was opened from "Continuer le visionnage"
-  const [resumeEpisodeId, setResumeEpisodeId] = useState<string | null>(null)
+  const [resumeEpisode, setResumeEpisode] = useState<MediaWithProgress | null>(null)
   const [heroSeries, setHeroSeries] = useState<SeriesData | null>(null)
   const [heroTrailerKey, setHeroTrailerKey] = useState<string | null>(null) // 🎬 Trailer YouTube
   const [refreshKey, setRefreshKey] = useState(0)
@@ -393,7 +393,7 @@ export default function SeriesPage() {
               // Poster click: resume this episode directly in the player
               const serie = findSeriesForEpisode(episode)
               if (serie) {
-                setResumeEpisodeId(episode.id)
+                setResumeEpisode(episode)
                 setSelectedSeries(serie)
               }
             }}
@@ -401,7 +401,7 @@ export default function SeriesPage() {
               // "i" button: open the series details sheet
               const serie = findSeriesForEpisode(episode)
               if (serie) {
-                setResumeEpisodeId(null)
+                setResumeEpisode(null)
                 setSelectedSeries(serie)
               }
             }}
@@ -477,10 +477,11 @@ export default function SeriesPage() {
         {selectedSeries && (
           <SeriesModal
             series={selectedSeries}
-            autoPlayEpisodeId={resumeEpisodeId ?? undefined}
+            autoPlayEpisodeId={resumeEpisode?.id}
+            autoPlayEpisode={resumeEpisode ?? undefined}
             onClose={() => {
               setSelectedSeries(null)
-              setResumeEpisodeId(null)
+              setResumeEpisode(null)
               setRefreshKey(k => k + 1) // Rafraîchir le carrousel
             }}
           />

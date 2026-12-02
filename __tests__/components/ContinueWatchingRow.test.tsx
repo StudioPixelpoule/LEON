@@ -36,6 +36,8 @@ const episode = {
   series_id: 'series-1',
   season_number: 1,
   episode_number: 3,
+  filepath: '/media/series/s01e03.mkv',
+  still_url: '/still.jpg',
   position: 300,
   saved_duration: 3000,
   progress_percent: 10,
@@ -109,6 +111,24 @@ describe('ContinueWatchingRow', () => {
     })
     expect(handlers.onEpisodeInfo).not.toHaveBeenCalled()
     expect(handlers.onMoviePlay).not.toHaveBeenCalled()
+  })
+
+  it('hands over what it knows of the episode, enough to start the player at once', async () => {
+    const handlers = setup()
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Reprendre la lecture de La Série, S1E3 · Le Pilote' })
+    )
+
+    // Everything SeriesModal needs to open the player without loading the series first
+    expect(handlers.onEpisodePlay.mock.calls[0][0]).toMatchObject({
+      id: 'episode-7',
+      filepath: '/media/series/s01e03.mkv',
+      subtitle: 'S1E3 · Le Pilote',
+      season_number: 1,
+      episode_number: 3,
+      still_url: '/still.jpg',
+    })
   })
 
   it('opens the details sheet from the "i" button without starting playback', async () => {

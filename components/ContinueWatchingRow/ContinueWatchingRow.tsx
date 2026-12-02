@@ -28,6 +28,9 @@ export interface MediaWithProgress extends GroupedMedia {
   series_id?: string
   season_number?: number
   episode_number?: number
+  /** Episodes only: file to play and episode still, as sent by /api/media/in-progress */
+  filepath?: string
+  still_url?: string | null
 }
 
 interface ContinueWatchingRowProps {

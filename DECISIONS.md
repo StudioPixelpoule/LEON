@@ -311,3 +311,13 @@
 - Décision : toutes les demandes des écrans (hors admin) vers LEON passent par un seul point. Sur un refus pour connexion expirée : un renouvellement, partagé entre les demandes refusées au même moment, un second essai, puis en dernier recours la page de connexion avec retour à la page quittée. Si le service de connexion est injoignable, personne n'est envoyé à la page de connexion. Un onglet n'y est pas renvoyé deux fois en cinq minutes. La page de connexion ne suit qu'une adresse interne à LEON.
 - Pourquoi : aucun écran ne réagissait à ce refus, d'où le catalogue vide jusqu'au rechargement. Éjecter quelqu'un en plein film pour une panne passagère de Supabase serait pire que le défaut. Une adresse de retour libre permettrait d'envoyer un utilisateur sur un autre site après sa connexion.
 - Prise par : session M, cadrage et acceptation de l'orchestration.
+
+## 2026-12-02 : une déconnexion volontaire met le mécanisme de renouvellement en retrait
+- Décision : quand la connexion est fermée volontairement (bouton « Déconnexion », dans cet onglet ou un autre), les refus du serveur ne déclenchent plus ni renouvellement ni envoi vers la page de connexion, jusqu'à la connexion suivante. La déconnexion mène à la page de connexion sans adresse de retour.
+- Pourquoi : le mécanisme de LECTURE-3B prenait le refus qui suit une déconnexion pour une connexion expirée, et entrait en course avec la déconnexion elle-même. Trouvé par les tests automatiques sur `main` juste après la fusion.
+- Prise par : session M, cadrage et acceptation de l'orchestration.
+
+## 2026-12-02 : LECTURE-4 traitée comme changement sensible, LECTURE-5 ajoutée
+- Décision : LECTURE-4 (reprise d'un épisode depuis « Continuer le visionnage ») n'est pas fusionnée par la session : l'orchestration relit, Lionel fusionne. La fiche d'une série qui propose le mauvais épisode devient une tâche à part, LECTURE-5.
+- Pourquoi : elle touche au lancement du lecteur, dont les tests ne tournent pas sur GitHub, comme CONTINUER avant elle. Et la journée a montré qu'un test peut passer par chance sur une pull request. La fiche de série est un autre livrable.
+- Prise par : orchestration.
