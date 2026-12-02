@@ -102,3 +102,23 @@
 - Décision : un clic sur la jaquette reprend directement l'épisode ou le film à la position enregistrée ; un bouton i ouvre la fiche.
 - Pourquoi : une rangée qui s'appelle Continuer doit continuer, aujourd'hui il faut deux clics et retrouver le bon épisode.
 - Prise par : Lionel.
+
+## 2026-12-01 : CONTINUER traitée comme changement sensible
+- Décision : la session C ne fusionne pas CONTINUER elle-même. L'orchestration relit, Lionel fusionne et teste.
+- Pourquoi : la tâche touche au lancement du lecteur, et les tests de bout en bout du lecteur ne tournent pas sur GitHub.
+- Prise par : orchestration.
+
+## 2026-12-01 : accès de l'orchestration aux systèmes
+- Décision : pas d'accès administrateur de l'orchestration au NAS. Lionel colle les commandes fournies et rapporte le résultat. Supabase est accessible par connecteur, mais chaque écriture en production demande son accord explicite. L'orchestration ne lance aucune commande Git d'écriture depuis la liaison et ne modifie plus les fichiers de suivi pendant qu'une session travaille.
+- Pourquoi : une clé sans mot de passe sur une machine en production ne vaut pas quelques copier-coller, et les écritures de l'orchestration dans le dépôt ont bloqué Git deux fois dans la journée.
+- Prise par : Lionel pour le NAS et Supabase, orchestration pour Git.
+
+## 2026-12-01 : le créneau de mise en ligne n'est plus une question
+- Décision : plus de créneau à choisir. LEON se met à jour dès que personne ne regarde.
+- Pourquoi : la mise à jour quand personne ne regarde (AUTO-1) et le contrôle après mise en ligne (AUTO-2) remplacent la mise en ligne aux heures creuses.
+- Prise par : orchestration, constat partagé avec Lionel.
+
+## 2026-12-01 : les étapes portent des noms
+- Décision : les étapes B à F du plan s'appellent désormais LECTURE, TRANSCODAGE, MÉNAGE, ADMIN et FRONT, et A3 devient INVITATIONS.
+- Pourquoi : éviter la confusion avec les lettres des sessions Claude Code (A, B, C).
+- Prise par : orchestration.
