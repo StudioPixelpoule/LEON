@@ -1,10 +1,10 @@
 # PASSATION : LEON
 
-Mise à jour : 2026-12-02, 02 h 00 (troisième conversation d'orchestration)
+Mise à jour : 2026-12-02, 02 h 45 (troisième conversation d'orchestration)
 
 ## État du projet
 
-- LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel) : 5 utilisateurs, 2 comptes de test, 522 films, 42 séries. Version en service : `eb946d4`. Un compte d'essai créé par Lionel pour tester l'invitation existe peut-être encore : il peut le supprimer dans Supabase.
+- LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel) : 5 utilisateurs, 2 comptes de test, 522 films, 42 séries. Version en service : `478bb1e` (LECTURE-1, en ligne le 2026-12-02 à 02 h 29). Un compte d'essai créé par Lionel pour tester l'invitation existe peut-être encore : il peut le supprimer dans Supabase.
 - Journée du 2026-12-01 : audit complet, puis corrections en production. Le NAS n'est plus saturé par l'admin (charge de 108 revenue sous 2), tous les services exigent une connexion, l'inscription publique est fermée, le site force le chiffrement, la reprise de lecture est réparée et strictement personnelle.
 - Le circuit de livraison est automatisé : tests sur chaque pull request, mise à jour de LEON seulement quand personne ne regarde, contrôle automatique de la production après chaque mise en ligne.
 - CONTINUER est faite et fusionnée (pull request n° 8), essayée par Lionel sur ordinateur : un clic sur une jaquette de « Continuer le visionnage » reprend la lecture, le bouton « i » ouvre la fiche.
@@ -12,23 +12,24 @@ Mise à jour : 2026-12-02, 02 h 00 (troisième conversation d'orchestration)
 - INVITATIONS-0 est faite : les courriels de connexion de LEON partent par Resend, au nom de LEON.
 - INVITATIONS-1 est faite et fusionnée (pull request n° 10) : page « Choisissez votre mot de passe », « Mot de passe oublié », retrait de « Créer un compte ». Parcours complet essayé par Lionel avec son compte le 2026-12-02 : demande, courriel français reçu en boîte de réception, nouveau mot de passe, arrivée sur les films, lien refusé au second usage. Le modèle « Reset password » est installé dans Supabase.
 - INVITATIONS-2 est faite et fusionnée (pull request n° 11) : dans l'écran Utilisateurs de l'admin, « Inviter une personne », mention « Invitation envoyée le… », « Renvoyer l'invitation ». Parcours réel essayé par Lionel le 2026-12-02 avec une de ses adresses : tout fonctionne. Le modèle « Invite user » est installé dans Supabase. Le chantier INVITATIONS est terminé.
-- LECTURE est cadrée et découpée en quatre tâches (LECTURE-1 à LECTURE-4), découpage accepté par Lionel le 2026-12-02. Session G ouverte pour LECTURE-1 : prompt remis à Lionel, rapport attendu.
-- Reste à faire, dans l'ordre : LECTURE (1 à 4), TRANSCODAGE, MÉNAGE, ADMIN, FRONT.
+- LECTURE est cadrée et découpée en quatre tâches (LECTURE-1 à LECTURE-4), découpage accepté par Lionel le 2026-12-02. LECTURE-1 est faite : fusionnée (pull request n° 12), en ligne (version `478bb1e`), essayée par Lionel le 2026-12-02 (film jamais ouvert, épisode, grand saut en avant, changement de piste audio : tout fonctionne), y compris un film à nom accentué. Un seul film ne démarre pas, « Kiki la petite sorcière », pour une raison qui lui est propre (voir « Défauts connus »).
+- Défaut de fin de lecture découvert pendant cet essai : un film regardé jusqu'au générique gardait une position juste sous 95 % et redémarrait presque à la fin. Les 57 positions de films concernées ont été supprimées de la base avec l'accord de Lionel. La correction de la cause est la tâche FIN-DE-LECTURE, passée devant LECTURE-2 : session H ouverte, prompt remis à Lionel le 2026-12-02, rapport attendu.
+- Reste à faire, dans l'ordre : FIN-DE-LECTURE, LECTURE (2 à 4), TRANSCODAGE, MÉNAGE, ADMIN, FRONT.
 
 ## À faire en premier dans la prochaine conversation
 
-1. Si Lionel colle le rapport de la session G : l'analyser, relire la branche `perf/hls-segment-serving` depuis la liaison (lecture seule), puis lui dire s'il peut fusionner. C'est un changement sensible : la session ne fusionne pas.
-2. Si le rapport n'est pas encore venu : lire l'état Git du dossier. Tant que `PASSATION.md` et `DECISIONS.md` sont modifiés sur `feat/admin-invitations`, le prompt de LECTURE-1 n'a pas été exécuté. Son préambule doit commencer par `git stash`, `git checkout main`, `git pull`, `git stash pop`, création de la branche, puis commit `docs: update handover` des deux fichiers tels quels. Ne jamais enregistrer ces fichiers sur `feat/admin-invitations` : la branche est fusionnée, le commit serait perdu.
+1. Si Lionel colle le rapport de la session H : l'analyser, relire la branche `fix/playback-completion` depuis la liaison (lecture seule), puis lui dire s'il peut fusionner. Changement sensible : la session ne fusionne pas.
+2. Si le rapport n'est pas encore venu : lire l'état Git du dossier. Tant que `PASSATION.md` et `DECISIONS.md` sont modifiés sur `perf/hls-segment-serving` (branche fusionnée), le prompt de FIN-DE-LECTURE n'a pas été exécuté. Son préambule commence par `git stash`, `git checkout main`, `git pull`, `git stash pop`, création de la branche, puis commit `docs: update handover` des deux fichiers tels quels.
+3. Après FIN-DE-LECTURE : décider avec Lionel du sort des 24 positions d'épisodes restées entre 94 % et 95 % (le rapport de la session H doit dire si la rangée « Continuer le visionnage » ou l'épisode suivant s'appuient dessus). Toute suppression demande son accord.
 
 ## Tâche en cours
 
-LECTURE-1, session G, branche `perf/hls-segment-serving`, prompt remis le 2026-12-02. Périmètre : la route qui sert la vidéo (`app/api/hls/route.ts`, `lib/hls/pre-transcoded.ts`) et ses tests, rien d'autre.
+FIN-DE-LECTURE, session H, branche `fix/playback-completion`. Prompt remis le 2026-12-02. Changement sensible : l'orchestration relit, Lionel fusionne.
 
-- Pour un morceau : plus de vérification du fichier d'origine, plus de recherche répétée du dossier (gardée en mémoire), plus de ligne de journal quand tout va bien, envoi au fil de l'eau au lieu d'un chargement complet en mémoire.
-- Le nom du morceau demandé est contrôlé strictement (voir « Défauts connus », faille de lecture de fichiers).
-- Morceaux et listes de lecture étiquetés « privés » au lieu de « publics ».
-- Inchangés : la forme des adresses, la réponse pour un morceau manquant (traitée dans LECTURE-2), le lecteur, la connexion.
-- Contrôle après fusion par Lionel : lancer un film, avancer dans le film, changer de piste audio, lancer un épisode.
+- Cause : le lecteur cesse d'enregistrer la position au-delà de 95 % de la durée et n'annonce jamais au serveur que le film est terminé, sauf si la vidéo va jusqu'à sa toute dernière image ou si l'épisode suivant se lance. La dernière position enregistrée, juste sous 95 %, reste donc en base. Le serveur, lui, sait déjà traiter une position au-delà de 95 % (il l'inscrit à l'historique et retire la position).
+- Attendu : dès que la lecture dépasse 95 %, le lecteur l'annonce une fois au serveur. Même chose en quittant le lecteur au-delà de 95 %. Une seule ligne d'historique par visionnage. En dessous de 95 %, rien ne change.
+- Périmètre : `lib/hooks/usePlaybackPosition.ts`, au besoin les routes de position et `useNextEpisode.ts` pour éviter les doublons d'historique. Le seuil de 95 % n'est pas modifié.
+- Contrôle après fusion par Lionel : ouvrir un film, sauter dans le générique de fin, attendre quinze secondes, fermer, rouvrir : il doit repartir du début et ne plus figurer dans « Continuer le visionnage ».
 
 ## Règles de production
 
@@ -56,7 +57,8 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | INVITATIONS-0 (ex A3, découpée en trois) | Envoi des courriels par Resend | Faite le 2026-12-01 |
 | INVITATIONS-1 | Page « Choisissez votre mot de passe », « Mot de passe oublié », retrait de « Créer un compte » | Faite, fusionnée (pull request n° 10), parcours complet essayé par Lionel le 2026-12-02 |
 | INVITATIONS-2 | Inviter par courriel depuis l'admin : inviter, afficher l'état, renvoyer | Faite, fusionnée (pull request n° 11), parcours réel essayé par Lionel le 2026-12-02 |
-| LECTURE-1 (ex étape B, découpée en quatre) | Servir les morceaux sans vérifications ni journaux inutiles, nom de morceau contrôlé, étiquette « privé » | En cours, session G. L'orchestration relit, Lionel fusionne |
+| LECTURE-1 (ex étape B, découpée en quatre) | Servir les morceaux sans vérifications ni journaux inutiles, nom de morceau contrôlé, étiquette « privé » | Faite, fusionnée (pull request n° 12), en ligne (version `478bb1e`), essayée par Lionel le 2026-12-02 |
+| FIN-DE-LECTURE | Un film ou un épisode regardé jusqu'au générique est déclaré terminé : il repart du début et sort de « Continuer le visionnage » | En cours, session H. L'orchestration relit, Lionel fusionne |
 | LECTURE-2 | Réglages du lecteur pour des fichiers déjà prêts : échec rapide et message clair sur un morceau manquant, fin des messages de transcodage, durée du film sans analyse du fichier d'origine | À faire. L'orchestration relit, Lionel fusionne, essai sur ordinateur et sur télé |
 | LECTURE-3 | Connexion expirée : vérifier d'abord le renouvellement fait par le serveur au chargement d'une page, puis renouvellement automatique côté navigateur, sinon retour à la page de connexion puis à l'endroit quitté. Positions de lecture toujours enregistrées. Refus net des routes d'administration appelées sans connexion. Les écrans de l'admin sont repris dans ADMIN | À faire. L'orchestration relit, Lionel fusionne |
 | LECTURE-4 | Rangée « Continuer le visionnage » : plus d'écran « Chargement… » avant un épisode, message si la série ne se charge pas | À faire. La session fusionne si les tests sont verts |
@@ -76,7 +78,8 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | D | TESTS-RAPIDES | Close le 2026-12-01 |
 | E | INVITATIONS-1 | Close le 2026-12-02 |
 | F | INVITATIONS-2 | Close le 2026-12-02 |
-| G | LECTURE-1 | Ouverte le 2026-12-02, prompt remis, rapport attendu |
+| G | LECTURE-1 | Close le 2026-12-02 |
+| H | FIN-DE-LECTURE | Ouverte le 2026-12-02, prompt remis, rapport attendu |
 
 ## Points en suspens (décisions de Lionel)
 
@@ -117,7 +120,9 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 
 ## Défauts connus à planifier
 
-- Faille lue dans le code le 2026-12-02, pas essayée en production : le nom du morceau de vidéo demandé n'est pas contrôlé. Une personne connectée pourrait, avec une adresse fabriquée, lire d'autres fichiers du conteneur de LEON, dont sa configuration. Seuls les comptes existants sont concernés depuis la connexion obligatoire. Corrigée dans LECTURE-1.
+- « Kiki la petite sorcière » (ajouté en octobre 2025, chemin `/leon/media/films/Kiki la petite sorcière.mkv`, marqué transcodé) ne démarre pas : le lecteur n'obtient pas la liste des morceaux et la durée du fichier d'origine reste à 0:00. Un autre film à nom accentué démarre, donc le défaut est propre à ce film (fichier d'origine absent ou déplacé, ou dossier transcodé abîmé), et non à LECTURE-1. Sans urgence. À diagnostiquer par une commande en lecture seule collée par Lionel sur le NAS (contenu du dossier transcodé et présence du fichier d'origine). À noter : d'autres films marqués transcodés peuvent être dans le même cas, l'inventaire de MÉNAGE le dira.
+- 24 positions d'épisodes sont restées entre 94 % et 95 % de la durée (même défaut de fin de lecture que les films). Non supprimées : attendre l'avis de la session H, puis l'accord de Lionel.
+- Le seuil « terminé » est fixé à 95 % de la durée. Pour un film dont le générique commence avant, quitter au début du générique laisse une reprise dans le générique. À revoir seulement si Lionel le remarque.
 - À chaque lancement d'un film, LEON fait analyser le fichier d'origine pour connaître sa durée, et le lecteur garde des réglages et des messages de l'époque du transcodage en direct (jusqu'à 2 ou 3 minutes d'insistance sur un morceau manquant). À traiter dans LECTURE-2.
 - Aucun écran ne réagit à une connexion refusée par le serveur (une cinquantaine d'appels, aucun ne traite le refus). Si la connexion expire en plein film, la vidéo continue mais la position n'est plus enregistrée, sans message. À traiter dans LECTURE-3.
 - Soupçon à vérifier dans LECTURE-3 : quand le serveur renouvelle la connexion au chargement d'une page, il semble ne renvoyer au navigateur que le dernier fragment de la nouvelle connexion (elle est rangée en plusieurs fragments). Ce serait une cause possible des appareils qui ne renouvellent pas leur connexion.
@@ -148,7 +153,7 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 
 ## Copies de travail conservées
 
-Aucune copie de travail. Le dossier local est resté sur la branche `feat/admin-invitations`, fusionnée (voir « À faire en premier »). Des branches déjà fusionnées subsistent, en local ou sur GitHub (`feat/admin-invitations`, `feat/password-reset`, `ci/faster-e2e`, `ci/fix-e2e-runner`, `ci/post-deploy-check`, `feat/continue-watching-direct-resume`, `feat/update-when-idle`, `fix/api-auth`, `fix/playback-positions-per-user`, `fix/users-route-service-client`) : à supprimer dans MÉNAGE.
+Aucune copie de travail. Le dossier local est resté sur la branche `perf/hls-segment-serving`, fusionnée (voir « À faire en premier »). Des branches déjà fusionnées subsistent, en local ou sur GitHub (`perf/hls-segment-serving`, `feat/admin-invitations`, `feat/password-reset`, `ci/faster-e2e`, `ci/fix-e2e-runner`, `ci/post-deploy-check`, `feat/continue-watching-direct-resume`, `feat/update-when-idle`, `fix/api-auth`, `fix/playback-positions-per-user`, `fix/users-route-service-client`) : à supprimer dans MÉNAGE.
 
 ## Dossiers et accès nécessaires
 
@@ -173,13 +178,11 @@ Je reprends le projet LEON, ma plateforme de streaming personnelle, qui est EN P
 
 Demande l'accès au dossier /Users/lionelvernay/Documents/Cursor/LEON, puis lis PASSATION.md en entier et DECISIONS.md.
 
-État : audit et corrections faits le 2026-12-01 (NAS désengorgé, connexion obligatoire partout, inscription fermée, chiffrement forcé, reprise de lecture réparée et personnelle, circuit de livraison automatisé). Faits ensuite, tous en production : CONTINUER (reprise directe depuis « Continuer le visionnage »), TESTS-RAPIDES (tests en 3 min 30) et le chantier INVITATIONS au complet (courriels envoyés par Resend au nom de LEON, « Mot de passe oublié », page « Choisissez votre mot de passe », invitation d'une personne depuis l'admin, liens valables 24 heures). J'ai essayé moi-même les parcours réels le 2026-12-02 : tout fonctionne. Version en service : eb946d4, à vérifier sur https://leon.direct/api/health.
+État : audit et corrections faits le 2026-12-01 (NAS désengorgé, connexion obligatoire partout, inscription fermée, chiffrement forcé, reprise de lecture réparée et personnelle, circuit de livraison automatisé). Faits ensuite, tous en production : CONTINUER (reprise directe depuis « Continuer le visionnage »), TESTS-RAPIDES (tests en 3 min 30) et le chantier INVITATIONS au complet (courriels envoyés par Resend au nom de LEON, « Mot de passe oublié », page « Choisissez votre mot de passe », invitation d'une personne depuis l'admin, liens valables 24 heures). J'ai essayé moi-même les parcours réels le 2026-12-02 : tout fonctionne. Version en service : 478bb1e, à vérifier sur https://leon.direct/api/health.
 
-LECTURE est cadrée et découpée en quatre tâches (LECTURE-1 à LECTURE-4, voir le plan de la passation). La session G est ouverte pour LECTURE-1 (servir les morceaux de vidéo sans travail inutile, plus la correction d'une faille sur le nom des morceaux) : le prompt m'a été remis le 2026-12-02. Les sessions A à F sont closes.
+LECTURE est cadrée et découpée en quatre tâches (LECTURE-1 à LECTURE-4, voir le plan de la passation). LECTURE-1 est faite, en ligne et essayée par moi. Pendant l'essai, on a découvert qu'un film regardé jusqu'au générique redémarrait presque à la fin : les positions fautives des films ont été supprimées, et la correction de la cause est la tâche FIN-DE-LECTURE, confiée à la session H (prompt remis le 2026-12-02). Les sessions A à G sont closes.
 
-À faire en premier :
-1. Si je te colle le rapport de la session G, analyse-le et relis la branche perf/hls-segment-serving avant que je fusionne : changement sensible, tu relis, je fusionne.
-2. Sinon, lis l'état Git du dossier et la section « Tâche en cours » de la passation, et dis-moi où on en est. Ne me demande rien sur les fichiers de suivi : la section « À faire en premier » de la passation dit quoi faire.
+À faire en premier : suis la section « À faire en premier » de la passation. Si je te colle le rapport de la session H, analyse-le et relis la branche fix/playback-completion avant que je fusionne (changement sensible). Ne me demande rien sur les fichiers de suivi.
 
 Points qui m'attendent, sans rien bloquer : l'essai sur la télé Samsung (connexion obligatoire et rangée « Continuer le visionnage »), la validation de l'admin en 4 entrées avant sa maquette, l'accord de principe sur le ménage du code.
 
