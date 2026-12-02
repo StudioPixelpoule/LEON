@@ -8,7 +8,8 @@
  */
 
 import { NextResponse } from 'next/server'
-import { readFile, writeFile } from 'fs/promises'
+import { open, readFile, writeFile } from 'fs/promises'
+import type { FileHandle } from 'fs/promises'
 import { existsSync } from 'fs'
 import path from 'path'
 import { TRANSCODED_DIR } from '@/lib/transcoding-service'
@@ -16,26 +17,101 @@ import { TRANSCODED_DIR } from '@/lib/transcoding-service'
 // Cache en mémoire pour les playlists validées (évite de re-vérifier à chaque requête)
 const validatedPlaylistCache = new Map<string, { content: string; validatedAt: number; isIncomplete: boolean }>()
 
+/** A segment name: letters, digits, dashes and underscores, then ".ts". Nothing else. */
+const SEGMENT_NAME_PATTERN = /^[A-Za-z0-9_-]+\.ts$/
+/** A variant playlist name: same rule, with the ".m3u8" extension. */
+const VARIANT_NAME_PATTERN = /^[A-Za-z0-9_-]+\.m3u8$/
+
+/** True when `name` is a plain segment file name (no folder separator, no "..", ".ts" only). */
+export function isValidSegmentName(name: string): boolean {
+  return SEGMENT_NAME_PATTERN.test(name)
+}
+
+/** True when `name` is a plain variant playlist file name (no folder separator, no "..", ".m3u8" only). */
+export function isValidVariantName(name: string): boolean {
+  return VARIANT_NAME_PATTERN.test(name)
+}
+
+/**
+ * Join a validated file name to the transcoded folder, and check that the
+ * result is a direct child of that folder. Second barrier behind the name
+ * patterns: returns null instead of a path that would leave the folder.
+ */
+function resolveInside(preTranscodedDir: string, fileName: string): string | null {
+  const root = path.resolve(preTranscodedDir)
+  const resolved = path.resolve(root, fileName)
+  return path.dirname(resolved) === root && path.basename(resolved) === fileName ? resolved : null
+}
+
+/** Quote a client-supplied value for a log line (bounded, no line break). */
+function quoteForLog(value: string): string {
+  return JSON.stringify(value.slice(0, 100))
+}
+
+/**
+ * Transcoded folder of the media being played, keyed by source path.
+ * A film is about 10,000 segment requests: the folder is looked up once
+ * instead of once per segment. Only folders that exist are kept. Entries
+ * expire, the map is bounded, and a missing segment drops the entry.
+ */
+const PRE_TRANSCODED_DIR_TTL_MS = 10 * 60 * 1000
+const PRE_TRANSCODED_DIR_MAX_ENTRIES = 200
+const preTranscodedDirCache = new Map<string, { dir: string; expiresAt: number }>()
+
+/**
+ * Find the transcoded folder of a media, from memory when possible.
+ * Returns null when the media has no transcoded folder (not cached).
+ */
+function resolvePreTranscodedDir(filepath: string): string | null {
+  const cached = preTranscodedDirCache.get(filepath)
+  if (cached) {
+    if (cached.expiresAt > Date.now()) return cached.dir
+    preTranscodedDirCache.delete(filepath)
+  }
+
+  const [mainDir, seriesDir] = preTranscodedDirCandidates(filepath)
+  const dir = existsSync(mainDir) ? mainDir : existsSync(seriesDir) ? seriesDir : null
+  if (!dir) return null
+
+  if (preTranscodedDirCache.size >= PRE_TRANSCODED_DIR_MAX_ENTRIES) {
+    // A Map iterates in insertion order: the first key is the oldest entry
+    const oldest = preTranscodedDirCache.keys().next()
+    if (!oldest.done) preTranscodedDirCache.delete(oldest.value)
+  }
+  preTranscodedDirCache.set(filepath, { dir, expiresAt: Date.now() + PRE_TRANSCODED_DIR_TTL_MS })
+  return dir
+}
+
+/** Empty the in-memory caches of this module (tests). */
+export function resetPreTranscodedCaches(): void {
+  preTranscodedDirCache.clear()
+  validatedPlaylistCache.clear()
+}
+
+/** Candidate folders for a media: root folder (films) first, then series/ (episodes). */
+function preTranscodedDirCandidates(filepath: string): [string, string] {
+  const filename = path.basename(filepath, path.extname(filepath))
+  const safeName = filename.replace(/[^a-zA-Z0-9àâäéèêëïîôùûüç\s\-_.()[\]]/gi, '_')
+  return [path.join(TRANSCODED_DIR, safeName), path.join(TRANSCODED_DIR, 'series', safeName)]
+}
+
 /**
  * Obtenir le répertoire pré-transcodé pour un fichier.
  * Vérifie à la fois le dossier racine (films) et le sous-dossier series/ (épisodes).
  */
 export function getPreTranscodedDir(filepath: string): string {
-  const filename = path.basename(filepath, path.extname(filepath))
-  const safeName = filename.replace(/[^a-zA-Z0-9àâäéèêëïîôùûüç\s\-_.()[\]]/gi, '_')
-  
+  const [mainDir, seriesDir] = preTranscodedDirCandidates(filepath)
+
   // Vérifier d'abord dans le dossier racine (films)
-  const mainDir = path.join(TRANSCODED_DIR, safeName)
   if (existsSync(mainDir)) {
     return mainDir
   }
-  
+
   // Sinon vérifier dans le sous-dossier series/ (épisodes)
-  const seriesDir = path.join(TRANSCODED_DIR, 'series', safeName)
   if (existsSync(seriesDir)) {
     return seriesDir
   }
-  
+
   // Par défaut, retourner le dossier racine
   return mainDir
 }
@@ -85,87 +161,199 @@ export async function hasPreTranscoded(filepath: string): Promise<boolean> {
   return false
 }
 
+/** Bytes read from disk per chunk while a segment is streamed. */
+const SEGMENT_CHUNK_BYTES = 256 * 1024
+
+const SEGMENT_HEADERS = {
+  'Content-Type': 'video/mp2t',
+  // Segments never change once written; "private" keeps them out of shared caches
+  'Cache-Control': 'private, max-age=31536000, immutable',
+  'X-Pre-Transcoded': 'true',
+} as const
+
 /**
- * Servir les fichiers HLS pré-transcodés (seek instantané!).
- * Gère le master playlist, les variantes et les segments.
+ * Serve one pre-transcoded segment as a stream.
+ *
+ * Hot path, called about once per second and per viewer: when the transcoded
+ * folder is in memory, the only disk work is open, fstat, the reads and close.
+ * No look at the source file, no log line on success.
+ *
+ * `signal` is the request signal: when the client gives up (HLS.js cancels
+ * requests on every seek), the file is closed at once.
  */
-export async function servePreTranscoded(
+export async function servePreTranscodedSegment(
   originalPath: string,
-  preTranscodedDir: string,
-  segment: string | null,
-  variant: string | null,
-  timestamp: string
+  segment: string,
+  signal?: AbortSignal
 ): Promise<NextResponse> {
-  // 1. Si on demande un SEGMENT (stream_X_segmentY.ts)
-  if (segment) {
-    return servePreTranscodedSegment(preTranscodedDir, segment)
-  }
-  
-  // 2. Si on demande une VARIANTE (stream_X.m3u8)
-  if (variant) {
-    return servePreTranscodedVariant(originalPath, preTranscodedDir, variant, timestamp)
+  if (!isValidSegmentName(segment)) {
+    console.warn(`[HLS-PRE] ⚠️ Nom de segment refusé: ${quoteForLog(segment)}`)
+    return NextResponse.json({ error: 'Segment invalide' }, { status: 400 })
   }
 
-  // 3. Sinon, servir le MASTER PLAYLIST (playlist.m3u8)
-  return servePreTranscodedPlaylist(originalPath, preTranscodedDir, timestamp)
-}
-
-/** Servir un segment pré-transcodé (avec gestion gracieuse des segments manquants) */
-async function servePreTranscodedSegment(
-  preTranscodedDir: string,
-  segment: string
-): Promise<NextResponse> {
-  const segmentPath = path.join(preTranscodedDir, segment)
-  
-  try {
-    const segmentData = await readFile(segmentPath)
-    return new NextResponse(segmentData as unknown as BodyInit, {
-      headers: {
-        'Content-Type': 'video/mp2t',
-        'Content-Length': segmentData.length.toString(),
-        'Cache-Control': 'public, max-age=31536000',
-        'X-Pre-Transcoded': 'true',
-      }
-    })
-  } catch {
-    // Au lieu d'un 404 brutal, retourner 503 avec Retry-After
-    // Cela indique à HLS.js que le segment pourrait devenir disponible
-    // et évite un arrêt complet de la lecture
-    console.warn(`[HLS-PRE] ⚠️ Segment manquant: ${segment} dans ${preTranscodedDir}`)
-    
-    // Invalider le cache de playlist pour forcer une revalidation
-    invalidatePlaylistCache(preTranscodedDir)
-    
-    return new NextResponse(
-      JSON.stringify({ 
-        error: 'Segment non disponible (pré-transcodage potentiellement incomplet)',
-        segment,
-        retryable: true 
-      }), {
-        status: 503,
-        headers: { 
-          'Content-Type': 'application/json',
-          'Retry-After': '3',
-          'X-Pre-Transcoded': 'incomplete',
-        }
-      }
+  const preTranscodedDir = resolvePreTranscodedDir(originalPath)
+  if (!preTranscodedDir) {
+    console.warn(`[HLS] ⚠️ Fichier non pré-transcodé: ${path.basename(originalPath)}`)
+    return NextResponse.json(
+      { error: 'Ce média n\'est pas encore transcodé. Il sera disponible une fois le transcodage terminé.' },
+      { status: 404 }
     )
   }
+
+  const segmentPath = resolveInside(preTranscodedDir, segment)
+  if (!segmentPath) {
+    console.warn(`[HLS-PRE] ⚠️ Chemin de segment refusé: ${quoteForLog(segment)}`)
+    return NextResponse.json({ error: 'Segment invalide' }, { status: 400 })
+  }
+
+  let handle: FileHandle | null = null
+  try {
+    handle = await open(segmentPath, 'r')
+    const stats = await handle.stat()
+    if (!stats.isFile()) {
+      throw Object.assign(new Error('Not a regular file'), { code: 'ENOENT' })
+    }
+
+    const body = createSegmentStream(handle, stats.size, segment, signal)
+    handle = null // the stream owns the file from here
+    return new NextResponse(body, {
+      headers: { ...SEGMENT_HEADERS, 'Content-Length': stats.size.toString() },
+    })
+  } catch (error) {
+    if (handle) {
+      await handle.close().catch(() => undefined)
+    }
+    return segmentUnavailable(originalPath, preTranscodedDir, segment, error)
+  }
+}
+
+/**
+ * Answer for a segment that cannot be opened. Kept as before: 503 with
+ * Retry-After instead of a blunt 404, so HLS.js treats it as retryable.
+ */
+function segmentUnavailable(
+  originalPath: string,
+  preTranscodedDir: string,
+  segment: string,
+  error: unknown
+): NextResponse {
+  const code = error instanceof Error && 'code' in error ? String(error.code) : ''
+  if (code === 'ENOENT') {
+    console.warn(`[HLS-PRE] ⚠️ Segment manquant: ${segment} dans ${preTranscodedDir}`)
+  } else {
+    console.error(`[HLS-PRE] ❌ Erreur lecture segment ${segment} dans ${preTranscodedDir}:`, error)
+  }
+
+  // The folder may have moved or been removed: look it up again next time,
+  // and force the playlists to be validated again
+  preTranscodedDirCache.delete(originalPath)
+  invalidatePlaylistCache(preTranscodedDir)
+
+  return new NextResponse(
+    JSON.stringify({
+      error: 'Segment non disponible (pré-transcodage potentiellement incomplet)',
+      segment,
+      retryable: true
+    }), {
+      status: 503,
+      headers: {
+        'Content-Type': 'application/json',
+        'Retry-After': '3',
+        'X-Pre-Transcoded': 'incomplete',
+      }
+    }
+  )
+}
+
+/**
+ * Stream `size` bytes of an open file, one chunk per pull (backpressure comes
+ * from the consumer, nothing is read ahead). The file is closed exactly once:
+ * at the end, on a read error, when the consumer cancels the body, or when
+ * the request is aborted.
+ */
+function createSegmentStream(
+  handle: FileHandle,
+  size: number,
+  segment: string,
+  signal?: AbortSignal
+): ReadableStream<Uint8Array> {
+  let position = 0
+  let released = false
+  let onAbort: (() => void) | null = null
+
+  const release = async (): Promise<void> => {
+    if (released) return
+    released = true
+    if (onAbort) signal?.removeEventListener('abort', onAbort)
+    try {
+      // close() waits for a read in flight before closing the descriptor
+      await handle.close()
+    } catch (error) {
+      console.error(`[HLS-PRE] ❌ Erreur fermeture segment ${segment}:`, error)
+    }
+  }
+
+  return new ReadableStream<Uint8Array>({
+    async start(controller) {
+      if (size === 0 || signal?.aborted) {
+        await release()
+        controller.close()
+        return
+      }
+      onAbort = () => {
+        void release()
+        try {
+          controller.error(new Error('Request aborted'))
+        } catch {
+          // The stream was already closed or cancelled: nothing left to signal
+        }
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+    },
+
+    async pull(controller) {
+      if (released) return
+      const length = Math.min(SEGMENT_CHUNK_BYTES, size - position)
+      const chunk = Buffer.allocUnsafe(length)
+      try {
+        const { bytesRead } = await handle.read(chunk, 0, length, position)
+        if (released) return
+        if (bytesRead === 0) {
+          throw new Error(`Segment shorter than expected (${position}/${size} bytes)`)
+        }
+        position += bytesRead
+        controller.enqueue(bytesRead === length ? chunk : chunk.subarray(0, bytesRead))
+        if (position >= size) {
+          await release()
+          controller.close()
+        }
+      } catch (error) {
+        if (released) return
+        console.error(`[HLS-PRE] ❌ Erreur lecture segment ${segment}:`, error)
+        await release()
+        controller.error(error)
+      }
+    },
+
+    async cancel() {
+      await release()
+    },
+  })
 }
 
 /** Servir une playlist de variante pré-transcodée (avec validation des segments) */
-async function servePreTranscodedVariant(
+export async function servePreTranscodedVariant(
   originalPath: string,
   preTranscodedDir: string,
   variant: string,
   timestamp: string
 ): Promise<NextResponse> {
-  // Sécurité: vérifier que c'est bien un fichier .m3u8
-  if (!variant.endsWith('.m3u8') || variant.includes('..') || variant.includes('/')) {
+  // Security: a plain .m3u8 file name, and a path that stays inside the folder
+  const variantPath = isValidVariantName(variant) ? resolveInside(preTranscodedDir, variant) : null
+  if (!variantPath) {
+    console.warn(`[HLS-PRE] ⚠️ Nom de variante refusé: ${quoteForLog(variant)}`)
     return NextResponse.json({ error: 'Variante invalide' }, { status: 400 })
   }
-  
-  const variantPath = path.join(preTranscodedDir, variant)
   
   if (!existsSync(variantPath)) {
     return NextResponse.json({ error: `Variante ${variant} non trouvée` }, { status: 404 })
@@ -201,23 +389,22 @@ async function servePreTranscodedVariant(
       }
     }
     
-    console.log(`[${timestamp}] [HLS-PRE] ✅ Variante: ${variant}${isIncomplete ? ' (tronquée)' : ''}`)
-    
     return new NextResponse(variantContent, {
       headers: {
         'Content-Type': 'application/vnd.apple.mpegurl',
         // Cache plus court si playlist tronquée (le re-transcodage pourrait compléter)
-        'Cache-Control': isIncomplete ? 'no-cache' : 'public, max-age=3600',
+        'Cache-Control': isIncomplete ? 'no-cache' : 'private, max-age=3600',
         'X-Pre-Transcoded': isIncomplete ? 'partial' : 'true',
       }
     })
-  } catch {
+  } catch (error) {
+    console.error(`[${timestamp}] [HLS-PRE] ❌ Erreur lecture variante ${variant}:`, error)
     return NextResponse.json({ error: 'Erreur lecture variante' }, { status: 500 })
   }
 }
 
 /** Servir le master playlist pré-transcodé */
-async function servePreTranscodedPlaylist(
+export async function servePreTranscodedPlaylist(
   originalPath: string,
   preTranscodedDir: string,
   timestamp: string
@@ -228,9 +415,6 @@ async function servePreTranscodedPlaylist(
     return NextResponse.json({ error: 'Playlist non trouvé' }, { status: 404 })
   }
   
-  // Lire les infos audio pour les logs
-  const audioCount = await getAudioTrackCount(preTranscodedDir)
-  
   try {
     let playlistContent = await readFile(playlistPath, 'utf-8')
     
@@ -239,16 +423,14 @@ async function servePreTranscodedPlaylist(
     
     if (isMasterPlaylist) {
       playlistContent = rewriteMasterPlaylistUrls(playlistContent, originalPath)
-      console.log(`[${timestamp}] [HLS-PRE] ✅ Master playlist (${audioCount} audio, multi-audio HLS)`)
     } else {
       playlistContent = rewriteSegmentUrls(playlistContent, originalPath)
-      console.log(`[${timestamp}] [HLS-PRE] ✅ Playlist simple (${audioCount} audio)`)
     }
 
     return new NextResponse(playlistContent, {
       headers: {
         'Content-Type': 'application/vnd.apple.mpegurl',
-        'Cache-Control': 'public, max-age=3600',
+        'Cache-Control': 'private, max-age=3600',
         'X-Pre-Transcoded': 'true',
         'X-Seek-Mode': 'instant',
       }
@@ -291,22 +473,6 @@ function rewriteMasterPlaylistUrls(content: string, originalPath: string): strin
     return line
   })
   return modifiedLines.join('\n')
-}
-
-/** Lire le nombre de pistes audio depuis audio_info.json */
-async function getAudioTrackCount(preTranscodedDir: string): Promise<number> {
-  const audioInfoPath = path.join(preTranscodedDir, 'audio_info.json')
-  if (!existsSync(audioInfoPath)) {
-    return 0
-  }
-  
-  try {
-    const audioInfo = JSON.parse(await readFile(audioInfoPath, 'utf-8'))
-    return Array.isArray(audioInfo) ? audioInfo.length : 0
-  } catch (error) {
-    console.warn('[HLS] Erreur lecture audio_info.json:', error instanceof Error ? error.message : error)
-    return 0
-  }
 }
 
 /**

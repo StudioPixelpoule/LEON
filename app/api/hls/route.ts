@@ -13,12 +13,19 @@ import { getPlaybackActivityTracker } from '@/lib/playback-activity'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
-import { stat, rm } from 'fs/promises'
+import { rm } from 'fs/promises'
 import { existsSync } from 'fs'
 import path from 'path'
-import { ErrorHandler, createErrorResponse } from '@/lib/error-handler'
 import { validateMediaPath } from '@/lib/path-validator'
-import { getPreTranscodedDir, hasPreTranscoded, servePreTranscoded } from '@/lib/hls/pre-transcoded'
+import {
+  getPreTranscodedDir,
+  hasPreTranscoded,
+  isValidSegmentName,
+  isValidVariantName,
+  servePreTranscodedPlaylist,
+  servePreTranscodedSegment,
+  servePreTranscodedVariant,
+} from '@/lib/hls/pre-transcoded'
 
 export async function GET(request: NextRequest) {
   // Signed-in users only. Media route: a verified session keeps playing
@@ -31,20 +38,19 @@ export async function GET(request: NextRequest) {
   // Somebody is watching: the health probe reports LEON as busy.
   getPlaybackActivityTracker().markMediaServed()
 
-  const startTime = Date.now()
   const searchParams = request.nextUrl.searchParams
 
-  // 1. Parser les paramètres de la requête
+  // 1. Parse the query. `segment` and `variant` are null when absent; an empty
+  //    value is a (refused) name, not a request for the master playlist.
   const filepathRaw = searchParams.get('path')
   const segment = searchParams.get('segment')
   const variant = searchParams.get('variant')
-  const timestamp = new Date().toISOString()
 
   if (!filepathRaw) {
     return NextResponse.json({ error: 'Chemin manquant' }, { status: 400 })
   }
 
-  // 2. Validation sécurisée du chemin (protection path traversal)
+  // 2. Validate the media path (path traversal protection)
   const pathValidation = validateMediaPath(filepathRaw)
   if (!pathValidation.valid || !pathValidation.normalized) {
     console.error('[HLS] Chemin invalide:', pathValidation.error)
@@ -52,40 +58,39 @@ export async function GET(request: NextRequest) {
   }
   const filepath = pathValidation.normalized
 
-  // 3. Vérifier la disponibilité pré-transcodée
-  const usePreTranscoded = await hasPreTranscoded(filepath)
+  // 3. Validate the requested file name before any disk access
+  if (segment !== null && !isValidSegmentName(segment)) {
+    console.warn(`[HLS] ⚠️ Nom de segment refusé: ${JSON.stringify(segment.slice(0, 100))}`)
+    return NextResponse.json({ error: 'Segment invalide' }, { status: 400 })
+  }
+  if (segment === null && variant !== null && !isValidVariantName(variant)) {
+    console.warn(`[HLS] ⚠️ Nom de variante refusé: ${JSON.stringify(variant.slice(0, 100))}`)
+    return NextResponse.json({ error: 'Variante invalide' }, { status: 400 })
+  }
+
+  // 4. Segment: hot path (about one request per second and per viewer).
+  //    No availability check, no look at the source file, no log on success.
+  if (segment !== null) {
+    return servePreTranscodedSegment(filepath, segment, request.signal)
+  }
+
+  // 5. Playlists: check that the pre-transcoded version is usable.
+  //    The source file is never read during playback, so it is not checked.
+  const timestamp = new Date().toISOString()
+  if (!(await hasPreTranscoded(filepath))) {
+    // Les médias non transcodés ne sont pas affichés dans l'interface (filtre is_transcoded)
+    console.warn(`[${timestamp}] [HLS] ⚠️ Fichier non pré-transcodé: ${filepath.split('/').pop()}`)
+    return NextResponse.json(
+      { error: 'Ce média n\'est pas encore transcodé. Il sera disponible une fois le transcodage terminé.' },
+      { status: 404 }
+    )
+  }
+
   const preTranscodedDir = getPreTranscodedDir(filepath)
-
-  console.log(`[${timestamp}] [HLS] Requête`, {
-    file: filepath.split('/').pop(),
-    segment: segment || variant || 'playlist',
-    preTranscoded: usePreTranscoded,
-  })
-
-  // 4. Vérifier que le fichier source existe
-  try {
-    const stats = await stat(filepath)
-    console.log(`[${timestamp}] [HLS] ✅ Fichier trouvé: ${(stats.size / (1024*1024*1024)).toFixed(2)}GB`)
-  } catch (error) {
-    const errorResponse = createErrorResponse(ErrorHandler.createError('VIDEO_NOT_FOUND', { filepath }))
-    ErrorHandler.log('HLS', error as Error, { filepath })
-    return NextResponse.json(errorResponse.body, { status: errorResponse.status })
+  if (variant !== null) {
+    return servePreTranscodedVariant(filepath, preTranscodedDir, variant, timestamp)
   }
-
-  // 5. Servir le contenu pré-transcodé (seek instantané)
-  if (usePreTranscoded) {
-    const duration = Date.now() - startTime
-    console.log(`[${new Date().toISOString()}] [HLS] ✅ Pré-transcodé servi (${duration}ms)`)
-    return servePreTranscoded(filepath, preTranscodedDir, segment, variant, timestamp)
-  }
-
-  // 6. Pas de pré-transcodage disponible — retourner une erreur claire
-  // Les médias non transcodés ne sont pas affichés dans l'interface (filtre is_transcoded)
-  console.warn(`[${timestamp}] [HLS] ⚠️ Fichier non pré-transcodé: ${filepath.split('/').pop()}`)
-  return NextResponse.json(
-    { error: 'Ce média n\'est pas encore transcodé. Il sera disponible une fois le transcodage terminé.' },
-    { status: 404 }
-  )
+  return servePreTranscodedPlaylist(filepath, preTranscodedDir, timestamp)
 }
 
 // Nettoyer les anciens fichiers HLS temporaires
