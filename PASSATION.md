@@ -1,10 +1,10 @@
 # PASSATION : LEON
 
-Mise à jour : 2026-12-02, 03 h 20 (troisième conversation d'orchestration)
+Mise à jour : 2026-12-02, 03 h 55 (troisième conversation d'orchestration)
 
 ## État du projet
 
-- LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel) : 5 utilisateurs, 2 comptes de test, 522 films, 42 séries. Version en service : `14984ff` (FIN-DE-LECTURE, en ligne le 2026-12-02 à 03 h 09). Un compte d'essai créé par Lionel pour tester l'invitation existe peut-être encore : il peut le supprimer dans Supabase.
+- LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel) : 5 utilisateurs, 2 comptes de test, 522 films, 42 séries. Version en service : `f3322cc` (ACCENTS, en ligne le 2026-12-02 à 03 h 38). Un compte d'essai créé par Lionel pour tester l'invitation existe peut-être encore : il peut le supprimer dans Supabase.
 - Journée du 2026-12-01 : audit complet, puis corrections en production. Le NAS n'est plus saturé par l'admin (charge de 108 revenue sous 2), tous les services exigent une connexion, l'inscription publique est fermée, le site force le chiffrement, la reprise de lecture est réparée et strictement personnelle.
 - Le circuit de livraison est automatisé : tests sur chaque pull request, mise à jour de LEON seulement quand personne ne regarde, contrôle automatique de la production après chaque mise en ligne.
 - CONTINUER est faite et fusionnée (pull request n° 8), essayée par Lionel sur ordinateur : un clic sur une jaquette de « Continuer le visionnage » reprend la lecture, le bouton « i » ouvre la fiche.
@@ -14,23 +14,23 @@ Mise à jour : 2026-12-02, 03 h 20 (troisième conversation d'orchestration)
 - INVITATIONS-2 est faite et fusionnée (pull request n° 11) : dans l'écran Utilisateurs de l'admin, « Inviter une personne », mention « Invitation envoyée le… », « Renvoyer l'invitation ». Parcours réel essayé par Lionel le 2026-12-02 avec une de ses adresses : tout fonctionne. Le modèle « Invite user » est installé dans Supabase. Le chantier INVITATIONS est terminé.
 - LECTURE est cadrée et découpée en quatre tâches (LECTURE-1 à LECTURE-4), découpage accepté par Lionel le 2026-12-02. LECTURE-1 est faite : fusionnée (pull request n° 12), en ligne (version `478bb1e`), essayée par Lionel le 2026-12-02 (film jamais ouvert, épisode, grand saut en avant, changement de piste audio : tout fonctionne), y compris un film à nom accentué. « Kiki la petite sorcière » ne démarre pas, pour une raison ancienne et sans rapport, qui touche probablement 34 films (voir « Défauts connus », ACCENTS).
 - FIN-DE-LECTURE est faite : un film ou un épisode regardé jusqu'au générique est déclaré terminé, repart du début et sort de « Continuer le visionnage ». Fusionnée (pull request n° 13), en ligne (version `14984ff`), essayée par Lionel le 2026-12-02 (fin de film et reprise au milieu : les deux fonctionnent). Les positions figées entre 94 % et 95 % ont été supprimées de la base avec son accord : 57 films, puis 24 épisodes.
-- ACCENTS est en cours : 34 films et 14 épisodes à nom de fichier accentué ne démarrent pas (voir « Tâche en cours »). Session I ouverte, prompt remis à Lionel, rapport attendu.
-- Reste à faire, dans l'ordre (accepté par Lionel le 2026-12-02) : ACCENTS, LECTURE (2 à 4), TRANSCODAGE, MÉNAGE, ADMIN, FRONT.
+- ACCENTS est faite : les films et épisodes dont le nom de fichier a ses accents écrits en deux caractères sont de nouveau lisibles. Fusionnée (pull request n° 14), en ligne (version `f3322cc`), essayée par Lionel le 2026-12-02 sur le NAS (« Kiki la petite sorcière » avec durée, piste audio et sous-titres, « Boogie Nights », « Alien, le huitième passager », et « Un poisson nommé Wanda » toujours lisible).
+- LECTURE-2 est en cours : session J ouverte, prompt remis à Lionel le 2026-12-02, rapport attendu. Elle a été resserrée sur le comportement du lecteur face aux erreurs. La durée du film sans analyse du fichier d'origine devient une tâche à part, LECTURE-2B.
+- Reste à faire, dans l'ordre : LECTURE-2, LECTURE-2B, LECTURE-3, LECTURE-4, TRANSCODAGE, MÉNAGE, ADMIN, FRONT.
 
 ## À faire en premier dans la prochaine conversation
 
-1. Si Lionel colle le rapport de la session I : l'analyser, relire la branche `fix/accented-filenames` depuis la liaison (lecture seule), puis lui dire s'il peut fusionner. Changement sensible : la session ne fusionne pas.
-2. Si le rapport n'est pas encore venu : lire l'état Git du dossier. Tant que `PASSATION.md` et `DECISIONS.md` sont modifiés sur `fix/playback-completion` (branche fusionnée), le prompt d'ACCENTS n'a pas été exécuté. Son préambule commence par `git stash`, `git checkout main`, `git pull`, `git stash pop`, création de la branche, puis commit `docs: update handover` des deux fichiers tels quels.
+1. Si Lionel colle le rapport de la session J : l'analyser, relire la branche `fix/player-ready-files` depuis la liaison (lecture seule), puis lui dire s'il peut fusionner. Changement sensible : la session ne fusionne pas.
+2. Si le rapport n'est pas encore venu : lire l'état Git du dossier. Tant que `PASSATION.md` et `DECISIONS.md` sont modifiés sur `fix/accented-filenames` (branche fusionnée), le prompt de LECTURE-2 n'a pas été exécuté. Son préambule commence par `git stash`, `git checkout main`, `git pull`, `git stash pop`, création de la branche, puis commit `docs: update handover` des deux fichiers tels quels.
 
 ## Tâche en cours
 
-ACCENTS, session I, branche `fix/accented-filenames`, prompt remis le 2026-12-02. Changement sensible : l'orchestration relit, Lionel fusionne.
+LECTURE-2, session J, branche `fix/player-ready-files`, prompt remis le 2026-12-02. Changement sensible : l'orchestration relit, Lionel fusionne.
 
-- Cause : certains fichiers ont été copiés depuis un Mac, avec leurs accents écrits en deux caractères (lettre, puis accent). Depuis le 5 février 2026, LEON réécrit tous les chemins dans l'autre forme avant de chercher sur le disque, et ne trouve donc plus ni le fichier d'origine ni le dossier transcodé de ces films. Exemple vérifié sur le NAS : le dossier transcodé de Kiki existe sous le nom `Kiki la petite sorcie_re`.
-- Attendu : LEON cherche le fichier et le dossier transcodé sous les deux formes et retient celle qui existe, sans ajouter d'accès au disque pour chaque morceau servi.
-- Rien n'est renommé sur le NAS, rien n'est modifié en base.
-- Piège connu : sur un Mac, le disque ne distingue pas les deux formes. Le défaut ne se reproduit donc que sous Linux, c'est-à-dire dans les tests GitHub et sur le NAS.
-- Contrôle après fusion par Lionel : « Kiki la petite sorcière », « Boogie Nights » et « Alien, le huitième passager » démarrent, « Un poisson nommé Wanda » démarre toujours. Sur Kiki : durée affichée correcte, changement de piste audio, sous-titres.
+- Principe : distinguer ce qui est définitif de ce qui est passager. Un morceau absent du disque ne viendra jamais : le serveur répond « introuvable » et le lecteur s'arrête vite, avec un message clair. Une coupure de réseau ou un redémarrage de LEON est passager : le lecteur patiente et reprend seul.
+- Aussi : un seul jeu de réglages du lecteur (les autres ne servaient jamais), fin des messages et des branches de l'époque du transcodage en direct, messages d'erreur en français clair.
+- Inchangés : les tailles de mémoire tampon en vigueur, le démarrage, les pistes audio, les sous-titres, l'enregistrement des positions, la durée (LECTURE-2B).
+- Contrôle après fusion par Lionel, sur ordinateur puis sur la télé Samsung : lancer un film, avancer loin, changer de piste audio, enchaîner deux épisodes ; couper le Wi-Fi dix secondes pendant un film, puis le remettre : la lecture doit reprendre seule.
 
 ## Règles de production
 
@@ -60,8 +60,9 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | INVITATIONS-2 | Inviter par courriel depuis l'admin : inviter, afficher l'état, renvoyer | Faite, fusionnée (pull request n° 11), parcours réel essayé par Lionel le 2026-12-02 |
 | LECTURE-1 (ex étape B, découpée en quatre) | Servir les morceaux sans vérifications ni journaux inutiles, nom de morceau contrôlé, étiquette « privé » | Faite, fusionnée (pull request n° 12), en ligne (version `478bb1e`), essayée par Lionel le 2026-12-02 |
 | FIN-DE-LECTURE | Un film ou un épisode regardé jusqu'au générique est déclaré terminé : il repart du début et sort de « Continuer le visionnage » | Faite, fusionnée (pull request n° 13), en ligne (version `14984ff`), essayée par Lionel le 2026-12-02 |
-| ACCENTS | Rendre lisibles les 34 films et 14 épisodes dont le nom de fichier a ses accents écrits en deux caractères | En cours, session I. L'orchestration relit, Lionel fusionne |
-| LECTURE-2 | Réglages du lecteur pour des fichiers déjà prêts : échec rapide et message clair sur un morceau manquant, fin des messages de transcodage, durée du film sans analyse du fichier d'origine | À faire. L'orchestration relit, Lionel fusionne, essai sur ordinateur et sur télé |
+| ACCENTS | Rendre lisibles les 34 films et 14 épisodes dont le nom de fichier a ses accents écrits en deux caractères | Faite, fusionnée (pull request n° 14), en ligne (version `f3322cc`), essayée par Lionel le 2026-12-02 |
+| LECTURE-2 | Le lecteur face aux erreurs, pour des fichiers déjà prêts : arrêt rapide et message clair sur un morceau absent, patience sur une coupure passagère, un seul jeu de réglages, fin des messages de transcodage | En cours, session J. L'orchestration relit, Lionel fusionne, essai sur ordinateur et sur télé |
+| LECTURE-2B | Durée du film donnée par la liste de lecture, sans analyse du fichier d'origine à chaque lancement, et remise à zéro quand on enchaîne deux épisodes | À faire. L'orchestration relit, Lionel fusionne |
 | LECTURE-3 | Connexion expirée : vérifier d'abord le renouvellement fait par le serveur au chargement d'une page, puis renouvellement automatique côté navigateur, sinon retour à la page de connexion puis à l'endroit quitté. Positions de lecture toujours enregistrées. Refus net des routes d'administration appelées sans connexion. Les écrans de l'admin sont repris dans ADMIN | À faire. L'orchestration relit, Lionel fusionne |
 | LECTURE-4 | Rangée « Continuer le visionnage » : plus d'écran « Chargement… » avant un épisode, message si la série ne se charge pas | À faire. La session fusionne si les tests sont verts |
 | TRANSCODAGE (ex étape C) | Décodage HEVC par la puce graphique avec repli, pause quand quelqu'un regarde, plafond 1080p et débit maîtrisé, conversion HDR à valider, morceaux de 6 secondes pour les nouveaux films | À faire |
@@ -82,7 +83,8 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | F | INVITATIONS-2 | Close le 2026-12-02 |
 | G | LECTURE-1 | Close le 2026-12-02 |
 | H | FIN-DE-LECTURE | Close le 2026-12-02 |
-| I | ACCENTS | Ouverte le 2026-12-02, prompt remis, rapport attendu |
+| I | ACCENTS | Close le 2026-12-02 |
+| J | LECTURE-2 | Ouverte le 2026-12-02, prompt remis, rapport attendu |
 
 ## Points en suspens (décisions de Lionel)
 
@@ -123,14 +125,15 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 
 ## Défauts connus à planifier
 
-- Films à nom de fichier accentué « décomposé » (ACCENTS) : « Kiki la petite sorcière » ne démarre pas, et la cause est trouvée le 2026-12-02. Son fichier a été copié depuis un Mac, avec l'accent écrit en deux caractères (lettre, puis accent). Depuis une correction du 5 février 2026, LEON réécrit tous les chemins dans l'autre forme (un seul caractère) avant de chercher le fichier : il ne trouve donc plus ni le fichier d'origine, ni le dossier transcodé, qui existe pourtant sur le NAS sous le nom `Kiki la petite sorcie_re` (21 661 fichiers). En base, 34 films transcodés et 14 épisodes ont un chemin dans cette forme (dont « Alien, le huitième passager », « Boogie Nights », « Bienvenue à Gattaca ») : ils sont très probablement tous illisibles depuis février, ce qui reste à confirmer par un essai. Les 4 films accentués dans l'autre forme fonctionnent (« Un poisson nommé Wanda » essayé). Sans rapport avec LECTURE-1. Correction à cadrer en une tâche à part : chercher le fichier et le dossier transcodé sous les deux formes au lieu d'en imposer une. La route `app/api/subtitles/external` impose encore l'ancienne forme, à traiter dans la même tâche.
+- Accents, ce qui reste après ACCENTS (pour MÉNAGE) : le scanner, la file de transcodage, la suppression d'un média et le marquage « transcodé » recalculent chacun de leur côté le nom du dossier transcodé. Ils fonctionnent aujourd'hui parce qu'ils partent du nom tel qu'il est sur le disque ou en base. Si un chemin leur arrivait dans l'autre écriture, un film pourrait être transcodé une seconde fois à côté, ou une suppression ne rien supprimer sans le dire. À faire passer par la fonction partagée `lib/transcoded-dir.ts`. Aussi : l'aperçu de suppression ne regarde jamais le dossier des séries, et la route `app/api/hls/subtitles` ne passe pas par le contrôle général des chemins.
+- Les 34 films et 14 épisodes concernés par ACCENTS n'ont pas été vérifiés un par un : seul Kiki a été examiné sur le NAS. Si l'un d'eux ne démarre toujours pas après ACCENTS, c'est une autre cause.
 - Durée d'un épisode : le lecteur garde un instant la durée de l'épisode précédent. Si la durée du nouvel épisode n'arrive jamais et qu'il est plus long, il peut être déclaré terminé trop tôt. À traiter dans LECTURE-2 (durée du film sans analyse du fichier d'origine).
 - Fiche d'une série : un épisode terminé n'a plus de position, donc la fiche ne sait pas qu'il a été vu et propose le premier épisode sans position, souvent le tout premier. Défaut ancien, relevé par la session H. À traiter avec LECTURE-4 ou à part.
 - Le seuil « terminé » est fixé à 95 % de la durée. Pour un film dont le générique commence avant, quitter au début du générique laisse une reprise dans le générique. À revoir seulement si Lionel le remarque.
 - À chaque lancement d'un film, LEON fait analyser le fichier d'origine pour connaître sa durée, et le lecteur garde des réglages et des messages de l'époque du transcodage en direct (jusqu'à 2 ou 3 minutes d'insistance sur un morceau manquant). À traiter dans LECTURE-2.
 - Aucun écran ne réagit à une connexion refusée par le serveur (une cinquantaine d'appels, aucun ne traite le refus). Si la connexion expire en plein film, la vidéo continue mais la position n'est plus enregistrée, sans message. À traiter dans LECTURE-3.
 - Soupçon à vérifier dans LECTURE-3 : quand le serveur renouvelle la connexion au chargement d'une page, il semble ne renvoyer au navigateur que le dernier fragment de la nouvelle connexion (elle est rangée en plusieurs fragments). Ce serait une cause possible des appareils qui ne renouvellent pas leur connexion.
-- Les routes des pistes et des sous-titres ont chacune leur copie de la recherche du dossier transcodé : à réunir dans MÉNAGE.
+- (Fait dans ACCENTS : les routes des pistes et des sous-titres utilisent désormais la recherche partagée du dossier transcodé.)
 - Deux appels internes échouent en silence depuis avant l'audit : la vérification de cohérence qui relance le scan des séries, et l'ajout automatique au transcodage après un import manuel (ils partent sans connexion vers des routes d'administration).
 - Rangée « Continuer le visionnage » : un court écran « Chargement… » s'affiche avant le lecteur pour un épisode repris depuis la rangée, et le clic reste sans effet visible si la série ne se charge pas. À traiter dans LECTURE.
 - Si un appareil ne renouvelle pas sa connexion, le catalogue refuse de s'afficher jusqu'au rechargement de la page. Le lecteur continue grâce à la marge de 4 heures. À traiter dans LECTURE.
@@ -157,7 +160,7 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 
 ## Copies de travail conservées
 
-Aucune copie de travail. Le dossier local est resté sur la branche `fix/playback-completion`, fusionnée (voir « À faire en premier »). Des branches déjà fusionnées subsistent, en local ou sur GitHub (`fix/playback-completion`, `perf/hls-segment-serving`, `feat/admin-invitations`, `feat/password-reset`, `ci/faster-e2e`, `ci/fix-e2e-runner`, `ci/post-deploy-check`, `feat/continue-watching-direct-resume`, `feat/update-when-idle`, `fix/api-auth`, `fix/playback-positions-per-user`, `fix/users-route-service-client`) : à supprimer dans MÉNAGE.
+Aucune copie de travail. Le dossier local est resté sur la branche `fix/accented-filenames`, fusionnée (voir « À faire en premier »). Des branches déjà fusionnées subsistent, en local ou sur GitHub (`fix/accented-filenames`, `fix/playback-completion`, `perf/hls-segment-serving`, `feat/admin-invitations`, `feat/password-reset`, `ci/faster-e2e`, `ci/fix-e2e-runner`, `ci/post-deploy-check`, `feat/continue-watching-direct-resume`, `feat/update-when-idle`, `fix/api-auth`, `fix/playback-positions-per-user`, `fix/users-route-service-client`) : à supprimer dans MÉNAGE.
 
 ## Dossiers et accès nécessaires
 
@@ -182,11 +185,13 @@ Je reprends le projet LEON, ma plateforme de streaming personnelle, qui est EN P
 
 Demande l'accès au dossier /Users/lionelvernay/Documents/Cursor/LEON, puis lis PASSATION.md en entier et DECISIONS.md.
 
-État : audit et corrections faits le 2026-12-01 (NAS désengorgé, connexion obligatoire partout, inscription fermée, chiffrement forcé, reprise de lecture réparée et personnelle, circuit de livraison automatisé). Faits ensuite, tous en production : CONTINUER (reprise directe depuis « Continuer le visionnage »), TESTS-RAPIDES (tests en 3 min 30) et le chantier INVITATIONS au complet (courriels envoyés par Resend au nom de LEON, « Mot de passe oublié », page « Choisissez votre mot de passe », invitation d'une personne depuis l'admin, liens valables 24 heures). J'ai essayé moi-même les parcours réels le 2026-12-02 : tout fonctionne. Version en service : 14984ff, à vérifier sur https://leon.direct/api/health.
+État : audit et corrections faits le 2026-12-01 (NAS désengorgé, connexion obligatoire partout, inscription fermée, chiffrement forcé, reprise de lecture réparée et personnelle, circuit de livraison automatisé). Faits ensuite, tous en production : CONTINUER (reprise directe depuis « Continuer le visionnage »), TESTS-RAPIDES (tests en 3 min 30) et le chantier INVITATIONS au complet (courriels envoyés par Resend au nom de LEON, « Mot de passe oublié », page « Choisissez votre mot de passe », invitation d'une personne depuis l'admin, liens valables 24 heures). J'ai essayé moi-même les parcours réels le 2026-12-02 : tout fonctionne. Version en service : f3322cc, à vérifier sur https://leon.direct/api/health.
 
-LECTURE est cadrée et découpée en quatre tâches (LECTURE-1 à LECTURE-4, voir le plan de la passation). LECTURE-1 est faite, en ligne et essayée par moi. Deux défauts anciens ont été découverts pendant l'essai. Le premier, un film regardé jusqu'au générique qui redémarrait presque à la fin, est corrigé, en ligne et essayé (FIN-DE-LECTURE). Le second, 34 films et 14 épisodes à nom accentué qui ne démarrent pas (« Kiki la petite sorcière » par exemple), est la tâche ACCENTS, confiée à la session I (prompt remis le 2026-12-02). Les sessions A à H sont closes.
+LECTURE est cadrée et découpée en quatre tâches (LECTURE-1 à LECTURE-4, voir le plan de la passation). LECTURE-1 est faite, en ligne et essayée par moi. Deux défauts anciens, découverts pendant l'essai, sont corrigés, en ligne et essayés eux aussi : un film regardé jusqu'au générique redémarrait presque à la fin (FIN-DE-LECTURE), et 34 films à nom accentué ne démarraient pas (ACCENTS). Version en service : f3322cc.
 
-À faire en premier : suis la section « À faire en premier » de la passation. Si je te colle le rapport de la session I, analyse-le et relis la branche fix/accented-filenames avant que je fusionne (changement sensible). Ne me demande rien sur les fichiers de suivi.
+La session J est ouverte pour LECTURE-2 (le lecteur face aux erreurs, pour des fichiers déjà prêts) : le prompt m'a été remis le 2026-12-02. Les sessions A à I sont closes.
+
+À faire en premier : suis la section « À faire en premier » de la passation. Si je te colle le rapport de la session J, analyse-le et relis la branche fix/player-ready-files avant que je fusionne (changement sensible). Ne me demande rien sur les fichiers de suivi.
 
 Points qui m'attendent, sans rien bloquer : l'essai sur la télé Samsung (connexion obligatoire et rangée « Continuer le visionnage »), la validation de l'admin en 4 entrées avant sa maquette, l'accord de principe sur le ménage du code.
 
