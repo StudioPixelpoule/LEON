@@ -7,7 +7,8 @@ Mise à jour : 2026-12-01
 - LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel), 5 utilisateurs et 2 comptes de test.
 - La lecture ne sert que des fichiers préparés d'avance (pré-transcodage). Le transcodage en temps réel n'existe plus.
 - Étape A terminée le 2026-12-01 : le NAS n'est plus saturé par l'admin (charge de 108 revenue sous 2), tous les services exigent une connexion, l'inscription publique est fermée, le site force le chiffrement, les tests automatiques fonctionnent.
-- Reste à faire, dans l'ordre : automatisation du circuit, invitations depuis l'admin (A3), puis étapes B à F.
+- Reprise de lecture réparée et close le 2026-12-01 (tâches REPRISE et USERS-KEY) : une position par titre et par personne, strictement personnelle. Les routes prennent l'utilisateur de la connexion et passent par la clé de service ; la table `playback_positions` n'a plus qu'une règle d'accès, celle du propriétaire. Les lignes sans utilisateur (anciens tests, anciennes lectures) ne sont pas supprimées, elles sont simplement invisibles.
+- Reste à faire, dans l'ordre : CONTINUER (en cours, session C), invitations depuis l'admin (A3), puis étapes B à F.
 - Aucun changement en attente de mise en ligne.
 
 ## Règles de production
@@ -35,7 +36,8 @@ Mise à jour : 2026-12-01
 | Lettre | Mandat | État |
 |---|---|---|
 | A | Étape A : protéger et désengorger (A1, A1b, A2, A2d) | Close le 2026-12-01 |
-| B | Automatisation du circuit (AUTO-1, AUTO-2), puis A3 (invitations depuis l'admin) | Ouverte. AUTO-1, AUTO-2 et REPRISE terminées, USERS-KEY en cours |
+| B | Automatisation du circuit (AUTO-1, AUTO-2), REPRISE, USERS-KEY | Close le 2026-12-01 |
+| C | CONTINUER (reprise directe depuis la rangée « Continuer le visionnage ») | Ouverte le 2026-12-01. CONTINUER en cours |
 
 ## Tâche en cours et suivante
 
@@ -44,7 +46,12 @@ Mise à jour : 2026-12-01
 - Fait : A2 en production depuis le 2026-12-01 à 16 h 40 (commit de fusion d55c62e). Contrôlé de l'extérieur : dix services refusent un inconnu, le test de santé et la page de connexion répondent. Essai de lecture par Lionel réussi (catalogue, lecture, avance rapide, pistes audio et sous-titres). Essai sur télé Samsung à confirmer.
 - Fait : AUTO-1 en production depuis le 2026-12-01 à 17 h 10 (commit 7ed8603), et réglage `WATCHTOWER_LIFECYCLE_HOOKS=true` appliqué sur le NAS à 17 h 13 (sauvegarde : `/volume1/docker/leon/docker-compose.yml.sauvegarde-20261201`). Vérifié : réglage actif dans watchtower, étiquette présente sur le conteneur leon.
 - Fait : AUTO-2 en service depuis le 2026-12-01 (pull request n° 4, commit de fusion 237d5a5, version en production 237d5a5 ; version précédente pour retour arrière : 7ed8603). Après chaque déploiement, le workflow « Post-deploy check » attend la nouvelle version puis contrôle la production (`scripts/smoke-test.mjs`) ; lancement manuel possible depuis l'onglet Actions de GitHub. Premier passage réussi. Observé à cette occasion : la mise à jour a été reportée environ 20 minutes pendant une lecture, puis faite 4 minutes après la fin (AUTO-1 vérifiée en conditions réelles).
-- Suivantes, dans l'ordre : CONTINUER (rangée « Continuer le visionnage » : un clic reprend la lecture, un bouton i ouvre la fiche), A3 (invitations depuis l'admin, mot de passe oublié), puis étapes B à F.
+- Fait : REPRISE fusionnée le 2026-12-01 (pull request n° 6, commit de fusion de5cef8).
+- Fait : USERS-KEY terminée et en production (pull request n° 7, commit 249b6ec). La route d'administration `/api/users` lit et supprime les positions avec la clé de service ; c'était le dernier accès aux positions par la clé anonyme.
+- Fait : migration des règles d'accès `playback_positions_owner_only_rls` appliquée en production par l'orchestration le 2026-12-01 à 21 h 56, avec l'accord de Lionel. Vérifiée de l'extérieur avec la clé anonyme (lecture : aucune ligne, écriture refusée, suppression sans effet), 107 lignes intactes. Essais de Lionel réussis (reprise, rangée Continuer, écran Utilisateurs). REPRISE close.
+- En cours (session C) : CONTINUER (rangée « Continuer le visionnage » : un clic reprend la lecture, un bouton i ouvre la fiche). Branche `feat/continue-watching-direct-resume`. Changement sensible (lecture) : la session ne fusionne pas.
+- Suivantes, dans l'ordre : A3 (invitations depuis l'admin, mot de passe oublié), puis étapes B à F.
+- À prévoir à l'étape E : masquer les comptes `e2e-*` de l'écran Utilisateurs.
 
 ## Points en suspens (décisions de Lionel)
 
@@ -62,16 +69,6 @@ Mise à jour : 2026-12-01
 - Tableau de bord : les titres des quatre actions rapides sont noirs sur fond sombre, donc illisibles. « 1 spectateur actif » alors que l'écran Activité indique 0.
 - Statistiques répète le tableau de bord. Scanner est une section entière pour des actions que la page dit elle-même rarement utiles. Bibliothèque n'affiche rien tant qu'on ne cherche pas. Affiches met plusieurs secondes à charger pour dire qu'il n'y a rien à valider.
 - 8 utilisateurs, 522 films, 42 séries. Le site répond aussi en http simple (voir point en suspens si confirmé).
-
-## Défaut prioritaire : la reprise de lecture (trouvé le 2026-12-01)
-
-- La table `playback_positions` porte une contrainte d'unicité sur (média, type) : une seule position par titre, tous utilisateurs confondus. Le premier à lancer un titre a sa position enregistrée, les suivants jamais, sans aucune erreur. Vérifié : 106 lignes pour 106 titres, aucun titre avec deux lignes, dernière écriture d'un vrai utilisateur le 29 octobre (films) et le 25 août (épisodes), rien pour la lecture de Lionel du 2026-12-01.
-- Les règles d'accès de cette table sont ouvertes à tous (lecture, écriture, suppression publiques).
-- La route d'enregistrement fait confiance à l'identifiant d'utilisateur envoyé par le navigateur au lieu d'utiliser celui de la connexion.
-- Fait le 2026-12-01 à 18 h 13, par l'orchestration avec l'accord de Lionel : contrainte `playback_positions_media_id_media_type_key` retirée en production (migration Supabase `drop_playback_positions_media_id_media_type_unique`). L'unicité par (média, utilisateur) reste assurée par l'index `idx_playback_positions_media_user`. Les 106 lignes sont intactes. À confirmer par un essai de lecture de Lionel.
-- Fait (tâche REPRISE) : code fusionné le 2026-12-01 (pull request n° 6, commit de fusion de5cef8). Les routes de position et de liste « en cours » prennent l'utilisateur de la connexion et passent par la clé de service. Migration `20261201_drop_playback_positions_media_type_unique.sql` déjà appliquée en production. Migration `20261202_playback_positions_owner_only_rls.sql` EN ATTENTE : à appliquer par l'orchestration après la tâche USERS-KEY.
-- En cours (tâche USERS-KEY, session B) : passer la route d'administration `/api/users` sur la clé de service pour ses accès aux positions et à l'historique. Branche `fix/users-route-service-client`. C'était le dernier accès aux positions par la clé anonyme ; une fois fusionnée et déployée, la migration des règles d'accès peut être appliquée.
-- Lignes sans utilisateur déjà en base (anciens tests, anciennes lectures) : non supprimées, elles deviennent simplement invisibles.
 
 ## Défauts connus, hors périmètre de A2 (à planifier)
 

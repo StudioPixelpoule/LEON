@@ -93,6 +93,11 @@
 - Ordre imposé : déployer le code d'abord, appliquer la migration des règles d'accès ensuite. Dans l'autre ordre, la reprise de lecture cesserait de fonctionner.
 - Prise par : orchestration (cadrage), session B (choix de la clé de service).
 
+## 2026-12-01 : accès aux positions de lecture
+- Décision : règles publiques supprimées, une seule règle propriétaire.
+- Pourquoi : n'importe qui pouvait lire, créer, modifier et supprimer les positions de tous sans compte.
+- Prise par : Lionel (accord explicite), exécutée par l'orchestration.
+
 ## 2026-12-01 : rangée « Continuer le visionnage »
 - Décision : un clic sur la jaquette reprend directement l'épisode ou le film à la position enregistrée ; un bouton i ouvre la fiche.
 - Pourquoi : une rangée qui s'appelle Continuer doit continuer, aujourd'hui il faut deux clics et retrouver le bon épisode.
