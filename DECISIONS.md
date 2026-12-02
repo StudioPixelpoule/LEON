@@ -306,3 +306,8 @@
 - Décision : la pull request n° 17 attend que les tests GitHub aient tourné, malgré des tests locaux tous verts.
 - Pourquoi : c'est la règle du circuit de livraison, et cette tâche touche à la connexion de tout le monde. La mise en ligne dépend de toute façon du même service.
 - Prise par : orchestration.
+
+## 2026-12-02 : réaction du navigateur à une connexion expirée (LECTURE-3B)
+- Décision : toutes les demandes des écrans (hors admin) vers LEON passent par un seul point. Sur un refus pour connexion expirée : un renouvellement, partagé entre les demandes refusées au même moment, un second essai, puis en dernier recours la page de connexion avec retour à la page quittée. Si le service de connexion est injoignable, personne n'est envoyé à la page de connexion. Un onglet n'y est pas renvoyé deux fois en cinq minutes. La page de connexion ne suit qu'une adresse interne à LEON.
+- Pourquoi : aucun écran ne réagissait à ce refus, d'où le catalogue vide jusqu'au rechargement. Éjecter quelqu'un en plein film pour une panne passagère de Supabase serait pire que le défaut. Une adresse de retour libre permettrait d'envoyer un utilisateur sur un autre site après sa connexion.
+- Prise par : session M, cadrage et acceptation de l'orchestration.

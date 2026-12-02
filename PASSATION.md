@@ -1,10 +1,10 @@
 # PASSATION : LEON
 
-Mise à jour : 2026-12-02, 14 h 20 (troisième conversation d'orchestration)
+Mise à jour : 2026-12-02, 14 h 45 (troisième conversation d'orchestration)
 
 ## État du projet
 
-- LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel) : 5 utilisateurs, 2 comptes de test, 522 films, 42 séries. Version en service : `7ca9b38` (LECTURE-3A, en ligne le 2026-12-02 à 14 h 04). Un compte d'essai créé par Lionel pour tester l'invitation existe peut-être encore : il peut le supprimer dans Supabase.
+- LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel) : 5 utilisateurs, 2 comptes de test, 522 films, 42 séries. Version en service : `2b4bfcb` (LECTURE-3B, en ligne le 2026-12-02 à 14 h 38). Un compte d'essai créé par Lionel pour tester l'invitation existe peut-être encore : il peut le supprimer dans Supabase.
 - Journée du 2026-12-01 : audit complet, puis corrections en production. Le NAS n'est plus saturé par l'admin (charge de 108 revenue sous 2), tous les services exigent une connexion, l'inscription publique est fermée, le site force le chiffrement, la reprise de lecture est réparée et strictement personnelle.
 - Le circuit de livraison est automatisé : tests sur chaque pull request, mise à jour de LEON seulement quand personne ne regarde, contrôle automatique de la production après chaque mise en ligne.
 - CONTINUER est faite et fusionnée (pull request n° 8), essayée par Lionel sur ordinateur : un clic sur une jaquette de « Continuer le visionnage » reprend la lecture, le bouton « i » ouvre la fiche.
@@ -18,23 +18,24 @@ Mise à jour : 2026-12-02, 14 h 20 (troisième conversation d'orchestration)
 - LECTURE-2 est faite : le lecteur s'arrête vite avec un message clair sur un morceau absent, patiente sur une coupure passagère, et « Réessayer » reprend à la position d'arrêt. Fusionnée (pull request n° 15), en ligne (version `4ff135e`), essayée par Lionel le 2026-12-02 : « essayé, tout fonctionne » (essais demandés : ordinateur, coupure du Wi-Fi dix secondes, télé Samsung ; il n'a pas détaillé lesquels, à lui redemander pour la télé en cas de doute).
 - LECTURE-2B est faite : la durée d'un film vient de sa liste de lecture, sans analyse du fichier d'origine, et repart de zéro à chaque changement de vidéo. Fusionnée (pull request n° 16), en ligne (version `4e3614d`), essayée par Lionel le 2026-12-02 (« tout est ok » : durée, épisodes enchaînés, reprise au milieu, fin de lecture).
 - LECTURE-3A est faite : le renouvellement de la connexion par le serveur renvoie la connexion complète, et une route d'administration appelée sans connexion reçoit un refus net. Fusionnée (pull request n° 17), en ligne (version `7ca9b38`). Essai de Lionel : il a répondu « suivante » sans détailler ; l'orchestration l'a compris comme « connexion essayée, rien à signaler » et le lui a dit. À lui redemander en cas de doute (déconnexion puis reconnexion, films, séries, admin, télé toujours connectée).
-- LECTURE-3B (connexion expirée, côté navigateur) est en cours : session M ouverte, prompt remis à Lionel le 2026-12-02, rapport attendu. C'est elle qui doit guérir le catalogue vide après une longue inactivité.
+- LECTURE-3B (connexion expirée, côté navigateur) est fusionnée (pull request n° 18) et en ligne (version `2b4bfcb`). MAIS le passage des tests sur `main` après la fusion est rouge : le test de déconnexion échoue deux fois de suite (il attend l'arrivée sur la page de connexion pendant 20 secondes, en vain). Ce test était vert sur la pull request. Hypothèse de l'orchestration, non vérifiée : à la déconnexion volontaire, une demande en cours est refusée, et le nouveau mécanisme envoie vers la page de connexion avec une adresse de retour (`/login?redirect=...`), en course avec la redirection normale ; le test attend l'adresse exacte `/login`. Suite : Lionel essaie lui-même la déconnexion en production (si elle est bloquée, Revert de la pull request n° 18), et la session M, toujours ouverte, reçoit un correctif à faire (prompt remis le 2026-12-02).
 - Reste à faire, dans l'ordre : LECTURE-3B, LECTURE-4, TRANSCODAGE, MÉNAGE, ADMIN, FRONT.
 
 ## À faire en premier dans la prochaine conversation
 
-1. Si Lionel colle le rapport de la session M : l'analyser, relire la branche `fix/expired-session-client` depuis la liaison (lecture seule), puis lui dire s'il peut fusionner. Changement sensible (connexion) : la session ne fusionne pas.
-2. Si le rapport n'est pas encore venu : lire l'état Git du dossier. Tant que `PASSATION.md` et `DECISIONS.md` sont modifiés sur `fix/session-refresh-cookies` (branche fusionnée), le prompt de LECTURE-3B n'a pas été exécuté. Son préambule commence par `git stash`, `git checkout main`, `git pull`, `git stash pop`, création de la branche, puis commit `docs: update handover` des deux fichiers tels quels.
+1. LECTURE-3B est en ligne (version `2b4bfcb`) mais les tests sur `main` sont rouges (test de déconnexion). Savoir d'abord si la déconnexion fonctionne pour Lionel en production. La session M a reçu un correctif à faire (déconnexion volontaire sans adresse de retour ni course) : attendre son rapport, relire, faire fusionner. Tant que `main` est rouge, ne lancer aucune autre tâche. Puis demander à Lionel le résultat de son essai de LECTURE-3B (voir « Tâche en cours ») et clore la session M.
+2. Ensuite : LECTURE-4 (rangée « Continuer le visionnage » et fiche d'une série), nouvelle session, la N. Le dossier local est resté sur la branche `fix/expired-session-client`, avec `PASSATION.md` et `DECISIONS.md` modifiés et non enregistrés : le préambule commence par `git stash`, `git checkout main`, `git pull`, `git stash pop`, création de la branche, puis commit `docs: update handover` des deux fichiers tels quels.
 
 ## Tâche en cours
 
-LECTURE-3B, session M, branche `fix/expired-session-client`, prompt remis le 2026-12-02. Changement sensible : l'orchestration relit, Lionel fusionne.
+LECTURE-3B, session M, branche `fix/expired-session-client`, pull request n° 18, tests GitHub verts. Relue par l'orchestration le 2026-12-02 : acceptée. En attente de la fusion par Lionel.
 
-- Cause du symptôme, établie par la session L : les demandes que le catalogue fait au serveur ne passent pas par le renouvellement de connexion du serveur. Quand la connexion a expiré, elles sont refusées, et aucun écran ne réagit à ce refus (une quarantaine d'appels hors admin).
-- Attendu : un seul point de passage pour ces demandes. Sur un refus, il renouvelle la connexion une fois, refait la demande, et si cela échoue il envoie à la page de connexion, qui ramène ensuite à l'endroit quitté. Même logique pour le lecteur quand la vidéo est refusée pour connexion expirée.
-- La page de connexion apprend à revenir à la page quittée, en n'acceptant qu'une adresse interne à LEON.
-- Hors périmètre : les écrans de l'admin (repris dans ADMIN), le serveur (contrôle des connexions, marge de 4 heures, renouvellement au chargement d'une page).
-- Contrôle après fusion par Lionel : navigation normale, connexion et déconnexion ; ouvrir une adresse de LEON en étant déconnecté, se connecter, vérifier qu'on arrive sur la page demandée. Puis, sur la durée : la télé ou un onglet laissés ouverts plus d'une heure affichent le catalogue sans rechargement.
+- Ce qui change : les 32 demandes que les écrans (hors admin) font à LEON passent par un seul point. Sur un refus pour connexion expirée, il renouvelle la connexion une fois (même si plusieurs demandes sont refusées en même temps), refait la demande, et en dernier recours envoie à la page de connexion, qui ramène ensuite à la page quittée. Le lecteur fait de même quand la vidéo est refusée. La page de connexion ne suit que les adresses internes à LEON.
+- Garde-fous ajoutés par la session et acceptés : si le service de connexion (Supabase) est injoignable, personne n'est éjecté vers la page de connexion ; et un même onglet n'y est pas renvoyé deux fois en cinq minutes, pour éviter tout aller-retour en boucle.
+- Vérifié par la session dans un vrai navigateur : connexion expirée puis catalogue affiché sans rechargement ni message, connexion révoquée puis passage par la page de connexion et retour sur la page quittée, lecteur refusé puis relancé.
+- Non vérifié : la télé Samsung, un vrai film en cours de lecture.
+- Contrôle après fusion par Lionel : naviguer normalement ; se déconnecter, ouvrir directement l'adresse `leon.direct/series`, se connecter, vérifier qu'on arrive sur les séries et non sur l'accueil ; vérifier la télé. Puis, sur la durée : la télé ou un onglet laissés ouverts plus d'une heure affichent le catalogue sans rechargement.
+- En cas de souci : bouton Revert de la pull request n° 18.
 
 ## Règles de production
 
@@ -68,7 +69,7 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | LECTURE-2 | Le lecteur face aux erreurs, pour des fichiers déjà prêts : arrêt rapide et message clair sur un morceau absent, patience sur une coupure passagère, un seul jeu de réglages, fin des messages de transcodage | Faite, fusionnée (pull request n° 15), en ligne (version `4ff135e`), essayée par Lionel le 2026-12-02 |
 | LECTURE-2B | Durée du film donnée par la liste de lecture, sans analyse du fichier d'origine à chaque lancement, et remise à zéro quand on enchaîne deux épisodes | Faite, fusionnée (pull request n° 16), en ligne (version `4e3614d`), essayée par Lionel le 2026-12-02 |
 | LECTURE-3A | Connexion expirée, côté serveur : le renouvellement fait au chargement d'une page renvoie la connexion complète au navigateur ; refus net des routes d'administration appelées sans connexion | Faite, fusionnée (pull request n° 17), en ligne (version `7ca9b38`) |
-| LECTURE-3B | Connexion expirée, côté navigateur : sur un refus du serveur, renouvellement automatique et nouvel essai, sinon retour à la page de connexion puis à l'endroit quitté. Positions de lecture toujours enregistrées. Les écrans de l'admin sont repris dans ADMIN | En cours, session M. L'orchestration relit, Lionel fusionne |
+| LECTURE-3B | Connexion expirée, côté navigateur : sur un refus du serveur, renouvellement automatique et nouvel essai, sinon retour à la page de connexion puis à l'endroit quitté. Positions de lecture toujours enregistrées. Les écrans de l'admin sont repris dans ADMIN | Fusionnée (pull request n° 18), en ligne (version `2b4bfcb`). Test de déconnexion rouge sur `main` : correctif en cours, session M |
 | LECTURE-4 | Rangée « Continuer le visionnage » : plus d'écran « Chargement… » avant un épisode, message si la série ne se charge pas | À faire. La session fusionne si les tests sont verts |
 | TRANSCODAGE (ex étape C) | Décodage HEVC par la puce graphique avec repli, pause quand quelqu'un regarde, plafond 1080p et débit maîtrisé, conversion HDR à valider, morceaux de 6 secondes pour les nouveaux films | À faire |
 | MÉNAGE (ex étape D) | Code jamais utilisé, restes de pCloud et du temps réel, puis inventaire du NAS en lecture seule (dossiers transcodés orphelins ou incomplets), vérification planifiée des disques | À faire |
@@ -92,7 +93,7 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | J | LECTURE-2 | Close le 2026-12-02 |
 | K | LECTURE-2B | Close le 2026-12-02 |
 | L | LECTURE-3A | Close le 2026-12-02 |
-| M | LECTURE-3B | Ouverte le 2026-12-02, prompt remis, rapport attendu |
+| M | LECTURE-3B | Ouverte le 2026-12-02. Travail fusionné, correctif de la déconnexion en cours (tests rouges sur `main`) |
 
 ## Points en suspens (décisions de Lionel)
 
@@ -134,7 +135,8 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 ## Défauts connus à planifier
 
 - Connexion, constats de la session L : si Supabase est injoignable, une page peut attendre jusqu'à 30 secondes pendant que le renouvellement réessaie (comportement de la bibliothèque). Si un très ancien jeton de renouvellement était rejoué longtemps après, Supabase révoquerait toute la connexion de l'appareil : cas non reproduit, à garder en tête si un appareil se déconnecte sans raison.
-- Page de connexion : elle ignore le paramètre de retour posé par le serveur et renvoie toujours à l'accueil après connexion. À traiter dans LECTURE-3B, en n'acceptant qu'une adresse interne à LEON.
+- Retour après connexion : quand le serveur renvoie une personne déconnectée vers la page de connexion, il ne garde que la page demandée, sans ses paramètres (par exemple une recherche). Petit défaut, à corriger dans une tâche qui touche au contrôle d'accès du serveur.
+- Cas limite connu : si le NAS ne joint plus Supabase alors que le navigateur le joint, LEON refuse une connexion pourtant valide. L'onglet fait alors un aller-retour par la page de connexion puis reste avec un catalogue vide, comme avant LECTURE-3B.
 - Lecteur, après LECTURE-2 : sur un morceau absent, le bouton « Réessayer » redonne le même message pendant une heure (la liste de lecture reste dans le cache du navigateur). Le délai d'attente du premier octet est passé de 30 à 15 secondes : si des disques en veille mettaient plus longtemps à répondre, le lecteur réessaierait de lui-même. Une connexion si lente qu'un morceau met plus de 30 secondes fait abandonner après une minute (délai inchangé).
 - Pour MÉNAGE : la documentation Cursor (`.cursor/rules/ffmpeg-streaming.mdc`, `.cursor/agents/streaming-specialist.md`) cite d'anciens réglages du lecteur, et la mesure de la qualité de connexion du lecteur ne sert plus à rien.
 - Accents, ce qui reste après ACCENTS (pour MÉNAGE) : le scanner, la file de transcodage, la suppression d'un média et le marquage « transcodé » recalculent chacun de leur côté le nom du dossier transcodé. Ils fonctionnent aujourd'hui parce qu'ils partent du nom tel qu'il est sur le disque ou en base. Si un chemin leur arrivait dans l'autre écriture, un film pourrait être transcodé une seconde fois à côté, ou une suppression ne rien supprimer sans le dire. À faire passer par la fonction partagée `lib/transcoded-dir.ts`. Aussi : l'aperçu de suppression ne regarde jamais le dossier des séries, et la route `app/api/hls/subtitles` ne passe pas par le contrôle général des chemins.
@@ -172,7 +174,7 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 
 ## Copies de travail conservées
 
-Aucune copie de travail. Le dossier local est resté sur la branche `fix/session-refresh-cookies`, fusionnée (voir « À faire en premier »). Des branches déjà fusionnées subsistent, en local ou sur GitHub (`fix/session-refresh-cookies`, `perf/player-duration-from-playlist`, `fix/player-ready-files`, `fix/accented-filenames`, `fix/playback-completion`, `perf/hls-segment-serving`, `feat/admin-invitations`, `feat/password-reset`, `ci/faster-e2e`, `ci/fix-e2e-runner`, `ci/post-deploy-check`, `feat/continue-watching-direct-resume`, `feat/update-when-idle`, `fix/api-auth`, `fix/playback-positions-per-user`, `fix/users-route-service-client`) : à supprimer dans MÉNAGE.
+Aucune copie de travail. Le dossier local est resté sur la branche `fix/expired-session-client` (voir « À faire en premier »). Des branches déjà fusionnées subsistent, en local ou sur GitHub (`fix/session-refresh-cookies`, `perf/player-duration-from-playlist`, `fix/player-ready-files`, `fix/accented-filenames`, `fix/playback-completion`, `perf/hls-segment-serving`, `feat/admin-invitations`, `feat/password-reset`, `ci/faster-e2e`, `ci/fix-e2e-runner`, `ci/post-deploy-check`, `feat/continue-watching-direct-resume`, `feat/update-when-idle`, `fix/api-auth`, `fix/playback-positions-per-user`, `fix/users-route-service-client`) : à supprimer dans MÉNAGE.
 
 ## Dossiers et accès nécessaires
 
@@ -197,13 +199,13 @@ Je reprends le projet LEON, ma plateforme de streaming personnelle, qui est EN P
 
 Demande l'accès au dossier /Users/lionelvernay/Documents/Cursor/LEON, puis lis PASSATION.md en entier et DECISIONS.md.
 
-État : audit et corrections faits le 2026-12-01 (NAS désengorgé, connexion obligatoire partout, inscription fermée, chiffrement forcé, reprise de lecture réparée et personnelle, circuit de livraison automatisé). Faits ensuite, tous en production : CONTINUER (reprise directe depuis « Continuer le visionnage »), TESTS-RAPIDES (tests en 3 min 30) et le chantier INVITATIONS au complet (courriels envoyés par Resend au nom de LEON, « Mot de passe oublié », page « Choisissez votre mot de passe », invitation d'une personne depuis l'admin, liens valables 24 heures). J'ai essayé moi-même les parcours réels le 2026-12-02 : tout fonctionne. Version en service : 7ca9b38, à vérifier sur https://leon.direct/api/health.
+État : audit et corrections faits le 2026-12-01 (NAS désengorgé, connexion obligatoire partout, inscription fermée, chiffrement forcé, reprise de lecture réparée et personnelle, circuit de livraison automatisé). Faits ensuite, tous en production : CONTINUER (reprise directe depuis « Continuer le visionnage »), TESTS-RAPIDES (tests en 3 min 30) et le chantier INVITATIONS au complet (courriels envoyés par Resend au nom de LEON, « Mot de passe oublié », page « Choisissez votre mot de passe », invitation d'une personne depuis l'admin, liens valables 24 heures). J'ai essayé moi-même les parcours réels le 2026-12-02 : tout fonctionne. Version en service : 2b4bfcb, à vérifier sur https://leon.direct/api/health.
 
 LECTURE est cadrée et découpée en quatre tâches (LECTURE-1 à LECTURE-4, voir le plan de la passation). LECTURE-1 est faite, en ligne et essayée par moi. Deux défauts anciens, découverts pendant l'essai, sont corrigés, en ligne et essayés eux aussi : un film regardé jusqu'au générique redémarrait presque à la fin (FIN-DE-LECTURE), et 34 films à nom accentué ne démarraient pas (ACCENTS). Version en service : f3322cc.
 
-LECTURE-2 (le lecteur face aux erreurs) et LECTURE-2B (durée du film sans analyse du fichier d'origine) sont faites, en ligne et essayées par moi. LECTURE-3 (connexion expirée) est découpée en deux. LECTURE-3A (côté serveur) est faite et en ligne. La session M est ouverte pour LECTURE-3B (côté navigateur) : le prompt m'a été remis le 2026-12-02. C'est elle qui doit guérir le catalogue vide quand la connexion a expiré. Les sessions A à L sont closes.
+LECTURE-2 (le lecteur face aux erreurs) et LECTURE-2B (durée du film sans analyse du fichier d'origine) sont faites, en ligne et essayées par moi. LECTURE-3 (connexion expirée) est découpée en deux. LECTURE-3A (côté serveur) est faite et en ligne. LECTURE-3B (côté navigateur) est livrée par la session M dans la pull request n° 18, relue et acceptée : je l'ai fusionnée, elle est en ligne (version 2b4bfcb), mais le test automatique de déconnexion est rouge depuis : la session M prépare un correctif. Les sessions A à L sont closes, la M est à clore après ce correctif et mon essai. Ensuite viendra LECTURE-4, avec la session N.
 
-À faire en premier : suis la section « À faire en premier » de la passation. Si je te colle le rapport de la session M, analyse-le et relis la branche fix/expired-session-client avant que je fusionne (changement sensible). Ne me demande rien sur les fichiers de suivi.
+À faire en premier : suis la section « À faire en premier » de la passation. Ne me demande rien sur les fichiers de suivi.
 
 Points qui m'attendent, sans rien bloquer : l'essai sur la télé Samsung (connexion obligatoire et rangée « Continuer le visionnage »), la validation de l'admin en 4 entrées avant sa maquette, l'accord de principe sur le ménage du code.
 
