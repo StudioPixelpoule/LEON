@@ -6,6 +6,10 @@
  * (hardware.encoderArgs) and the HLS settings stay the same. The picture size
  * depends on the source only: wider than MAX_OUTPUT_WIDTH, it is scaled down
  * (by the GPU on VAAPI paths); otherwise it is kept.
+ *
+ * PQ HDR sources (TRANSCODAGE-5) get their colours tone-mapped to SDR BT.709:
+ * on the GPU through OpenCL first, then on the CPU. Every other source keeps
+ * exactly the paths it had before.
  */
 
 import type { HardwareAcceleration } from '../hardware-detection'
@@ -27,6 +31,76 @@ export type VideoPathId =
   | 'vaapi-hevc-cpu-decode'
   | 'vaapi-gpu-decode'
   | 'software-filter'
+  | 'vaapi-hdr-opencl-tonemap'
+  | 'vaapi-hdr-cpu-tonemap'
+
+/**
+ * Transfer characteristic of HDR10, HDR10+ and Dolby Vision with an HDR10
+ * base layer (ffprobe's `color_transfer`). HLG (`arib-std-b67`) is not
+ * tone-mapped: it is converted like any other file.
+ */
+export const PQ_TRANSFER = 'smpte2084'
+
+/** True when ffprobe's color_transfer says PQ HDR. */
+export function isPqTransfer(transfer: string | undefined): boolean {
+  return typeof transfer === 'string' && transfer.trim().toLowerCase() === PQ_TRANSFER
+}
+
+/*
+ * HDR tone mapping chains, as validated on the NAS on 2026-12-03 (Dune 2,
+ * HEVC 10-bit, 3840 wide, PQ). Keep them as they are: each piece was probed.
+ */
+
+/**
+ * GPU chain: VAAPI decode, VAAPI scale to 10-bit P010, frames mapped to
+ * OpenCL (shared memory, no copy), hable tone mapping to BT.709 in NV12, then
+ * mapped back to VAAPI for the encoder. Needs the Intel OpenCL driver
+ * (intel-opencl-icd) next to the full VAAPI driver.
+ */
+const HDR_OPENCL_DECODER_ARGS = [
+  '-init_hw_device', VAAPI_DEVICE,
+  '-init_hw_device', 'opencl=ocl@va',
+  '-filter_hw_device', 'ocl',
+  '-hwaccel', 'vaapi',
+  '-hwaccel_device', 'va',
+  '-hwaccel_output_format', 'vaapi',
+]
+
+const HDR_OPENCL_TONEMAP =
+  'hwmap=derive_device=opencl,' +
+  'tonemap_opencl=tonemap=hable:desat=0:t=bt709:m=bt709:p=bt709:format=nv12,' +
+  'hwmap=derive_device=vaapi:reverse=1'
+
+/**
+ * CPU chain: CPU decode, zscale to linear light, hable tone mapping, back to
+ * BT.709 limited range, then uploaded to the GPU encoder.
+ */
+const HDR_CPU_DECODER_ARGS = ['-init_hw_device', VAAPI_DEVICE, '-filter_hw_device', 'va']
+
+const HDR_CPU_TONEMAP =
+  'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,' +
+  'tonemap=tonemap=hable:desat=0,' +
+  'zscale=t=bt709:m=bt709:r=tv,format=yuv420p,format=nv12,hwupload'
+
+function hdrOpenclPath(cap: boolean, capNote: string): VideoPath {
+  const scale = cap ? `scale_vaapi=w=${MAX_OUTPUT_WIDTH}:h=-2:format=p010` : 'scale_vaapi=format=p010'
+  return {
+    id: 'vaapi-hdr-opencl-tonemap',
+    description: `HDR (PQ): GPU decode + OpenCL tone mapping + GPU encode${capNote}`,
+    decoderArgs: [...HDR_OPENCL_DECODER_ARGS],
+    videoFilter: `${scale},${HDR_OPENCL_TONEMAP}`,
+  }
+}
+
+function hdrCpuPath(cap: boolean, capNote: string): VideoPath {
+  const scale = cap ? `zscale=w=${MAX_OUTPUT_WIDTH}:h=-2,` : ''
+  return {
+    id: 'vaapi-hdr-cpu-tonemap',
+    description: `HDR (PQ): CPU decode + CPU tone mapping + GPU encode${capNote}`,
+    decoderArgs: [...HDR_CPU_DECODER_ARGS],
+    videoFilter: `${scale}${HDR_CPU_TONEMAP}`,
+  }
+}
 
 export interface VideoPath {
   id: VideoPathId
@@ -49,6 +123,12 @@ export interface VideoPathInput {
    * Unknown (undefined) keeps the source size.
    */
   sourceWidth?: number
+  /**
+   * color_transfer of the first video stream, as reported by ffprobe.
+   * Only PQ (smpte2084) changes the paths; anything else, or nothing, keeps
+   * today's paths.
+   */
+  sourceTransfer?: string
 }
 
 export function isHevcCodec(codec: string): boolean {
@@ -61,12 +141,21 @@ export function exceedsMaxOutputWidth(width: number | undefined): boolean {
 }
 
 /**
- * Decode paths to try, first to last. Every list has at least one entry;
- * the last one is the path that was used before GPU HEVC decoding existed.
+ * Decode paths to try, first to last. Every list has at least one entry.
+ * For a file that is not PQ HDR, the last one is the path that was used
+ * before GPU HEVC decoding existed.
  */
 export function selectVideoPaths(input: VideoPathInput): VideoPath[] {
   const cap = exceedsMaxOutputWidth(input.sourceWidth)
   const capNote = cap ? `, scaled to ${MAX_OUTPUT_WIDTH} wide` : ''
+
+  if (input.acceleration === 'vaapi' && isPqTransfer(input.sourceTransfer)) {
+    // HEVC: the GPU decodes it, so the whole chain can stay on the GPU.
+    // Other codecs (AV1 above all, which this GPU cannot decode): CPU only.
+    return isHevcCodec(input.sourceCodec)
+      ? [hdrOpenclPath(cap, capNote), hdrCpuPath(cap, capNote)]
+      : [hdrCpuPath(cap, capNote)]
+  }
 
   if (input.acceleration !== 'vaapi') {
     // Never used in production (the NAS has VAAPI); the cap is not validated here.

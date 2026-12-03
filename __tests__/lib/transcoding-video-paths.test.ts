@@ -12,7 +12,7 @@ import {
   exceedsMaxOutputWidth,
   MAX_OUTPUT_WIDTH,
 } from '@/lib/transcoding/video-paths'
-import type { VideoPath } from '@/lib/transcoding/video-paths'
+import type { VideoPath, VideoPathId } from '@/lib/transcoding/video-paths'
 import { FFmpegExitError, TranscodeAbortedError } from '@/lib/transcoding/errors'
 
 const VAAPI_DECODER_ARGS = ['-hwaccel', 'vaapi', '-hwaccel_device', '/dev/dri/renderD128', '-hwaccel_output_format', 'vaapi']
@@ -73,13 +73,14 @@ describe('selectVideoPaths', () => {
 
 describe('selectVideoPaths: 1080p cap (TRANSCODAGE-3)', () => {
   // Filters validated on the NAS on 2026-12-03 (software-filter excepted).
-  const CAPPED = {
+  // Only the paths that existed before HDR support (TRANSCODAGE-5).
+  const CAPPED: Partial<Record<VideoPathId, string>> = {
     'vaapi-hevc-gpu-decode': 'scale_vaapi=w=1920:h=-2:format=nv12',
     'vaapi-hevc-cpu-decode': 'format=nv12,hwupload,scale_vaapi=w=1920:h=-2:format=nv12',
     'vaapi-gpu-decode': 'format=nv12|vaapi,hwupload,scale_vaapi=w=1920:h=-2:format=nv12',
     'software-filter': 'scale=1920:-2,format=yuv420p',
   }
-  const TODAY = {
+  const TODAY: Partial<Record<VideoPathId, string>> = {
     'vaapi-hevc-gpu-decode': 'scale_vaapi=format=nv12',
     'vaapi-hevc-cpu-decode': 'format=nv12,hwupload',
     'vaapi-gpu-decode': 'format=nv12|vaapi,hwupload',

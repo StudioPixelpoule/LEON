@@ -64,9 +64,17 @@ ENV TRANSCODED_DIR=/leon/transcoded
 RUN grep -q '^Components: main$' /etc/apt/sources.list.d/debian.sources \
     && sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources \
     && grep -q '^Components: main non-free$' /etc/apt/sources.list.d/debian.sources
+
+# Intel OpenCL driver (intel-opencl-icd, from Debian's main component, with the
+# ocl-icd loader): HDR tone mapping on the GPU (tonemap_opencl, frames shared
+# with VAAPI through hwmap). Probed on the NAS on 2026-12-03: without it,
+# OpenCL reports "No such device"; with it, the HD Graphics 500 is found and
+# the full GPU chain runs on Dune 2 (4K HDR). See TRANSCODAGE-5 in DECISIONS.md.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     intel-media-va-driver-non-free \
+    intel-opencl-icd \
+    ocl-icd-libopencl1 \
     libva-drm2 \
     libva2 \
     vainfo \
@@ -74,6 +82,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     # Dépendances pour sharp (optimisation images Next.js)
     libvips-dev \
     && rm -rf /var/lib/apt/lists/*
+
+# Fail the build, rather than ship an image that silently converts HDR films on
+# the CPU only, if the Intel OpenCL driver is not registered with the loader
+# or if FFmpeg lacks a filter of the HDR chains (GPU: hwmap, tonemap_opencl;
+# CPU fallback: zscale, tonemap).
+RUN test -s /etc/OpenCL/vendors/intel.icd \
+    && dpkg-query -W -f='${Status}\n' intel-opencl-icd ocl-icd-libopencl1 | grep -c '^install ok installed$' | grep -qx 2 \
+    && ffmpeg -hide_banner -filters > /tmp/ffmpeg-filters.txt \
+    && for f in hwmap tonemap_opencl zscale tonemap; do grep -q " $f " /tmp/ffmpeg-filters.txt || { echo "FFmpeg filter missing: $f"; exit 1; }; done \
+    && rm /tmp/ffmpeg-filters.txt
 
 # Installer sharp pour l'optimisation d'images Next.js en mode standalone
 RUN npm install --os=linux --cpu=x64 sharp
