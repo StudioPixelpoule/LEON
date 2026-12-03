@@ -7,7 +7,7 @@ import { stat } from 'fs/promises'
 import path from 'path'
 import crypto from 'crypto'
 import type { TranscodeJob } from './types'
-import { getOutputDir, isAlreadyTranscoded } from './media-scanner'
+import { getOutputDir, findCompletedTranscodedDir } from './media-scanner'
 
 /** Contexte partagé de la queue (état mutable du service) */
 export interface QueueContext {
@@ -72,13 +72,15 @@ export async function addToQueue(
     return null
   }
 
-  const outputDir = getOutputDir(filepath)
-
-  // Vérification transcodage existant sur disque
-  if (await isAlreadyTranscoded(outputDir)) {
-    console.log(`[TRANSCODE] Fichier déjà transcodé (sur disque): ${filename}`)
+  // Finished transcode on disk, whatever the Unicode form of its folder name
+  const existingDir = await findCompletedTranscodedDir(filepath)
+  if (existingDir) {
+    console.log(`[TRANSCODE] Already transcoded (on disk): ${filename} → ${existingDir}`)
     return null
   }
+
+  // A new transcode always writes where getOutputDir says
+  const outputDir = getOutputDir(filepath)
 
   // Obtenir les stats du fichier
   let fileSize = 0

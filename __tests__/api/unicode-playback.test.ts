@@ -358,6 +358,53 @@ describe('GET /api/hls/subtitles', () => {
     expect(response.status).toBeGreaterThanOrEqual(400)
     expect(env.diskCalls).not.toContain('readFile')
   })
+
+  it.each([
+    ['system file', '/etc/passwd'],
+    ['outside the media roots', '/home/user/film.mkv'],
+  ])('refuses a path outside the allowed folders (%s), without touching the disk', async (_label, mediaPath) => {
+    const response = await hlsSubtitlesGet(request('/api/hls/subtitles', { path: mediaPath, file: 'sub_fre_0.vtt' }))
+    const body: { error?: string } = await response.json()
+
+    expect(response.status).toBe(400)
+    expect(body.error).toBeTruthy()
+    expect(env.diskCalls).toEqual([])
+  })
+
+  it.each([
+    'secret.vtt',
+    'sub_fre_0.srt',
+    'sub_fre_x.vtt',
+    'sub_fre_0.vtt.bak',
+    'sub_.vtt',
+    'sub_fre_0',
+    'dir/sub_fre_0.vtt',
+    'sub_fre/../0.vtt',
+    'sub_fr e_0.vtt',
+  ])('refuses a file name the transcoder never writes: %s', async (file) => {
+    addTranscode(KIKI_DIR_FROM_NFD)
+    env.files.set(`${KIKI_DIR_FROM_NFD}/${file}`, Buffer.from('secret'))
+    const response = await hlsSubtitlesGet(request('/api/hls/subtitles', { path: KIKI_NFD, file }))
+
+    expect(response.status).toBe(400)
+    expect(env.diskCalls).not.toContain('readFile')
+  })
+
+  it.each(['sub_eng_12.vtt', 'sub_und_0.vtt', 'sub_pt-BR_3.vtt'])('serves a file name the transcoder writes: %s', async (file) => {
+    addTranscode(KIKI_DIR_FROM_NFD)
+    env.files.set(`${KIKI_DIR_FROM_NFD}/${file}`, Buffer.from(VTT))
+    const response = await hlsSubtitlesGet(request('/api/hls/subtitles', { path: KIKI_NFD, file }))
+
+    expect(response.status).toBe(200)
+  })
+
+  it('is cached privately, like the playlists', async () => {
+    addTranscode(KIKI_DIR_FROM_NFD)
+    const response = await hlsSubtitlesGet(request('/api/hls/subtitles', { path: KIKI_NFD, file: 'sub_fre_0.vtt' }))
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Cache-Control')).toBe('private, max-age=3600')
+  })
 })
 
 describe('GET /api/media-info', () => {

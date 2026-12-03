@@ -9,8 +9,16 @@ import { readFile } from 'fs/promises'
 import { existsSync } from 'fs'
 import path from 'path'
 import { findTranscodedDir } from '@/lib/transcoded-dir'
+import { validateMediaPath } from '@/lib/path-validator'
 
 export const dynamic = 'force-dynamic'
+
+/**
+ * Exact shape of the subtitle files written by
+ * lib/transcoding/ffmpeg-executor.ts: sub_<language>_<index>.vtt, no folder.
+ * The language comes from the stream tags (ISO 639 code, "und" when absent).
+ */
+const VTT_FILE_NAME = /^sub_[A-Za-z0-9_-]+_\d+\.vtt$/
 
 export async function GET(request: NextRequest) {
   // Signed-in users only. Media route: a verified session keeps playing
@@ -21,15 +29,29 @@ export async function GET(request: NextRequest) {
   }
 
   const searchParams = request.nextUrl.searchParams
-  const filepath = searchParams.get('path')
+  const filepathRaw = searchParams.get('path')
   const vttFile = searchParams.get('file') // ex: sub_fre_0.vtt
   
-  if (!filepath) {
+  if (!filepathRaw) {
     return NextResponse.json({ error: 'Chemin manquant' }, { status: 400 })
   }
   
   if (!vttFile) {
     return NextResponse.json({ error: 'Fichier VTT manquant' }, { status: 400 })
+  }
+
+  // Same path check as /api/hls: allowed roots only, no disk access (the
+  // source file is never opened here).
+  const pathValidation = validateMediaPath(filepathRaw, { checkDisk: false })
+  if (!pathValidation.valid || !pathValidation.normalized) {
+    console.error('[SUBTITLES] Invalid path:', pathValidation.error)
+    return NextResponse.json({ error: pathValidation.error || 'Chemin invalide' }, { status: 400 })
+  }
+  const filepath = pathValidation.normalized
+
+  // Only a file name the transcoder writes, never a path
+  if (!VTT_FILE_NAME.test(vttFile)) {
+    return NextResponse.json({ error: 'Fichier invalide' }, { status: 400 })
   }
   
   // Finished transcodes only, under any Unicode form of the file name
@@ -37,11 +59,6 @@ export async function GET(request: NextRequest) {
   
   if (!preTranscodedDir) {
     return NextResponse.json({ error: 'Fichier non pré-transcodé' }, { status: 404 })
-  }
-  
-  // Sécurité : s'assurer que le fichier est bien un .vtt et pas un chemin malicieux
-  if (!vttFile.endsWith('.vtt') || vttFile.includes('..') || vttFile.includes('/')) {
-    return NextResponse.json({ error: 'Fichier invalide' }, { status: 400 })
   }
   
   const vttPath = path.join(preTranscodedDir, vttFile)
@@ -58,7 +75,8 @@ export async function GET(request: NextRequest) {
     return new NextResponse(vttContent, {
       headers: {
         'Content-Type': 'text/vtt; charset=utf-8',
-        'Cache-Control': 'public, max-age=31536000', // Cache long car fichier statique
+        // Private like the playlists: served from a finished transcode only
+        'Cache-Control': 'private, max-age=3600',
         'X-Pre-Transcoded': 'true',
       }
     })

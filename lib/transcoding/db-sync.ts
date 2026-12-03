@@ -4,7 +4,7 @@
  */
 
 import path from 'path'
-import { getOutputDir, isAlreadyTranscoded } from './media-scanner'
+import { findCompletedTranscodedDir } from './media-scanner'
 import { invalidateMediaCaches } from '../cache-invalidation'
 
 /**
@@ -197,8 +197,7 @@ export async function syncTranscodedStatus(): Promise<number> {
     if (untranscodedMedia) {
       for (const media of untranscodedMedia) {
         if (!media.pcloud_fileid) continue
-        const outputDir = getOutputDir(media.pcloud_fileid)
-        if (await isAlreadyTranscoded(outputDir)) {
+        if (await findCompletedTranscodedDir(media.pcloud_fileid)) {
           await supabase
             .from('media')
             .update({ is_transcoded: true })
@@ -217,8 +216,7 @@ export async function syncTranscodedStatus(): Promise<number> {
     if (untranscodedEpisodes) {
       for (const ep of untranscodedEpisodes) {
         if (!ep.filepath) continue
-        const outputDir = getOutputDir(ep.filepath)
-        if (await isAlreadyTranscoded(outputDir)) {
+        if (await findCompletedTranscodedDir(ep.filepath)) {
           await supabase
             .from('episodes')
             .update({ is_transcoded: true })

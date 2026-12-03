@@ -22,7 +22,10 @@ import {
   type TranscodeJob, type TranscodeStats
 } from './types'
 import { loadQueueState, saveQueueState } from './state-manager'
-import { scanMediaDirectory, getOutputDir, isAlreadyTranscoded } from './media-scanner'
+import {
+  scanMediaDirectory, getOutputDir, isAlreadyTranscoded,
+  findCompletedTranscodedDir, findExistingTranscodedDir
+} from './media-scanner'
 import { cleanupInProgress } from './cleanup-service'
 import { cleanupIncomplete as cleanupIncompleteService } from './cleanup-service'
 import { markAsTranscoded, syncTranscodedStatus as syncTranscodedStatusService } from './db-sync'
@@ -198,10 +201,12 @@ class TranscodingService {
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i]
-      const outputDir = getOutputDir(file.filepath)
-
-      if (await isAlreadyTranscoded(outputDir)) continue
+      // Finished under any Unicode form of its name: not queued again
+      if (await findCompletedTranscodedDir(file.filepath)) continue
       if (this.queue.some(j => j.filepath === file.filepath)) continue
+
+      // A new transcode always writes where getOutputDir says
+      const outputDir = getOutputDir(file.filepath)
 
       const job: TranscodeJob = {
         id: crypto.randomUUID(),
@@ -246,10 +251,8 @@ class TranscodingService {
   }
 
   async getTranscodedPath(originalPath: string): Promise<string | null> {
-    const outputDir = getOutputDir(originalPath)
-    const playlistPath = path.join(outputDir, 'playlist.m3u8')
-    if (await isAlreadyTranscoded(outputDir)) return playlistPath
-    return null
+    const outputDir = await findCompletedTranscodedDir(originalPath)
+    return outputDir ? path.join(outputDir, 'playlist.m3u8') : null
   }
 
   /** Remove incomplete transcodes, never the directory of an active conversion. */
@@ -559,8 +562,16 @@ class TranscodingService {
 
   // ─── Nettoyage fichiers transcodés ──────────────────────────────────────
 
+  /**
+   * Remove the transcoded folder of a media, found under any Unicode form of
+   * its name. Only that folder is removed; nothing happens when there is none.
+   */
   async cleanupTranscoded(filepath: string): Promise<boolean> {
-    const outputDir = getOutputDir(filepath)
+    const outputDir = findExistingTranscodedDir(filepath)
+    if (!outputDir) {
+      console.log(`[TRANSCODE] No transcoded folder to clean up for: ${path.basename(filepath)}`)
+      return true
+    }
     try {
       await rm(outputDir, { recursive: true, force: true })
       invalidateTranscodedCache()

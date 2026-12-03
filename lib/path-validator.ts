@@ -200,13 +200,3 @@ export function escapeShellArg(arg: string): string {
 export function isPathAllowed(filepath: string): boolean {
   return validateMediaPath(filepath, { checkDisk: false }).valid
 }
-
-/**
- * Obtenir le nom de fichier sécurisé depuis un chemin
- * Retourne uniquement le basename sans caractères dangereux
- */
-export function getSafeFilename(filepath: string): string {
-  const basename = path.basename(filepath)
-  // Supprimer les caractères potentiellement dangereux
-  return basename.replace(/[^a-zA-Z0-9àâäéèêëïîôùûüç\s\-_.()[\]]/gi, '_')
-}

@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { validateMediaPath, isPathAllowed, getSafeFilename } from '@/lib/path-validator'
+import { validateMediaPath, isPathAllowed } from '@/lib/path-validator'
 
 describe('validateMediaPath', () => {
   // Chemins valides
@@ -100,17 +100,5 @@ describe('isPathAllowed', () => {
 
   it('retourne false pour chemin interdit', () => {
     expect(isPathAllowed('/etc/passwd')).toBe(false)
-  })
-})
-
-describe('getSafeFilename', () => {
-  it('extrait le nom de fichier', () => {
-    expect(getSafeFilename('/leon/media/films/test.mp4')).toBe('test.mp4')
-  })
-
-  it('nettoie les caractères dangereux', () => {
-    const result = getSafeFilename('/leon/media/films/te;st&file.mp4')
-    expect(result).not.toContain(';')
-    expect(result).not.toContain('&')
   })
 })
