@@ -2,10 +2,11 @@
  * Service de nettoyage des transcodages incomplets/interrompus
  */
 
-import { readdir, readFile, writeFile, rm } from 'fs/promises'
+import { readdir, writeFile, rm } from 'fs/promises'
 import { existsSync } from 'fs'
 import path from 'path'
 import { TRANSCODED_DIR } from './types'
+import { checkTranscodeCompleteness } from './completeness'
 
 /**
  * Nettoyer les transcodages en cours (interrompus au démarrage)
@@ -43,11 +44,34 @@ export async function cleanupInProgress(): Promise<number> {
   }
 }
 
+/** Options of cleanupIncomplete. */
+export interface CleanupIncompleteOptions {
+  /**
+   * True for the output directory of a conversion the transcoding service is
+   * running or holding (frozen while somebody watches). Asked for each
+   * directory at the moment it is examined, so a job started meanwhile counts.
+   */
+  isActiveOutputDir: (dirPath: string) => boolean
+  /** Root of the transcoded files. Defaults to TRANSCODED_DIR; set by tests. */
+  transcodedDir?: string
+}
+
 /**
- * Nettoyer les transcodages incomplets
- * Supprime les dossiers avec .transcoding ou qui n'ont pas assez de segments
+ * Remove incomplete transcodes (admin action "cleanup-incomplete").
+ *
+ * For every directory of films and of series episodes:
+ * - output directory of an active conversion: never touched, counted as kept;
+ * - .transcoding without an active conversion (left by a crash): removed;
+ * - .done: kept, its content is not read;
+ * - otherwise: kept and marked .done when complete (see completeness.ts),
+ *   removed when not.
+ *
+ * @returns names of the removed and kept directories ("series/" prefix for episodes)
  */
-export async function cleanupIncomplete(): Promise<{ cleaned: string[], kept: string[] }> {
+export async function cleanupIncomplete(
+  options: CleanupIncompleteOptions
+): Promise<{ cleaned: string[], kept: string[] }> {
+  const { isActiveOutputDir, transcodedDir = TRANSCODED_DIR } = options
   const cleaned: string[] = []
   const kept: string[] = []
 
@@ -60,66 +84,46 @@ export async function cleanupIncomplete(): Promise<{ cleaned: string[], kept: st
       if (!entry.isDirectory()) continue
       if (entry.name === 'series' && prefix === '') continue
 
+      const name = prefix + entry.name
       const dirPath = path.join(baseDir, entry.name)
+
+      if (isActiveOutputDir(dirPath)) {
+        console.log(`[TRANSCODE] Cleanup: kept ${name} (conversion in progress)`)
+        kept.push(name)
+        continue
+      }
+
+      if (existsSync(path.join(dirPath, '.transcoding'))) {
+        console.log(`[TRANSCODE] Cleanup: removing ${name} (interrupted conversion, no active job)`)
+        await rm(dirPath, { recursive: true, force: true })
+        cleaned.push(name)
+        continue
+      }
+
       const donePath = path.join(dirPath, '.done')
-      const transcodingPath = path.join(dirPath, '.transcoding')
-      const masterPlaylistPath = path.join(dirPath, 'playlist.m3u8')
-      const videoPlaylistPath = path.join(dirPath, 'video.m3u8')
-      const streamPlaylistPath = path.join(dirPath, 'stream_0.m3u8')
-
-      // Si .transcoding existe, transcodage interrompu - supprimer
-      if (existsSync(transcodingPath)) {
-        console.log(`[TRANSCODE] Suppression transcodage interrompu: ${prefix}${entry.name}`)
-        await rm(dirPath, { recursive: true, force: true })
-        cleaned.push(prefix + entry.name)
-        continue
-      }
-
-      // Si .done existe, garder
       if (existsSync(donePath)) {
-        kept.push(prefix + entry.name)
+        kept.push(name)
         continue
       }
 
-      // Compter les segments (tous formats)
-      const files = await readdir(dirPath)
-      const oldSegments = files.filter(f => f.match(/^segment\d+\.ts$/)).length
-      const videoSegments = files.filter(f => f.match(/^video_segment\d+\.ts$/)).length
-      const segmentCount = oldSegments + videoSegments
-
-      // Vérifier si le playlist est complet
-      let playlistComplete = false
-      const playlistToCheck = existsSync(videoPlaylistPath) ? videoPlaylistPath :
-                              existsSync(streamPlaylistPath) ? streamPlaylistPath :
-                              existsSync(masterPlaylistPath) ? masterPlaylistPath : null
-
-      if (playlistToCheck) {
-        try {
-          const content = await readFile(playlistToCheck, 'utf-8')
-          playlistComplete = content.includes('#EXT-X-ENDLIST')
-        } catch (error) {
-          console.error('[TRANSCODE] Erreur lecture playlist:', error instanceof Error ? error.message : error)
-        }
-      }
-
-      if (segmentCount < 10 || !playlistComplete) {
-        console.log(`[TRANSCODE] Suppression transcodage incomplet: ${prefix}${entry.name} (${segmentCount} segments, playlist: ${playlistComplete})`)
-        await rm(dirPath, { recursive: true, force: true })
-        cleaned.push(prefix + entry.name)
-      } else {
-        console.log(`[TRANSCODE] Création .done pour: ${prefix}${entry.name} (${segmentCount} segments)`)
+      const { complete, reason } = await checkTranscodeCompleteness(dirPath)
+      if (complete) {
+        console.log(`[TRANSCODE] Cleanup: marking ${name} as done (${reason})`)
         await writeFile(donePath, new Date().toISOString())
-        kept.push(prefix + entry.name)
+        kept.push(name)
+      } else {
+        console.log(`[TRANSCODE] Cleanup: removing ${name} (incomplete: ${reason})`)
+        await rm(dirPath, { recursive: true, force: true })
+        cleaned.push(name)
       }
     }
   }
 
   try {
-    await scanDir(TRANSCODED_DIR)
-    const seriesDir = path.join(TRANSCODED_DIR, 'series')
-    await scanDir(seriesDir, 'series/')
+    await scanDir(transcodedDir)
+    await scanDir(path.join(transcodedDir, 'series'), 'series/')
   } catch (error) {
-    console.error('[TRANSCODE] Erreur cleanup incomplets:', error)
+    console.error('[TRANSCODE] Cleanup of incomplete transcodes failed:', error)
   }
 
   return { cleaned, kept }

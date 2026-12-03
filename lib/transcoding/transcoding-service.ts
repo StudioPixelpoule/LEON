@@ -252,8 +252,18 @@ class TranscodingService {
     return null
   }
 
+  /** Remove incomplete transcodes, never the directory of an active conversion. */
   async cleanupIncomplete(): Promise<{ cleaned: string[], kept: string[] }> {
-    return cleanupIncompleteService()
+    return cleanupIncompleteService({
+      // Read live: a job that starts during the cleanup is protected too.
+      isActiveOutputDir: (dirPath) => {
+        const target = path.resolve(dirPath)
+        for (const job of this.activeJobs.values()) {
+          if (path.resolve(job.outputDir) === target) return true
+        }
+        return false
+      }
+    })
   }
 
   async syncTranscodedStatus(): Promise<number> {

@@ -3,11 +3,12 @@
  * Scan films + séries, vérification de transcodage existant
  */
 
-import { readdir, stat, readFile, writeFile, access } from 'fs/promises'
+import { readdir, stat, writeFile, access } from 'fs/promises'
 import { existsSync } from 'fs'
 import path from 'path'
 import { TRANSCODED_DIR, MEDIA_DIR, SERIES_DIR, VIDEO_EXTENSIONS } from './types'
 import type { ScannedMediaFile } from './types'
+import { checkTranscodeCompleteness } from './completeness'
 
 /**
  * Obtenir le répertoire de sortie pour un fichier
@@ -31,6 +32,7 @@ export function getOutputDir(filepath: string): string {
  * Vérifier si un fichier est déjà transcodé
  * Supporte l'ancien format (playlist.m3u8) et le nouveau format (stream_0.m3u8 + master.m3u8)
  * Retourne false si .transcoding existe (transcodage interrompu)
+ * Without .done, the directory is judged by checkTranscodeCompleteness.
  */
 export async function isAlreadyTranscoded(outputDir: string): Promise<boolean> {
   const donePath = path.join(outputDir, '.done')
@@ -46,38 +48,18 @@ export async function isAlreadyTranscoded(outputDir: string): Promise<boolean> {
     return true
   }
 
-  // Trouver une playlist (ancien ou nouveau format)
-  const videoPlaylistPath = path.join(outputDir, 'video.m3u8')
-  const newPlaylistPath = path.join(outputDir, 'stream_0.m3u8')
-  const oldPlaylistPath = path.join(outputDir, 'playlist.m3u8')
+  // No marker: a finished conversion (playlists ended, every segment on
+  // disk) gets its .done, whatever the number or the duration of its segments.
+  const { complete, reason } = await checkTranscodeCompleteness(outputDir)
+  if (!complete) return false
 
-  const playlistPath = existsSync(videoPlaylistPath) ? videoPlaylistPath :
-                       existsSync(newPlaylistPath) ? newPlaylistPath :
-                       existsSync(oldPlaylistPath) ? oldPlaylistPath : null
-
-  if (!playlistPath) {
-    return false
-  }
-
-  // Vérification approfondie : playlist + segments suffisants
   try {
-    const playlistContent = await readFile(playlistPath, 'utf-8')
-    if (playlistContent.includes('#EXT-X-ENDLIST')) {
-      const oldSegments = (playlistContent.match(/segment\d+\.ts/g) || []).length
-      const newSegments = (playlistContent.match(/stream_\d+_segment\d+\.ts/g) || []).length
-      const segmentCount = oldSegments + newSegments
-
-      if (segmentCount >= 10) {
-        console.log(`[TRANSCODE] Création .done pour ${outputDir} (${segmentCount} segments détectés)`)
-        await writeFile(donePath, new Date().toISOString())
-        return true
-      }
-    }
+    await writeFile(donePath, new Date().toISOString())
+    console.log(`[TRANSCODE] .done created for ${outputDir} (${reason})`)
   } catch (error) {
-    console.error(`[TRANSCODE] Erreur lecture playlist ${playlistPath}:`, error)
+    console.error(`[TRANSCODE] Could not create .done for ${outputDir}:`, error)
   }
-
-  return false
+  return true
 }
 
 /**
