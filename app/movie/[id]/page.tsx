@@ -185,7 +185,9 @@ export default async function MovieDetailPage({ params }: PageProps) {
                 )}
                 <div className={styles.actorInfo}>
                   <p className={styles.actorName}>{actor.name}</p>
-                  <p className={styles.characterName}>{actor.character}</p>
+                  <p className={styles.characterName} title={actor.character || undefined}>
+                    {actor.character}
+                  </p>
                 </div>
               </div>
             ))}

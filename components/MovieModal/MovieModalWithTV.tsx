@@ -359,7 +359,9 @@ export default function MovieModal({ movie, onClose, onPlayClick, autoPlay = fal
                     </div>
                     <div className={styles.castInfo}>
                       <p className={styles.castName}>{actor.name}</p>
-                      <p className={styles.castCharacter}>{actor.character}</p>
+                      <p className={styles.castCharacter} title={actor.character || undefined}>
+                        {actor.character}
+                      </p>
                     </div>
                   </div>
                 ))}
