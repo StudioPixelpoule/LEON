@@ -5,6 +5,7 @@
 
 import path from 'path'
 import { getOutputDir, isAlreadyTranscoded } from './media-scanner'
+import { invalidateMediaCaches } from '../cache-invalidation'
 
 /**
  * Marquer un média comme transcodé en BDD
@@ -121,7 +122,10 @@ export async function markAsTranscoded(filepath: string): Promise<boolean> {
     console.error(`[TRANSCODE] ❌ markAsTranscoded EXCEPTION ${filename}:`, error)
   }
 
-  if (!success) {
+  if (success) {
+    // The catalog routes cache their lists in memory: make the new film or episode visible now
+    invalidateMediaCaches()
+  } else {
     console.error(`[TRANSCODE] ❌ ÉCHEC markAsTranscoded pour: ${filepath}`)
     console.error(`[TRANSCODE] ❌ syncTranscodedStatus tentera de corriger au prochain cycle (5 min)`)
   }
@@ -226,6 +230,7 @@ export async function syncTranscodedStatus(): Promise<number> {
     }
 
     if (fixed > 0) {
+      invalidateMediaCaches()
       console.log(`[TRANSCODE] Sync terminée: ${fixed} média(s) corrigé(s)`)
     } else {
       console.log('[TRANSCODE] Sync: tout est à jour')

@@ -67,7 +67,7 @@ export default function SmartSearch({ movies, onMovieClick }: SmartSearchProps) 
 
       // Recherche dans les acteurs
       if (movie.movie_cast && Array.isArray(movie.movie_cast)) {
-        movie.movie_cast.slice(0, 10).forEach((actor: any) => {
+        movie.movie_cast.slice(0, 10).forEach((actor) => {
           if (actor.name) {
             const normalizedActor = normalizeString(actor.name)
             queryWords.forEach(word => {

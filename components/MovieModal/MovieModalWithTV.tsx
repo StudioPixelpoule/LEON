@@ -331,7 +331,7 @@ export default function MovieModal({ movie, onClose, onPlayClick, autoPlay = fal
             <div className={styles.section}>
               <h2 className={styles.sectionTitle}>Distribution</h2>
               <div className={styles.castGrid}>
-                {cast.map((actor: any, index: number) => (
+                {cast.map((actor, index) => (
                   <div key={index} className={styles.castItem}>
                     <div className={styles.castPhoto}>
                       {actor.profile_path ? (

@@ -11,6 +11,7 @@ import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
 import { supabase } from '@/lib/supabase'
+import { invalidateMediaCaches } from '@/lib/cache-invalidation'
 
 export async function POST(request: NextRequest) {
   // Vérification admin OBLIGATOIRE
@@ -44,6 +45,7 @@ export async function POST(request: NextRequest) {
     }
     
     console.log('✅ Table media vidée !')
+    invalidateMediaCaches()
     
     return NextResponse.json({
       success: true,
