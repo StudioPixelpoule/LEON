@@ -6,6 +6,7 @@
  * - Détection framerate source + GOP dynamique
  * - Validation post-transcodage (segments, playlists, intégrité)
  * - Fallback séquentiel si le single-pass échoue
+ * - HEVC + VAAPI: GPU decode first, CPU decode if it fails (video-paths.ts)
  */
 
 import { spawn } from 'child_process'
@@ -18,6 +19,11 @@ import type { TranscodeJob, StreamInfo, AudioInfoEntry } from './types'
 import { detectHardwareCapabilities } from '../hardware-detection'
 import { markAsTranscoded, syncTranscodedStatus } from './db-sync'
 import { speedExcludingSuspension } from './playback-suspension'
+import { FFmpegExitError, TranscodeAbortedError } from './errors'
+import { runVideoPaths, selectVideoPaths } from './video-paths'
+import type { VideoPath } from './video-paths'
+
+export { TranscodeAbortedError } from './errors'
 
 const execAsync = promisify(exec)
 
@@ -360,20 +366,15 @@ export interface TranscodeCallbacks {
   getSuspendedMs?: () => number
 }
 
-/** Thrown instead of starting FFmpeg for a job that was interrupted on purpose. */
-export class TranscodeAbortedError extends Error {
-  constructor() {
-    super('Transcode aborted')
-    this.name = 'TranscodeAbortedError'
-  }
-}
-
 /**
  * Transcoder un fichier complet (vidéo + audio + sous-titres + playlist master)
  * 
  * Stratégie : single-pass multi-output avec fallback séquentiel
  * 1. Tente une seule commande FFmpeg avec tous les outputs (vidéo + N audios)
  * 2. Si ça échoue, repasse en mode séquentiel (vidéo seule, puis audio un par un)
+ *
+ * When several decode paths exist (HEVC + VAAPI), every path but the last gets
+ * one single-pass attempt; the last path runs steps 1 and 2 above.
  */
 export async function transcodeFile(
   job: TranscodeJob,
@@ -432,27 +433,14 @@ export async function transcodeFile(
     console.log(`[TRANSCODE] audio_info.json créé avec ${audioInfo.length} pistes`)
   }
 
-  // Détecter le codec et préparer les args de décodage
+  // Decode paths in the order they are tried (HEVC + VAAPI: GPU decode first,
+  // then CPU decode). See video-paths.ts.
   const sourceCodec = await detectVideoCodec(job.filepath)
-  const isHEVC = sourceCodec === 'hevc' || sourceCodec === 'h265'
-
-  let decoderArgs: string[] = []
-  let videoFilter: string
-
-  if (hardware.acceleration === 'vaapi') {
-    if (isHEVC) {
-      // HEVC : décodage CPU + encodage GPU (le driver Intel Apollo Lake ne supporte pas le décodage HEVC hardware)
-      decoderArgs = ['-init_hw_device', 'vaapi=va:/dev/dri/renderD128', '-filter_hw_device', 'va']
-      videoFilter = 'format=nv12,hwupload'
-      console.log('[TRANSCODE] Source HEVC détectée — décodage CPU + encodage GPU (VAAPI)')
-    } else {
-      decoderArgs = hardware.decoderArgs
-      videoFilter = 'format=nv12|vaapi,hwupload'
-    }
-  } else {
-    decoderArgs = []
-    videoFilter = 'format=yuv420p'
-  }
+  const videoPaths = selectVideoPaths({
+    acceleration: hardware.acceleration,
+    hardwareDecoderArgs: hardware.decoderArgs,
+    sourceCodec,
+  })
 
   // Helper pour exécuter FFmpeg et suivre la progression
   const runFFmpeg = (args: string[], label: string, progressWeight: number, progressOffset: number): Promise<void> => {
@@ -476,11 +464,13 @@ export async function transcodeFile(
       callbacks.setActiveProcess(job.id, ffmpeg)
       job.pid = ffmpeg.pid
 
+      // Rolling end of stderr: FFmpeg writes in small chunks, and the cause of
+      // a failure usually sits a few lines above the last one.
       let lastError = ''
 
       ffmpeg.stderr?.on('data', (data) => {
         const message = data.toString()
-        lastError = message
+        lastError = (lastError + message).slice(-2000)
 
         const timeMatch = message.match(/time=(\d+):(\d+):(\d+)\.(\d+)/)
         const speedMatch = message.match(/speed=\s*([\d.]+)x/)
@@ -514,7 +504,7 @@ export async function transcodeFile(
         } else {
           console.error(`[TRANSCODE] FFmpeg ${label} erreur (code ${code}):`)
           console.error(`[TRANSCODE] Dernière sortie: ${lastError.slice(-500)}`)
-          reject(new Error(`FFmpeg ${label} exit code: ${code}`))
+          reject(new FFmpegExitError(label, code, lastError.slice(-500)))
         }
       })
 
@@ -537,145 +527,154 @@ export async function transcodeFile(
     path.join(job.outputDir, playlistName)
   ]
 
-  try {
-    let singlePassSuccess = false
+  const hasAudio = streamInfo.audioCount > 0
 
-    // ═══ TENTATIVE 1 : Single-pass multi-output ═══
-    if (streamInfo.audioCount > 0) {
-      console.log(`[TRANSCODE] 🚀 Tentative single-pass multi-output (vidéo + ${streamInfo.audioCount} audio)...`)
+  // Video output options shared by every command: only the decode side
+  // (decoderArgs + filter) depends on the path.
+  const videoOutputArgs = (videoPath: VideoPath) => [
+    '-map_metadata', '-1',
+    '-vf', videoPath.videoFilter,
+    ...hardware.encoderArgs,
+    '-g', String(gopSize),
+    '-keyint_min', String(keyintMin),
+    '-sc_threshold', '0',
+    '-force_key_frames', `expr:gte(t,n_forced*${SEGMENT_DURATION})`,
+    ...hlsArgs('video_segment', 'video.m3u8'),
+  ]
 
-      const singlePassArgs: string[] = [
-        ...decoderArgs,
+  const audioOutputArgs = (i: number) => [
+    '-c:a', 'aac',
+    '-b:a', '192k',
+    '-ac', '2',
+    '-ar', '48000',
+    ...hlsArgs(`audio_${i}_segment`, `audio_${i}.m3u8`),
+  ]
+
+  // Single-pass multi-output: video + every audio track in one command
+  const buildSinglePassArgs = (videoPath: VideoPath) => {
+    const args: string[] = [
+      ...videoPath.decoderArgs,
+      '-i', job.filepath,
+      '-map', '0:v:0',
+      ...videoOutputArgs(videoPath),
+    ]
+    for (let i = 0; i < streamInfo.audioCount; i++) {
+      args.push('-map', `0:a:${i}`, ...audioOutputArgs(i))
+    }
+    return args
+  }
+
+  // Video alone (sequential fallback, or a file without audio)
+  const buildVideoOnlyArgs = (videoPath: VideoPath) => [
+    ...videoPath.decoderArgs,
+    '-i', job.filepath,
+    ...(hasAudio ? ['-map', '0:v:0', '-an'] : ['-map', '0:a?', '-map', '0:v:0']),
+    ...videoOutputArgs(videoPath),
+  ]
+
+  const removePartialOutput = async () => {
+    try {
+      const partialFiles = await readdir(job.outputDir)
+      for (const f of partialFiles) {
+        if (f.endsWith('.ts') || f.endsWith('.m3u8')) {
+          await unlink(path.join(job.outputDir, f)).catch(() => {})
+        }
+      }
+    } catch { /* Ignore */ }
+  }
+
+  // Video pass, then one pass per audio track
+  const runSequential = async (videoPath: VideoPath) => {
+    console.log(`[TRANSCODE] Fallback séquentiel...`)
+
+    const videoWeight = 70
+    const audioWeight = 25 / streamInfo.audioCount
+
+    await runFFmpeg(buildVideoOnlyArgs(videoPath), 'Vidéo (séquentiel)', videoWeight, 0)
+
+    for (let i = 0; i < streamInfo.audioCount; i++) {
+      const audioOffset = videoWeight + (i * audioWeight)
+      const label = `Audio ${i + 1}/${streamInfo.audioCount} (séquentiel)`
+
+      const audioArgs = [
         '-i', job.filepath,
-        // Output 1 : Vidéo
-        '-map', '0:v:0',
+        '-map', `0:a:${i}`,
+        '-vn',
         '-map_metadata', '-1',
-        '-vf', videoFilter,
-        ...hardware.encoderArgs,
-        '-g', String(gopSize),
-        '-keyint_min', String(keyintMin),
-        '-sc_threshold', '0',
-        '-force_key_frames', `expr:gte(t,n_forced*${SEGMENT_DURATION})`,
-        ...hlsArgs('video_segment', 'video.m3u8'),
+        ...audioOutputArgs(i),
       ]
 
-      // Output 2+N : Audio(s)
-      for (let i = 0; i < streamInfo.audioCount; i++) {
-        singlePassArgs.push(
-          '-map', `0:a:${i}`,
-          '-c:a', 'aac',
-          '-b:a', '192k',
-          '-ac', '2',
-          '-ar', '48000',
-          ...hlsArgs(`audio_${i}_segment`, `audio_${i}.m3u8`)
-        )
-      }
-
-      try {
-        await runFFmpeg(singlePassArgs, 'Single-pass multi-output', 95, 0)
-        singlePassSuccess = true
-        console.log(`[TRANSCODE] ✅ Single-pass réussi`)
-      } catch (singlePassError) {
-        // Nettoyage des fichiers partiels
+      if (i === 0) {
+        await runFFmpeg(audioArgs, label, audioWeight, audioOffset)
+      } else {
         try {
-          const partialFiles = await readdir(job.outputDir)
-          for (const f of partialFiles) {
-            if (f.endsWith('.ts') || f.endsWith('.m3u8')) {
-              await unlink(path.join(job.outputDir, f)).catch(() => {})
-            }
-          }
-        } catch { /* Ignore */ }
-
-        // Killed on purpose: this is not a failed pass, and nothing must follow.
-        if (callbacks.isAborted?.()) throw new TranscodeAbortedError()
-
-        console.warn('[TRANSCODE] ⚠️ Single-pass échoué, passage en séquentiel:', singlePassError instanceof Error ? singlePassError.message.slice(0, 200) : singlePassError)
-      }
-    }
-
-    // ═══ TENTATIVE 2 : Fallback séquentiel ═══
-    if (!singlePassSuccess) {
-      const mode = streamInfo.audioCount > 0 ? 'Fallback séquentiel' : 'Vidéo seule (pas d\'audio)'
-      console.log(`[TRANSCODE] ${mode}...`)
-
-      const videoWeight = streamInfo.audioCount > 0 ? 70 : 100
-      const audioWeight = streamInfo.audioCount > 0 ? 25 / streamInfo.audioCount : 0
-
-      // PASS 1 : Vidéo
-      const buildVideoArgs = () => {
-        const args = [
-          ...decoderArgs,
-          '-i', job.filepath,
-          '-map', '0:v:0',
-          '-an',
-          '-map_metadata', '-1',
-          '-vf', videoFilter,
-          ...hardware.encoderArgs,
-          '-g', String(gopSize),
-          '-keyint_min', String(keyintMin),
-          '-sc_threshold', '0',
-          '-force_key_frames', `expr:gte(t,n_forced*${SEGMENT_DURATION})`,
-          ...hlsArgs('video_segment', 'video.m3u8'),
-        ]
-
-        if (streamInfo.audioCount === 0) {
-          args.splice(args.indexOf('-an'), 1)
-          args.splice(args.indexOf('-map'), 0, '-map', '0:a?')
-        }
-        return args
-      }
-
-      await runFFmpeg(buildVideoArgs(), 'Vidéo (séquentiel)', videoWeight, 0)
-
-      // PASS 2+N : Audio(s)
-      for (let i = 0; i < streamInfo.audioCount; i++) {
-        const audioOffset = videoWeight + (i * audioWeight)
-        const label = `Audio ${i + 1}/${streamInfo.audioCount} (séquentiel)`
-
-        const audioArgs = [
-          '-i', job.filepath,
-          '-map', `0:a:${i}`,
-          '-vn',
-          '-map_metadata', '-1',
-          '-c:a', 'aac',
-          '-b:a', '192k',
-          '-ac', '2',
-          '-ar', '48000',
-          ...hlsArgs(`audio_${i}_segment`, `audio_${i}.m3u8`),
-        ]
-
-        if (i === 0) {
           await runFFmpeg(audioArgs, label, audioWeight, audioOffset)
-        } else {
+        } catch (audioError) {
+          // An interrupted job must stop here, not go on without this track.
+          if (callbacks.isAborted?.()) throw new TranscodeAbortedError()
+          console.warn(`[TRANSCODE] ⚠️ Piste ${label} ignorée (non-fatale): ${audioError instanceof Error ? audioError.message : audioError}`)
           try {
-            await runFFmpeg(audioArgs, label, audioWeight, audioOffset)
-          } catch (audioError) {
-            // An interrupted job must stop here, not go on without this track.
-            if (callbacks.isAborted?.()) throw new TranscodeAbortedError()
-            console.warn(`[TRANSCODE] ⚠️ Piste ${label} ignorée (non-fatale): ${audioError instanceof Error ? audioError.message : audioError}`)
-            try {
-              const audioFiles = await readdir(job.outputDir)
-              for (const file of audioFiles) {
-                if (file.startsWith(`audio_${i}_`) || file === `audio_${i}.m3u8`) {
-                  await unlink(path.join(job.outputDir, file))
-                }
+            const audioFiles = await readdir(job.outputDir)
+            for (const file of audioFiles) {
+              if (file.startsWith(`audio_${i}_`) || file === `audio_${i}.m3u8`) {
+                await unlink(path.join(job.outputDir, file))
               }
-            } catch { /* Ignore */ }
+            }
+          } catch { /* Ignore */ }
 
-            try {
-              const audioInfoPath = path.join(job.outputDir, 'audio_info.json')
-              const audioInfoRaw = await readFile(audioInfoPath, 'utf-8')
-              const audioInfoParsed = JSON.parse(audioInfoRaw)
-              if (audioInfoParsed.tracks) {
-                audioInfoParsed.tracks = audioInfoParsed.tracks.filter((_: unknown, idx: number) => idx !== i)
-                await writeFile(audioInfoPath, JSON.stringify(audioInfoParsed, null, 2))
-                console.log(`[TRANSCODE] audio_info.json mis à jour (piste ${i} retirée)`)
-              }
-            } catch { /* Ignore */ }
-          }
+          try {
+            const audioInfoPath = path.join(job.outputDir, 'audio_info.json')
+            const audioInfoRaw = await readFile(audioInfoPath, 'utf-8')
+            const audioInfoParsed = JSON.parse(audioInfoRaw)
+            if (audioInfoParsed.tracks) {
+              audioInfoParsed.tracks = audioInfoParsed.tracks.filter((_: unknown, idx: number) => idx !== i)
+              await writeFile(audioInfoPath, JSON.stringify(audioInfoParsed, null, 2))
+              console.log(`[TRANSCODE] audio_info.json mis à jour (piste ${i} retirée)`)
+            }
+          } catch { /* Ignore */ }
         }
       }
     }
+  }
+
+  /**
+   * Converts video + audio with one decode path. A path that is not the last
+   * one gets a single FFmpeg attempt; the last path keeps today's flow:
+   * single-pass, then sequential fallback.
+   */
+  const runVideoPath = async (videoPath: VideoPath, isLast: boolean) => {
+    if (!hasAudio) {
+      console.log(`[TRANSCODE] Vidéo seule (pas d'audio)...`)
+      await runFFmpeg(buildVideoOnlyArgs(videoPath), 'Vidéo (séquentiel)', 100, 0)
+      return
+    }
+
+    console.log(`[TRANSCODE] 🚀 Tentative single-pass multi-output (vidéo + ${streamInfo.audioCount} audio)...`)
+    try {
+      await runFFmpeg(buildSinglePassArgs(videoPath), 'Single-pass multi-output', 95, 0)
+      console.log(`[TRANSCODE] ✅ Single-pass réussi`)
+      return
+    } catch (singlePassError) {
+      // Another path follows: runVideoPaths cleans up and decides.
+      if (!isLast) throw singlePassError
+
+      await removePartialOutput()
+
+      // Killed on purpose: this is not a failed pass, and nothing must follow.
+      if (callbacks.isAborted?.()) throw new TranscodeAbortedError()
+
+      console.warn('[TRANSCODE] ⚠️ Single-pass échoué, passage en séquentiel:', singlePassError instanceof Error ? singlePassError.message.slice(0, 200) : singlePassError)
+    }
+
+    await runSequential(videoPath)
+  }
+
+  try {
+    await runVideoPaths(videoPaths, {
+      run: runVideoPath,
+      cleanupPartialOutput: removePartialOutput,
+      isAborted: () => callbacks.isAborted?.() ?? false,
+    })
 
     if (callbacks.isAborted?.()) throw new TranscodeAbortedError()
 
