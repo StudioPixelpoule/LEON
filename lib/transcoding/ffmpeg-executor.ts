@@ -51,6 +51,31 @@ export async function detectVideoCodec(filepath: string): Promise<string> {
   }
 }
 
+/**
+ * Width in pixels of the first video stream (for the 1080p cap).
+ * Undefined when ffprobe fails or reports nothing usable: the size is then kept.
+ */
+export async function detectVideoWidth(filepath: string): Promise<number | undefined> {
+  try {
+    const escapedPath = escapeFilePath(filepath)
+    const { stdout } = await execAsync(
+      `ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 '${escapedPath}'`,
+      { timeout: 30000 }
+    )
+    const raw = stdout.trim().split(/[,\s]/)[0]
+    const width = /^\d+$/.test(raw) ? parseInt(raw, 10) : NaN
+    if (!Number.isFinite(width) || width <= 0) {
+      console.warn(`[TRANSCODE] Source width unknown (raw: "${stdout.trim()}"), size kept`)
+      return undefined
+    }
+    console.log(`[TRANSCODE] Source width: ${width}px`)
+    return width
+  } catch (error) {
+    console.warn('[TRANSCODE] Source width detection failed, size kept:', error instanceof Error ? error.message : error)
+    return undefined
+  }
+}
+
 /** Détecter le framerate source pour calculer le GOP dynamiquement */
 export async function detectFramerate(filepath: string): Promise<number> {
   try {
@@ -434,12 +459,14 @@ export async function transcodeFile(
   }
 
   // Decode paths in the order they are tried (HEVC + VAAPI: GPU decode first,
-  // then CPU decode). See video-paths.ts.
+  // then CPU decode), with the 1080p cap for wider sources. See video-paths.ts.
   const sourceCodec = await detectVideoCodec(job.filepath)
+  const sourceWidth = await detectVideoWidth(job.filepath)
   const videoPaths = selectVideoPaths({
     acceleration: hardware.acceleration,
     hardwareDecoderArgs: hardware.decoderArgs,
     sourceCodec,
+    sourceWidth,
   })
 
   // Helper pour exécuter FFmpeg et suivre la progression

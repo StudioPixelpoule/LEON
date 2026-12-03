@@ -14,7 +14,7 @@ import type { TranscodeJob } from '@/lib/transcoding/types'
 
 // ─── Simulated environment ─────────────────────────────────────────────────
 
-const probe = { codec: 'hevc', audioCount: 1 }
+const probe: { codec: string; audioCount: number; width: string } = { codec: 'hevc', audioCount: 1, width: '' }
 
 vi.mock('child_process', () => ({
   exec: (
@@ -34,6 +34,7 @@ vi.mock('child_process', () => ({
       }
       stdout = JSON.stringify({ streams })
     } else if (command.includes('r_frame_rate')) stdout = '24/1\n'
+    else if (command.includes('stream=width')) stdout = probe.width ? `${probe.width}\n` : ''
     else if (command.includes('codec_name')) stdout = `${probe.codec}\n`
     callback?.(null, { stdout, stderr: '' })
   },
@@ -128,6 +129,7 @@ describe('transcodeFile: HEVC GPU decoding with CPU fallback', () => {
     runs = []
     probe.codec = 'hevc'
     probe.audioCount = 1
+    probe.width = ''
     hardware.acceleration = 'vaapi'
     behaviour = async () => 0
   })
@@ -259,5 +261,104 @@ describe('transcodeFile: HEVC GPU decoding with CPU fallback', () => {
     expect(runs).toHaveLength(1)
     expect(runs[0].args.slice(0, 7)).toEqual(['-i', '/films/Film (2025).mkv', '-map', '0:v:0', '-map_metadata', '-1', '-vf'])
     expect(runs[0].args[7]).toBe('format=yuv420p')
+  })
+})
+
+describe('transcodeFile: 1080p cap and full encoder (TRANSCODAGE-3)', () => {
+  // The exact settings returned by hardware detection on the NAS (VAAPI branch).
+  const NAS_ENCODER_ARGS = [
+    '-c:v', 'h264_vaapi', '-rc_mode', 'CQP', '-global_quality', '25', '-async_depth', '4',
+    '-compression_level', '1', '-profile:v', 'main', '-level', '4.1', '-low_power', '0',
+  ]
+
+  beforeEach(async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    outputDir = await mkdtemp(path.join(tmpdir(), 'leon-cap-'))
+    runs = []
+    probe.codec = 'hevc'
+    probe.audioCount = 1
+    probe.width = '3840'
+    hardware.acceleration = 'vaapi'
+    hardware.encoderArgs = NAS_ENCODER_ARGS
+    behaviour = async () => 0
+  })
+
+  afterEach(async () => {
+    hardware.encoderArgs = VAAPI_ENCODER_ARGS
+    vi.restoreAllMocks()
+    await rm(outputDir, { recursive: true, force: true })
+  })
+
+  it('HEVC 3840 wide, one audio track: full command through the GPU', async () => {
+    const { transcodeFile } = await loadExecutor()
+    await transcodeFile(makeJob(), { setActiveProcess: () => undefined })
+
+    expect(runs).toHaveLength(1)
+    expect(runs[0].args).toEqual([
+      '-init_hw_device', 'vaapi=va:/dev/dri/renderD128',
+      '-hwaccel', 'vaapi', '-hwaccel_device', 'va', '-hwaccel_output_format', 'vaapi',
+      '-filter_hw_device', 'va',
+      '-i', '/films/Film (2025).mkv',
+      '-map', '0:v:0',
+      '-map_metadata', '-1',
+      '-vf', 'scale_vaapi=w=1920:h=-2:format=nv12',
+      ...NAS_ENCODER_ARGS,
+      '-g', String(24 * SEGMENT_DURATION), '-keyint_min', '24', '-sc_threshold', '0',
+      '-force_key_frames', `expr:gte(t,n_forced*${SEGMENT_DURATION})`,
+      '-f', 'hls', '-hls_time', String(SEGMENT_DURATION), '-hls_list_size', '0', '-hls_segment_type', 'mpegts',
+      '-hls_flags', 'independent_segments',
+      '-hls_segment_filename', path.join(outputDir, 'video_segment%d.ts'),
+      '-hls_playlist_type', 'vod', '-start_number', '0',
+      path.join(outputDir, 'video.m3u8'),
+      '-map', '0:a:0',
+      '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-ar', '48000',
+      '-f', 'hls', '-hls_time', String(SEGMENT_DURATION), '-hls_list_size', '0', '-hls_segment_type', 'mpegts',
+      '-hls_flags', 'independent_segments',
+      '-hls_segment_filename', path.join(outputDir, 'audio_0_segment%d.ts'),
+      '-hls_playlist_type', 'vod', '-start_number', '0',
+      path.join(outputDir, 'audio_0.m3u8'),
+    ])
+    expect((await readdir(outputDir))).toContain('.done')
+  })
+
+  it('HEVC 3840, GPU decode fails: CPU fallback keeps the cap, same order as TRANSCODAGE-4', async () => {
+    behaviour = async (args) => (args.includes('-hwaccel') ? 1 : 0)
+    const { transcodeFile } = await loadExecutor()
+    await transcodeFile(makeJob(), { setActiveProcess: () => undefined })
+
+    expect(runs).toHaveLength(2)
+    expect(runs[0].args).toContain('scale_vaapi=w=1920:h=-2:format=nv12')
+    expect(runs[1].args).not.toContain('-hwaccel')
+    expect(runs[1].args).toContain('format=nv12,hwupload,scale_vaapi=w=1920:h=-2:format=nv12')
+  })
+
+  it('H.264 3840: VAAPI path with the cap', async () => {
+    probe.codec = 'h264'
+    const { transcodeFile } = await loadExecutor()
+    await transcodeFile(makeJob(), { setActiveProcess: () => undefined })
+
+    expect(runs).toHaveLength(1)
+    expect(runs[0].args[runs[0].args.indexOf('-vf') + 1]).toBe('format=nv12|vaapi,hwupload,scale_vaapi=w=1920:h=-2:format=nv12')
+  })
+
+  it('1920 wide, 1280 wide or width unknown: filter unchanged', async () => {
+    const { transcodeFile } = await loadExecutor()
+    for (const width of ['1920', '1280', '', 'N/A']) {
+      probe.width = width
+      runs = []
+      await rm(outputDir, { recursive: true, force: true })
+      await transcodeFile(makeJob(), { setActiveProcess: () => undefined })
+      expect(runs[0].args[runs[0].args.indexOf('-vf') + 1]).toBe('scale_vaapi=format=nv12')
+    }
+  })
+
+  it('master playlist does not announce a resolution', async () => {
+    const { transcodeFile } = await loadExecutor()
+    await transcodeFile(makeJob(), { setActiveProcess: () => undefined })
+    const { readFile } = await import('fs/promises')
+    const master = await readFile(path.join(outputDir, 'playlist.m3u8'), 'utf-8')
+    expect(master).not.toMatch(/RESOLUTION=/)
   })
 })

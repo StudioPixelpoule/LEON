@@ -48,13 +48,13 @@ describe('hardware detection: VAAPI encoder settings', () => {
     vi.restoreAllMocks()
   })
 
-  it('pins constant quality and the low-power encoder, as validated on the NAS', async () => {
+  it('pins constant quality and the full encoder, as validated on the NAS on 2026-12-03', async () => {
     const { detectHardwareCapabilities } = await import('@/lib/hardware-detection')
     const capabilities = await detectHardwareCapabilities()
 
     expect(capabilities.acceleration).toBe('vaapi')
     expect(capabilities.encoderArgs.join(' ')).toBe(
-      '-c:v h264_vaapi -rc_mode CQP -global_quality 25 -async_depth 4 -compression_level 1 -profile:v main -level 4.1 -low_power 1',
+      '-c:v h264_vaapi -rc_mode CQP -global_quality 25 -async_depth 4 -compression_level 1 -profile:v main -level 4.1 -low_power 0',
     )
   })
 

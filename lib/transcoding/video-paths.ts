@@ -3,13 +3,24 @@
  * how frames reach the encoder, in the order they are tried.
  *
  * Only the decoding side changes from one path to another: the encoder
- * (hardware.encoderArgs), the picture size and the HLS settings stay the same.
+ * (hardware.encoderArgs) and the HLS settings stay the same. The picture size
+ * depends on the source only: wider than MAX_OUTPUT_WIDTH, it is scaled down
+ * (by the GPU on VAAPI paths); otherwise it is kept.
  */
 
 import type { HardwareAcceleration } from '../hardware-detection'
 import { FFmpegExitError, TranscodeAbortedError } from './errors'
 
 const VAAPI_DEVICE = 'vaapi=va:/dev/dri/renderD128'
+
+/**
+ * Widest picture a new conversion produces (1080p cap). A wider source is
+ * scaled to this width, height proportional and even (`-2`).
+ */
+export const MAX_OUTPUT_WIDTH = 1920
+
+/** GPU scaler at the cap: also outputs 8-bit NV12, as H.264 needs. */
+const VAAPI_SCALE_TO_CAP = `scale_vaapi=w=${MAX_OUTPUT_WIDTH}:h=-2:format=nv12`
 
 export type VideoPathId =
   | 'vaapi-hevc-gpu-decode'
@@ -33,10 +44,20 @@ export interface VideoPathInput {
   hardwareDecoderArgs: string[]
   /** Codec name reported by ffprobe for the first video stream. */
   sourceCodec: string
+  /**
+   * Width in pixels of the first video stream, as reported by ffprobe.
+   * Unknown (undefined) keeps the source size.
+   */
+  sourceWidth?: number
 }
 
 export function isHevcCodec(codec: string): boolean {
   return codec === 'hevc' || codec === 'h265'
+}
+
+/** True when the source is known to be wider than the cap. */
+export function exceedsMaxOutputWidth(width: number | undefined): boolean {
+  return typeof width === 'number' && Number.isFinite(width) && width > MAX_OUTPUT_WIDTH
 }
 
 /**
@@ -44,21 +65,25 @@ export function isHevcCodec(codec: string): boolean {
  * the last one is the path that was used before GPU HEVC decoding existed.
  */
 export function selectVideoPaths(input: VideoPathInput): VideoPath[] {
+  const cap = exceedsMaxOutputWidth(input.sourceWidth)
+  const capNote = cap ? `, scaled to ${MAX_OUTPUT_WIDTH} wide` : ''
+
   if (input.acceleration !== 'vaapi') {
+    // Never used in production (the NAS has VAAPI); the cap is not validated here.
     return [{
       id: 'software-filter',
-      description: 'no VAAPI: pixel format conversion only',
+      description: `no VAAPI: pixel format conversion only${capNote}`,
       decoderArgs: [],
-      videoFilter: 'format=yuv420p',
+      videoFilter: cap ? `scale=${MAX_OUTPUT_WIDTH}:-2,format=yuv420p` : 'format=yuv420p',
     }]
   }
 
   if (!isHevcCodec(input.sourceCodec)) {
     return [{
       id: 'vaapi-gpu-decode',
-      description: 'VAAPI decode + VAAPI encode',
+      description: `VAAPI decode + VAAPI encode${capNote}`,
       decoderArgs: input.hardwareDecoderArgs,
-      videoFilter: 'format=nv12|vaapi,hwupload',
+      videoFilter: cap ? `format=nv12|vaapi,hwupload,${VAAPI_SCALE_TO_CAP}` : 'format=nv12|vaapi,hwupload',
     }]
   }
 
@@ -66,9 +91,10 @@ export function selectVideoPaths(input: VideoPathInput): VideoPath[] {
     {
       // Needs the full Intel driver (intel-media-va-driver-non-free): it decodes
       // HEVC 8 and 10 bit and runs scale_vaapi. Frames stay on the GPU;
-      // scale_vaapi keeps the size and turns 10-bit into 8-bit NV12 for H.264.
+      // scale_vaapi turns 10-bit into 8-bit NV12 for H.264, and applies the
+      // width cap when the source is wider.
       id: 'vaapi-hevc-gpu-decode',
-      description: 'HEVC: GPU decode (VAAPI) + GPU encode',
+      description: `HEVC: GPU decode (VAAPI) + GPU encode${capNote}`,
       decoderArgs: [
         '-init_hw_device', VAAPI_DEVICE,
         '-hwaccel', 'vaapi',
@@ -76,14 +102,14 @@ export function selectVideoPaths(input: VideoPathInput): VideoPath[] {
         '-hwaccel_output_format', 'vaapi',
         '-filter_hw_device', 'va',
       ],
-      videoFilter: 'scale_vaapi=format=nv12',
+      videoFilter: cap ? VAAPI_SCALE_TO_CAP : 'scale_vaapi=format=nv12',
     },
     {
       // Fallback when GPU decoding fails for a given file or driver.
       id: 'vaapi-hevc-cpu-decode',
-      description: 'HEVC: CPU decode + GPU encode (VAAPI)',
+      description: `HEVC: CPU decode + GPU encode (VAAPI)${capNote}`,
       decoderArgs: ['-init_hw_device', VAAPI_DEVICE, '-filter_hw_device', 'va'],
-      videoFilter: 'format=nv12,hwupload',
+      videoFilter: cap ? `format=nv12,hwupload,${VAAPI_SCALE_TO_CAP}` : 'format=nv12,hwupload',
     },
   ]
 }
