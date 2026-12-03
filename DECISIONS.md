@@ -380,3 +380,14 @@
 - Pourquoi : mesures du 2026-12-03. La liste des 523 films pèse 7,5 Mo avant compression, dont 6,7 Mo pour la seule distribution (43 personnes par film en moyenne, jusqu'à 395, avec 12 champs chacune), alors que les écrans n'en lisent que les 10 premiers noms. La page des films demande en plus cette liste sans passer par la mémoire du serveur, qui la redemande donc en entier à Supabase à chaque visite. Les fonds « original » pèsent 0,8 à 2,2 Mo contre 85 à 205 Ko en `w1280`. Les jaquettes elles-mêmes (`w500`, 60 à 160 Ko) sont le plus petit poste.
 - Prise par : Lionel pour la priorité, orchestration pour le découpage.
 
+
+## 2026-12-03 : tailles des images TMDB (IMAGES-2)
+- Décision : chaque image TMDB est demandée à la taille où elle s'affiche, choisie par le navigateur selon l'écran et sa densité, jamais en « original ». Plafonds : fonds `w1280`, jaquettes `w500`, portraits `w185`, images d'épisodes `w500`. Quand une fiche n'a pas de fond, sa jaquette le remplace et garde le plafond d'une jaquette. Les images viennent directement de TMDB (les images d'épisodes passent toujours par le proxy de LEON, jusqu'à IMAGES-3) et plus aucune ne passe par l'optimiseur d'images du NAS. Les adresses stockées en base ne changent pas : la taille est remplacée à l'affichage.
+- Pourquoi : un fond « original » pèse en moyenne 688 Ko contre 130 Ko en `w1280` (mesure sur 8 films). Page des films au premier affichage : moins 35 % sur ordinateur dense, moins 48 % sur téléphone. Ouverture d'une fiche : moins 81 % pour le fond. Les jaquettes restent en `w500` sur écran dense, donc pas moins nettes qu'avant. L'optimiseur du NAS faisait travailler un processeur faible pour des images que TMDB sert déjà à la bonne taille.
+- À vérifier : la netteté d'un fond `w1280` sur le plus grand écran de Lionel. Si elle déplaît, une petite tâche peut servir un fond plus grand aux seuls très grands écrans.
+- Prise par : session V, cadrage et relecture de l'orchestration.
+
+## 2026-12-03 : RÔLES avant IMAGES-3
+- Décision : le texte du rôle sous les photos de la distribution est limité à deux lignes, terminées par « … », avec le texte complet au survol. Petite tâche faite tout de suite, avant IMAGES-3.
+- Pourquoi : pour un film à sketches, TMDB donne tous les rôles d'un acteur à la suite, et la fiche affichait une vingtaine de lignes sous une photo. Le défaut est ancien et visible sur toutes les fiches de ce genre ; la correction ne touche que l'affichage.
+- Prise par : Lionel, sur recommandation de l'orchestration.
