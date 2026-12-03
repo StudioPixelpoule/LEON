@@ -12,7 +12,6 @@ app/
 ├── (auth)/                 # Groupe routes authentifiées
 │   ├── films/
 │   ├── series/
-│   ├── movie/[id]/
 │   ├── ma-liste/
 │   └── admin/
 ├── login/                  # Route publique
@@ -288,18 +287,12 @@ export function MoviePoster({ url, title }: Props) {
 ## Métadonnées
 
 ```tsx
-// app/movie/[id]/page.tsx
+// app/layout.tsx
 import type { Metadata } from 'next'
 
-export async function generateMetadata({ params }): Promise<Metadata> {
-  const movie = await getMovie(params.id)
-  
-  return {
-    title: `${movie.title} — LEON`,
-    description: movie.overview,
-    openGraph: {
-      images: [movie.backdrop_url],
-    },
-  }
+export const metadata: Metadata = {
+  title: 'LEON - Médiathèque Personnelle',
+  description: 'Webapp minimaliste de médiathèque personnelle - Pixel Poule',
+  manifest: '/manifest.json',
 }
 ```

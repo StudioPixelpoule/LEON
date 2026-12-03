@@ -231,9 +231,9 @@ const getHLSConfig = (connectionSpeed: number): HLSConfig => {
   decoding="async"
 />
 
-// Ou avec Intersection Observer
-const [isVisible, ref] = useIntersectionObserver()
-{isVisible && <MediaCard media={item} />}
+// Ou avec Intersection Observer (voir components/MovieRow/LazyMovieRow.tsx)
+const { ref, isVisible } = useLazyLoad<HTMLDivElement>({ rootMargin: '200px', triggerOnce: true })
+{isVisible && <MovieRow title={title} movies={movies} onMovieClick={onMovieClick} />}
 ```
 
 ### Cleanup FFmpeg

@@ -24,7 +24,6 @@ const USER_ROUTES: ProtectedRoute[] = [
   { method: 'GET', url: `/api/media-info?path=${SAMPLE_PATH}` },
   { method: 'GET', url: '/api/media/grouped?type=movie' },
   { method: 'GET', url: '/api/media/in-progress?userId=00000000-0000-0000-0000-000000000000' },
-  { method: 'GET', url: `/api/proxy-image?url=${encodeURIComponent('https://image.tmdb.org/t/p/w500/x.jpg')}` },
   { method: 'GET', url: '/api/series/00000000-0000-0000-0000-000000000000' },
   { method: 'GET', url: '/api/series/list' },
   { method: 'GET', url: `/api/stream-audio?path=${SAMPLE_PATH}&audio=1` },
@@ -35,7 +34,6 @@ const USER_ROUTES: ProtectedRoute[] = [
   { method: 'GET', url: `/api/subtitles?path=${SAMPLE_PATH}&track=0` },
   { method: 'GET', url: `/api/subtitles/search?path=${SAMPLE_PATH}&lang=fra` },
   { method: 'GET', url: '/api/trailer?tmdb_id=603&type=movie' },
-  { method: 'GET', url: `/api/video-duration?path=${SAMPLE_PATH}` },
 ]
 
 const ADMIN_ROUTES: ProtectedRoute[] = [

@@ -175,24 +175,3 @@ export async function saveMovieMetadata(
     return false
   }
 }
-
-/**
- * Récupère un film avec toutes ses métadonnées depuis Supabase
- */
-export async function getEnrichedMovie(mediaId: string): Promise<any | null> {
-  try {
-    const { data, error } = await supabase
-      .from('media')
-      .select('*')
-      .eq('id', mediaId)
-      .single()
-    
-    if (error || !data) return null
-    
-    return data
-  } catch (error) {
-    console.error('Erreur récupération film:', error)
-    return null
-  }
-}
-

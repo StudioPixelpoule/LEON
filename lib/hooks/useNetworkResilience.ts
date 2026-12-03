@@ -216,47 +216,6 @@ export function useNetworkResilience(options: UseNetworkResilienceOptions = {}) 
     }))
   }, [])
   
-  /**
-   * Mesure la qualité de connexion via un ping
-   */
-  const measureConnectionQuality = useCallback(async (): Promise<'excellent' | 'good' | 'poor' | 'offline'> => {
-    if (!isOnlineRef.current) return 'offline'
-    
-    const startTime = Date.now()
-    
-    try {
-      // Ping léger vers l'API
-      const response = await fetch('/api/health', {
-        method: 'HEAD',
-        cache: 'no-store',
-      })
-      
-      const latency = Date.now() - startTime
-      
-      let quality: 'excellent' | 'good' | 'poor' = 'good'
-      if (latency < 100) {
-        quality = 'excellent'
-      } else if (latency < 500) {
-        quality = 'good'
-      } else {
-        quality = 'poor'
-      }
-      
-      setState(prev => ({
-        ...prev,
-        connectionQuality: quality,
-      }))
-      
-      return quality
-    } catch {
-      setState(prev => ({
-        ...prev,
-        connectionQuality: 'poor',
-      }))
-      return 'poor'
-    }
-  }, [])
-  
   // Cleanup
   useEffect(() => {
     const timeoutRef = reconnectTimeoutRef.current
@@ -273,7 +232,6 @@ export function useNetworkResilience(options: UseNetworkResilienceOptions = {}) 
     attemptReconnect,
     savePosition,
     getSavedPosition,
-    measureConnectionQuality,
     reset,
   }
 }
