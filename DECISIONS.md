@@ -370,3 +370,8 @@
 - À surveiller : l'encodeur complet produit des images de type B, que l'encodeur actuel ne produisait pas. C'est un format courant, mais la lecture d'un film converti ainsi doit être essayée sur les appareils (navigateur, téléphone, télé) avant d'en convertir beaucoup.
 - Prise par : orchestration (réglages), sur la décision de Lionel pour le plafond.
 
+## 2026-12-03 : morceaux de 6 secondes, image clé toujours toutes les 2 secondes (TRANSCODAGE-2)
+- Décision : les nouvelles conversions découpent la vidéo et l'audio en morceaux de 6 secondes au lieu de 2. L'intervalle entre deux images clés reste de 2 secondes : la durée d'un morceau et l'intervalle des images clés deviennent deux réglages distincts.
+- Pourquoi : un film compte aujourd'hui environ 10 000 petits fichiers sur des disques durs ; à 6 secondes il en compte trois fois moins, avec trois fois moins de demandes pendant la lecture. Garder une image clé toutes les 2 secondes laisse la taille des fichiers, la qualité et la précision des sauts dans le film telles qu'elles viennent d'être mesurées et validées, au lieu de changer deux choses à la fois. Le lecteur lit les deux formats : les films existants ne sont pas reconvertis.
+- Prise par : orchestration (le principe des 6 secondes a été accepté par Lionel avec le découpage du 2026-12-02).
+

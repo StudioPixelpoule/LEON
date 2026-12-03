@@ -9,7 +9,7 @@ import { EventEmitter } from 'events'
 import { mkdtemp, rm, readdir, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import path from 'path'
-import { SEGMENT_DURATION } from '@/lib/transcoding/types'
+import { KEYFRAME_INTERVAL_SECONDS, SEGMENT_DURATION_SECONDS } from '@/lib/transcoding/types'
 import type { TranscodeJob } from '@/lib/transcoding/types'
 
 // ─── Simulated environment ─────────────────────────────────────────────────
@@ -155,16 +155,16 @@ describe('transcodeFile: HEVC GPU decoding with CPU fallback', () => {
       '-map_metadata', '-1',
       '-vf', 'scale_vaapi=format=nv12',
       ...VAAPI_ENCODER_ARGS,
-      '-g', String(24 * SEGMENT_DURATION), '-keyint_min', '24', '-sc_threshold', '0',
-      '-force_key_frames', `expr:gte(t,n_forced*${SEGMENT_DURATION})`,
-      '-f', 'hls', '-hls_time', String(SEGMENT_DURATION), '-hls_list_size', '0', '-hls_segment_type', 'mpegts',
+      '-g', '48', '-keyint_min', '24', '-sc_threshold', '0',
+      '-force_key_frames', 'expr:gte(t,n_forced*2)',
+      '-f', 'hls', '-hls_time', '6', '-hls_list_size', '0', '-hls_segment_type', 'mpegts',
       '-hls_flags', 'independent_segments',
       '-hls_segment_filename', path.join(outputDir, 'video_segment%d.ts'),
       '-hls_playlist_type', 'vod', '-start_number', '0',
       path.join(outputDir, 'video.m3u8'),
       '-map', '0:a:0',
       '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-ar', '48000',
-      '-f', 'hls', '-hls_time', String(SEGMENT_DURATION), '-hls_list_size', '0', '-hls_segment_type', 'mpegts',
+      '-f', 'hls', '-hls_time', '6', '-hls_list_size', '0', '-hls_segment_type', 'mpegts',
       '-hls_flags', 'independent_segments',
       '-hls_segment_filename', path.join(outputDir, 'audio_0_segment%d.ts'),
       '-hls_playlist_type', 'vod', '-start_number', '0',
@@ -305,16 +305,16 @@ describe('transcodeFile: 1080p cap and full encoder (TRANSCODAGE-3)', () => {
       '-map_metadata', '-1',
       '-vf', 'scale_vaapi=w=1920:h=-2:format=nv12',
       ...NAS_ENCODER_ARGS,
-      '-g', String(24 * SEGMENT_DURATION), '-keyint_min', '24', '-sc_threshold', '0',
-      '-force_key_frames', `expr:gte(t,n_forced*${SEGMENT_DURATION})`,
-      '-f', 'hls', '-hls_time', String(SEGMENT_DURATION), '-hls_list_size', '0', '-hls_segment_type', 'mpegts',
+      '-g', '48', '-keyint_min', '24', '-sc_threshold', '0',
+      '-force_key_frames', 'expr:gte(t,n_forced*2)',
+      '-f', 'hls', '-hls_time', '6', '-hls_list_size', '0', '-hls_segment_type', 'mpegts',
       '-hls_flags', 'independent_segments',
       '-hls_segment_filename', path.join(outputDir, 'video_segment%d.ts'),
       '-hls_playlist_type', 'vod', '-start_number', '0',
       path.join(outputDir, 'video.m3u8'),
       '-map', '0:a:0',
       '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-ar', '48000',
-      '-f', 'hls', '-hls_time', String(SEGMENT_DURATION), '-hls_list_size', '0', '-hls_segment_type', 'mpegts',
+      '-f', 'hls', '-hls_time', '6', '-hls_list_size', '0', '-hls_segment_type', 'mpegts',
       '-hls_flags', 'independent_segments',
       '-hls_segment_filename', path.join(outputDir, 'audio_0_segment%d.ts'),
       '-hls_playlist_type', 'vod', '-start_number', '0',
@@ -360,5 +360,65 @@ describe('transcodeFile: 1080p cap and full encoder (TRANSCODAGE-3)', () => {
     const { readFile } = await import('fs/promises')
     const master = await readFile(path.join(outputDir, 'playlist.m3u8'), 'utf-8')
     expect(master).not.toMatch(/RESOLUTION=/)
+  })
+})
+
+describe('transcodeFile: 6-second segments, keyframe every 2 seconds (TRANSCODAGE-2)', () => {
+  const valuesAfter = (args: string[], flag: string) =>
+    args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []))
+
+  beforeEach(async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    outputDir = await mkdtemp(path.join(tmpdir(), 'leon-seg-'))
+    runs = []
+    probe.codec = 'h264'
+    probe.audioCount = 2
+    probe.width = '1920'
+    hardware.acceleration = 'vaapi'
+    behaviour = async () => 0
+  })
+
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    await rm(outputDir, { recursive: true, force: true })
+  })
+
+  it('segment length is 6 s, keyframe interval 2 s, and one is a whole multiple of the other', () => {
+    expect(SEGMENT_DURATION_SECONDS).toBe(6)
+    expect(KEYFRAME_INTERVAL_SECONDS).toBe(2)
+    expect(Number.isInteger(SEGMENT_DURATION_SECONDS / KEYFRAME_INTERVAL_SECONDS)).toBe(true)
+    expect(SEGMENT_DURATION_SECONDS % KEYFRAME_INTERVAL_SECONDS).toBe(0)
+  })
+
+  it('single pass with two audio tracks: hls_time 6 on all three outputs, GOP unchanged', async () => {
+    const { transcodeFile } = await loadExecutor()
+    await transcodeFile(makeJob(), { setActiveProcess: () => undefined })
+
+    expect(runs).toHaveLength(1)
+    const args = runs[0].args
+    expect(valuesAfter(args, '-hls_time')).toEqual(['6', '6', '6'])
+    expect(valuesAfter(args, '-g')).toEqual(['48'])
+    expect(valuesAfter(args, '-keyint_min')).toEqual(['24'])
+    expect(valuesAfter(args, '-force_key_frames')).toEqual(['expr:gte(t,n_forced*2)'])
+    expect(valuesAfter(args, '-hls_segment_filename')).toEqual([
+      path.join(outputDir, 'video_segment%d.ts'),
+      path.join(outputDir, 'audio_0_segment%d.ts'),
+      path.join(outputDir, 'audio_1_segment%d.ts'),
+    ])
+  })
+
+  it('sequential fallback: video and each audio pass use hls_time 6', async () => {
+    behaviour = async (args) => (isSinglePass(args) ? 1 : 0)
+    const { transcodeFile } = await loadExecutor()
+    await transcodeFile(makeJob(), { setActiveProcess: () => undefined })
+
+    expect(runs).toHaveLength(4)
+    for (const run of runs.slice(1)) {
+      expect(valuesAfter(run.args, '-hls_time')).toEqual(['6'])
+    }
+    expect(valuesAfter(runs[1].args, '-g')).toEqual(['48'])
+    expect(valuesAfter(runs[1].args, '-force_key_frames')).toEqual(['expr:gte(t,n_forced*2)'])
   })
 })
