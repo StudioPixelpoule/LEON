@@ -9,6 +9,8 @@ import {
   runVideoPaths,
   describeFailure,
   isHevcCodec,
+  exceedsMaxOutputWidth,
+  MAX_OUTPUT_WIDTH,
 } from '@/lib/transcoding/video-paths'
 import type { VideoPath } from '@/lib/transcoding/video-paths'
 import { FFmpegExitError, TranscodeAbortedError } from '@/lib/transcoding/errors'
@@ -66,6 +68,79 @@ describe('selectVideoPaths', () => {
     expect(isHevcCodec('hevc')).toBe(true)
     expect(isHevcCodec('h265')).toBe(true)
     expect(isHevcCodec('h264')).toBe(false)
+  })
+})
+
+describe('selectVideoPaths: 1080p cap (TRANSCODAGE-3)', () => {
+  // Filters validated on the NAS on 2026-12-03 (software-filter excepted).
+  const CAPPED = {
+    'vaapi-hevc-gpu-decode': 'scale_vaapi=w=1920:h=-2:format=nv12',
+    'vaapi-hevc-cpu-decode': 'format=nv12,hwupload,scale_vaapi=w=1920:h=-2:format=nv12',
+    'vaapi-gpu-decode': 'format=nv12|vaapi,hwupload,scale_vaapi=w=1920:h=-2:format=nv12',
+    'software-filter': 'scale=1920:-2,format=yuv420p',
+  }
+  const TODAY = {
+    'vaapi-hevc-gpu-decode': 'scale_vaapi=format=nv12',
+    'vaapi-hevc-cpu-decode': 'format=nv12,hwupload',
+    'vaapi-gpu-decode': 'format=nv12|vaapi,hwupload',
+    'software-filter': 'format=yuv420p',
+  }
+  const CASES = [
+    { acceleration: 'vaapi' as const, sourceCodec: 'hevc', ids: ['vaapi-hevc-gpu-decode', 'vaapi-hevc-cpu-decode'] },
+    { acceleration: 'vaapi' as const, sourceCodec: 'h264', ids: ['vaapi-gpu-decode'] },
+    { acceleration: 'vaapi' as const, sourceCodec: 'av1', ids: ['vaapi-gpu-decode'] },
+    { acceleration: 'none' as const, sourceCodec: 'hevc', ids: ['software-filter'] },
+  ]
+
+  const select = (c: typeof CASES[number], sourceWidth?: number) =>
+    selectVideoPaths({ acceleration: c.acceleration, hardwareDecoderArgs: VAAPI_DECODER_ARGS, sourceCodec: c.sourceCodec, sourceWidth })
+
+  it('the cap is 1920', () => {
+    expect(MAX_OUTPUT_WIDTH).toBe(1920)
+  })
+
+  it('width 3840: every path scales down to 1920 wide', () => {
+    for (const c of CASES) {
+      const paths = select(c, 3840)
+      expect(paths.map(p => p.id)).toEqual(c.ids)
+      for (const p of paths) {
+        expect(p.videoFilter).toBe(CAPPED[p.id])
+        expect(p.description).toContain('scaled to 1920 wide')
+      }
+    }
+  })
+
+  it('width 1921: just over the cap, scaled', () => {
+    for (const c of CASES) {
+      for (const p of select(c, 1921)) expect(p.videoFilter).toBe(CAPPED[p.id])
+    }
+  })
+
+  it('widths 1920, 1280 and unknown: paths identical to today, filter and decoder included', () => {
+    for (const c of CASES) {
+      const today = select(c)
+      for (const width of [1920, 1280, undefined, NaN, 0]) {
+        const paths = select(c, width)
+        expect(paths).toEqual(today)
+        for (const p of paths) expect(p.videoFilter).toBe(TODAY[p.id])
+      }
+    }
+  })
+
+  it('the cap only changes the filter, never the decoder arguments or the order', () => {
+    for (const c of CASES) {
+      const capped = select(c, 3840)
+      const today = select(c, 1280)
+      expect(capped.map(p => [p.id, p.decoderArgs])).toEqual(today.map(p => [p.id, p.decoderArgs]))
+    }
+  })
+
+  it('exceedsMaxOutputWidth', () => {
+    expect(exceedsMaxOutputWidth(3840)).toBe(true)
+    expect(exceedsMaxOutputWidth(1921)).toBe(true)
+    expect(exceedsMaxOutputWidth(1920)).toBe(false)
+    expect(exceedsMaxOutputWidth(undefined)).toBe(false)
+    expect(exceedsMaxOutputWidth(Infinity)).toBe(false)
   })
 })
 

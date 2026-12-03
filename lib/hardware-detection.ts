@@ -101,11 +101,13 @@ export async function detectHardwareCapabilities(): Promise<HardwareCapabilities
             encoderArgs: [
               // PAS de -vf ici - géré dynamiquement selon le codec source (H.264 vs HEVC)
               // With the full Intel driver (intel-media-va-driver-non-free), leaving
-              // out -rc_mode and -low_power makes FFmpeg pick ICQ mode and the full
-              // encoder on its own (measured on the NAS on 2026-12-02), which changes
-              // what the quality number means. These two options pin today's behaviour
-              // (constant quality, low-power encoder: the only mode the free driver
-              // offered). Switching encoder or rate control is a separate task.
+              // out -rc_mode makes FFmpeg pick ICQ mode on its own (measured on the
+              // NAS on 2026-12-02), which changes what the quality number means:
+              // -rc_mode CQP pins constant quality.
+              // -low_power 0 selects the full encoder instead of the low-power one.
+              // Measured in the LEON container on 2026-12-03: same similarity to the
+              // source, about 30% lower bitrate, same speed. The full encoder
+              // produces B-frames (the low-power one did not).
               // -maxrate/-bufsize were removed: the free driver only accepted CQP, so
               // they were always ignored.
               '-c:v', 'h264_vaapi',
@@ -115,7 +117,7 @@ export async function detectHardwareCapabilities(): Promise<HardwareCapabilities
               '-compression_level', '1', // Favorise la vitesse sur la taille fichier
               '-profile:v', 'main',
               '-level', '4.1',
-              '-low_power', '1',
+              '-low_power', '0',
             ],
             supportsHEVC: true,
             maxConcurrentTranscodes: 3, // 🔧 3 transcodes avec 16 Go RAM + Quick Sync
