@@ -20,11 +20,9 @@ import { createSupabaseAdmin } from '@/lib/supabase'
 import { invalidateMediaCaches } from '@/lib/cache-invalidation'
 import { rm, unlink } from 'fs/promises'
 import { existsSync } from 'fs'
-import path from 'path'
+import { findTranscodedDir } from '@/lib/transcoded-dir'
 
 export const dynamic = 'force-dynamic'
-
-const TRANSCODED_DIR = process.env.TRANSCODED_DIR || '/leon/transcoded'
 
 interface DeleteResult {
   success: boolean
@@ -236,18 +234,14 @@ export async function DELETE(request: NextRequest) {
 
 /**
  * Supprimer les fichiers transcodés d'un média
+ * The folder is found under any Unicode form of the file name: at the root
+ * for a film, in series/ for an episode, never the other one.
  */
 async function deleteTranscodedFiles(filepath: string, type: 'movie' | 'series'): Promise<boolean> {
   try {
-    const filename = path.basename(filepath, path.extname(filepath))
-    const safeName = filename.replace(/[^a-zA-Z0-9àâäéèêëïîôùûüç\s\-_.()[\]]/gi, '_')
-    
-    // Vérifier dans le bon dossier selon le type
-    const transcodedDir = type === 'series' 
-      ? path.join(TRANSCODED_DIR, 'series', safeName)
-      : path.join(TRANSCODED_DIR, safeName)
-    
-    if (existsSync(transcodedDir)) {
+    const transcodedDir = findTranscodedDir(filepath, { kind: type === 'series' ? 'episode' : 'movie' })
+
+    if (transcodedDir) {
       await rm(transcodedDir, { recursive: true, force: true })
       console.log(`[DELETE-MEDIA] 🗑️ Transcodage supprimé: ${transcodedDir}`)
       return true
@@ -305,6 +299,8 @@ export async function GET(request: NextRequest) {
       favorites: number
       playbackPositions: number
       hasTranscoded: boolean
+      /** Series only: episodes that have a transcoded folder. */
+      transcodedEpisodesCount?: number
       hasSourceFiles: boolean
       sourceFilesCount: number
       filepath?: string
@@ -350,13 +346,19 @@ export async function GET(request: NextRequest) {
             .in('media_id', [...episodeIds, mediaId])
           preview.favorites = favCount || 0
 
-          // Vérifier les fichiers sources des épisodes
+          // Vérifier les fichiers sources et les transcodages des épisodes
           let sourceCount = 0
+          let transcodedCount = 0
           for (const ep of episodes) {
             if (ep.filepath && existsSync(ep.filepath)) {
               sourceCount++
             }
+            if (ep.filepath && findTranscodedDir(ep.filepath, { kind: 'episode' })) {
+              transcodedCount++
+            }
           }
+          preview.transcodedEpisodesCount = transcodedCount
+          preview.hasTranscoded = transcodedCount > 0
           preview.sourceFilesCount = sourceCount
           preview.hasSourceFiles = sourceCount > 0
         }
@@ -386,9 +388,7 @@ export async function GET(request: NextRequest) {
         // Vérifier si transcodé
         if (media.pcloud_fileid) {
           preview.filepath = media.pcloud_fileid
-          const filename = path.basename(media.pcloud_fileid, path.extname(media.pcloud_fileid))
-          const safeName = filename.replace(/[^a-zA-Z0-9àâäéèêëïîôùûüç\s\-_.()[\]]/gi, '_')
-          preview.hasTranscoded = existsSync(path.join(TRANSCODED_DIR, safeName))
+          preview.hasTranscoded = findTranscodedDir(media.pcloud_fileid, { kind: 'movie' }) !== null
           
           // Vérifier si fichier source existe
           preview.hasSourceFiles = existsSync(media.pcloud_fileid)

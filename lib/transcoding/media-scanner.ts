@@ -9,23 +9,52 @@ import path from 'path'
 import { TRANSCODED_DIR, MEDIA_DIR, SERIES_DIR, VIDEO_EXTENSIONS } from './types'
 import type { ScannedMediaFile } from './types'
 import { checkTranscodeCompleteness } from './completeness'
+import { transcodedDirName, findTranscodedDirs, type TranscodedKind } from '@/lib/transcoded-dir'
 
 /**
- * Obtenir le répertoire de sortie pour un fichier
- * Organise les séries dans un sous-dossier 'series'
+ * Where the transcoder stores a media: an episode (SxxExx in its name, or a
+ * file under SERIES_DIR) goes to series/, anything else to the root.
+ */
+export function transcodedKindOf(filepath: string): TranscodedKind {
+  const filename = path.basename(filepath, path.extname(filepath))
+  const isSeriesEpisode = /S\d{1,2}E\d{1,2}/i.test(filename)
+  return isSeriesEpisode || filepath.includes(SERIES_DIR) ? 'episode' : 'movie'
+}
+
+/**
+ * Folder a NEW transcode of this file writes to: named after the path as
+ * received (see lib/transcoded-dir.ts for the rule), in series/ for an
+ * episode. To find the folder of a media that is already transcoded, use
+ * findCompletedTranscodedDir or findExistingTranscodedDir instead.
  */
 export function getOutputDir(filepath: string): string {
-  const filename = path.basename(filepath, path.extname(filepath))
-  const safeName = filename.replace(/[^a-zA-Z0-9àâäéèêëïîôùûüç\s\-_.()[\]]/gi, '_')
+  const safeName = transcodedDirName(filepath)
 
-  // Vérifier si c'est un épisode de série (contient SxxExx)
-  const isSeriesEpisode = /S\d{1,2}E\d{1,2}/i.test(filename)
-
-  if (isSeriesEpisode || filepath.includes(SERIES_DIR)) {
+  if (transcodedKindOf(filepath) === 'episode') {
     return path.join(TRANSCODED_DIR, 'series', safeName)
   }
 
   return path.join(TRANSCODED_DIR, safeName)
+}
+
+/**
+ * First existing transcoded folder of a media, under any Unicode form of its
+ * name, in the location getOutputDir uses for it. null when there is none.
+ */
+export function findExistingTranscodedDir(filepath: string): string | null {
+  return findTranscodedDirs(filepath, { kind: transcodedKindOf(filepath) })[0] ?? null
+}
+
+/**
+ * Finished transcoded folder of a media, under any Unicode form of its name,
+ * in the location getOutputDir uses for it. Each existing folder is judged by
+ * isAlreadyTranscoded, unchanged. null when none is finished.
+ */
+export async function findCompletedTranscodedDir(filepath: string): Promise<string | null> {
+  for (const dir of findTranscodedDirs(filepath, { kind: transcodedKindOf(filepath) })) {
+    if (await isAlreadyTranscoded(dir)) return dir
+  }
+  return null
 }
 
 /**
