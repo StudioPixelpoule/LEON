@@ -23,12 +23,12 @@ Mise à jour : 2026-12-02, 17 h 45 (troisième conversation d'orchestration)
 - Défaut ancien corrigé, trouvé grâce à un échec intermittent des tests sur `main` : ouvrir un film pendant que la bande-annonce de l'en-tête se charge remplaçait toute la page par « Une erreur est survenue ». Correctif de la session N fusionné (pull request n° 21) et en ligne (version `01c8e90`). Le passage des tests sur `main` après cette fusion n'a pas été vu par l'orchestration : à faire confirmer par Lionel.
 - LECTURE-5 est faite : la fiche d'une série propose de reprendre l'épisode en cours ou l'épisode qui suit le dernier épisode vu, et marque les épisodes vus. Fusionnée (pull request n° 22), en ligne (version `57122a4`), essayée par Lionel le 2026-12-02 (« tout est ok »).
 - Le chantier LECTURE est terminé (LECTURE-1 à LECTURE-5, FIN-DE-LECTURE, ACCENTS, et deux défauts trouvés par les tests).
-- Le chantier TRANSCODAGE est cadré et découpé, découpage accepté par Lionel le 2026-12-02. TRANSCODAGE-1 (la conversion se suspend quand quelqu'un regarde) est fusionnée (pull request n° 23) et en ligne (version `909d87c`) ; son essai réel attend qu'un film soit en conversion. Cinq sondes ont tourné sur le NAS (résultats dans « Tâche en cours ») : le pilote complet de la puce multiplie la vitesse par quatre environ. Lionel a accepté le 2026-12-02 le pilote complet, le plafond 1080p et la conversion HDR lente (DECISIONS.md). La cinquième sonde est faite : les réglages de la tâche PILOTE sont fixés. Le prompt de la session Q (PILOTE) est remis à Lionel.
+- Le chantier TRANSCODAGE est cadré et découpé, découpage accepté par Lionel le 2026-12-02. TRANSCODAGE-1 (la conversion se suspend quand quelqu'un regarde) est fusionnée (pull request n° 23) et en ligne (version `909d87c`) ; son essai réel attend qu'un film soit en conversion. Cinq sondes ont tourné sur le NAS (résultats dans « Tâche en cours ») : le pilote complet de la puce multiplie la vitesse par quatre environ. Lionel a accepté le 2026-12-02 le pilote complet, le plafond 1080p et la conversion HDR lente (DECISIONS.md). La cinquième sonde est faite : les réglages de la tâche PILOTE sont fixés. PILOTE est livrée par la session Q (branche `chore/vaapi-full-driver`, pull request ouverte, non fusionnée) : en attente de relecture par l'orchestration et de fusion par Lionel.
 - Reste à faire, dans l'ordre : TRANSCODAGE (PILOTE, puis 2 à 5), MÉNAGE, ADMIN, FRONT.
 
 ## À faire en premier dans la prochaine conversation
 
-1. Session Q, tâche PILOTE (prompt remis à Lionel le 2026-12-02) : attendre son rapport, relire la pull request en lecture seule, Lionel fusionne. Après la mise en ligne, lui donner la commande de contrôle sur le NAS (`vainfo` dans le conteneur `leon`, puis un essai de 15 secondes avec les réglages exacts du code) : si l'essai échoue, bouton Revert. Les tests sur `main` après la fusion n° 23 sont verts.
+1. Session Q, tâche PILOTE : livrée, pull request ouverte (branche `chore/vaapi-full-driver`), non fusionnée. Relire la pull request en lecture seule, Lionel fusionne. Après la mise en ligne, lui donner la commande de contrôle sur le NAS (`vainfo` dans le conteneur `leon`, puis un essai de 15 secondes avec les réglages exacts du code) : si l'essai échoue, bouton Revert. Les tests sur `main` après la fusion n° 23 sont verts.
 2. Essai réel de TRANSCODAGE-1, le jour où un film est en conversion (voir « Tâche en cours »).
 3. Le dossier local est resté sur la branche `feat/transcode-suspend-while-watching` (fusionnée), avec `PASSATION.md` et `DECISIONS.md` modifiés et non enregistrés : le préambule de la prochaine tâche commence par `git stash`, `git checkout main`, `git pull`, `git stash pop`, création de la branche, puis commit `docs: update handover` des fichiers de suivi modifiés, tels quels.
 4. Après chaque fusion, regarder le passage des tests sur `main`. Un échec « deux fois de suite » se diagnostique, même si le passage suivant est vert (voir DECISIONS.md).
@@ -72,6 +72,12 @@ Quatrième sonde (faite le 2026-12-02) : conteneur temporaire `debian:bookworm-s
 Ce qui en découle (accepté par Lionel le 2026-12-02) :
 - Tâche préalable PILOTE : installer le pilote complet dans la fabrication du conteneur, sans rien changer d'autre, et vérifier après la mise en ligne qu'une conversion ordinaire fonctionne toujours. Retour arrière : bouton Revert.
 - Puis TRANSCODAGE-4 et 3 ensemble ou à la suite (décodage et réduction par la puce, repli sur le processeur), TRANSCODAGE-2, TRANSCODAGE-5.
+
+### PILOTE (session Q, branche `chore/vaapi-full-driver`, pull request ouverte, non fusionnée)
+
+- Livré : l'image de production active le dépôt Debian `non-free` (la fabrication échoue si la ligne « Components: main » n'est pas trouvée) et installe `intel-media-va-driver-non-free` à la place de `intel-media-va-driver`. Les réglages de l'encodeur VAAPI sont exactement ceux validés à la cinquième sonde : `-c:v h264_vaapi -rc_mode CQP -global_quality 25 -async_depth 4 -compression_level 1 -profile:v main -level 4.1 -low_power 1` (`-maxrate` et `-bufsize` retirés). Rien d'autre ne change (décodage, filtres, test de détection, autres encodeurs). Un test unitaire fige ces réglages.
+- Vérifié par la session avec Docker en `linux/amd64` (étape d'installation seule) : le paquet complet est installé, l'ancien absent, l'encodeur `h264_vaapi` connaît `-rc_mode` et `-low_power`. Non vérifié : l'encodage réel, la session n'a pas la puce.
+- En attente : relecture par l'orchestration, fusion par Lionel. Après la mise en ligne, contrôle par Lionel sur le NAS avec la commande fournie par l'orchestration (`vainfo` dans le conteneur `leon`, puis un essai de 15 secondes avec les réglages exacts du code). Si l'essai échoue : bouton Revert de la pull request.
 
 Cinquième sonde (faite le 2026-12-02, même conteneur temporaire, pilote complet, extraits de 15 secondes) :
 - Film H.264 1080p (Sinners), réglages de LEON tels quels : ça fonctionne, mais FFmpeg choisit de lui-même le mode ICQ et l'encodeur complet (1,8 Mbit/s, vitesse environ 3,75). Avec `-rc_mode CQP` : encodeur complet, 1,2 Mbit/s, vitesse environ 5. Avec `-rc_mode CQP -low_power 1` (le mode et l'encodeur d'aujourd'hui) : 1,8 Mbit/s, vitesse environ 5.
@@ -118,7 +124,7 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | LECTURE-5 | Fiche d'une série : proposer de reprendre l'épisode en cours ou l'épisode qui suit le dernier épisode vu, marquer les épisodes vus | Faite, fusionnée (pull request n° 22), en ligne (version `57122a4`), essayée par Lionel le 2026-12-02 |
 | SONDE | Mesurer sur le NAS ce que la puce graphique sait faire et à quelle vitesse (commandes collées par Lionel, rien de modifié) | Cinq sondes faites le 2026-12-02 (résultats dans « Tâche en cours »). Terminée |
 | TRANSCODAGE-1 | La conversion se suspend quand quelqu'un regarde, puis reprend où elle en était | Faite, fusionnée (pull request n° 23), en ligne (version `909d87c`). Essai réel le jour où un film est en conversion |
-| PILOTE | Installer le pilote complet de la puce graphique dans le conteneur (vitesse multipliée par quatre environ, réduction d'image et débit variable possibles) | Accepté par Lionel. Prompt remis le 2026-12-02, session Q |
+| PILOTE | Installer le pilote complet de la puce graphique dans le conteneur (vitesse multipliée par quatre environ, réduction d'image et débit variable possibles) | Livrée par la session Q le 2026-12-02 : pull request ouverte, en attente de relecture et de fusion, puis contrôle sur le NAS par Lionel |
 | TRANSCODAGE-2 | Morceaux de 6 secondes pour les nouveaux films | À faire |
 | TRANSCODAGE-3 | Plafond 1080p pour les nouveaux films 4K (environ 4,5 Go au lieu de 14 pour 2 heures) et réglage du débit | À faire, après PILOTE, si Lionel accepte le plafond |
 | TRANSCODAGE-4 | Décodage et réduction d'image par la puce graphique, avec repli sur le processeur | À faire, après PILOTE |
@@ -148,7 +154,7 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | N | LECTURE-4, puis correctif de la page d'erreur à l'ouverture d'un film (bande-annonce) | Close le 2026-12-02 |
 | O | LECTURE-5 | Close le 2026-12-02 |
 | P | TRANSCODAGE-1 | Close le 2026-12-02 (pull request n° 23 fusionnée, en ligne) |
-| Q | PILOTE | Prompt remis à Lionel le 2026-12-02, rapport attendu |
+| Q | PILOTE | Pull request ouverte le 2026-12-02, en attente de relecture et de fusion |
 
 ## Points en suspens (décisions de Lionel)
 

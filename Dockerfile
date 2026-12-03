@@ -55,9 +55,18 @@ ENV HLS_TEMP_DIR=/tmp/leon-hls
 ENV TRANSCODED_DIR=/leon/transcoded
 
 # Installation de FFmpeg, drivers VAAPI et dépendances sharp
+# The full Intel media driver (intel-media-va-driver-non-free, from Debian's
+# non-free component) replaces the free one: it adds GPU image processing
+# (VideoProc: scaling on the GPU) and the full encoder, measured on the NAS on
+# 2026-12-02. The two packages conflict, so only the non-free one is installed.
+# The build fails if the "Components: main" line is not found, rather than
+# silently installing without non-free.
+RUN grep -q '^Components: main$' /etc/apt/sources.list.d/debian.sources \
+    && sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources \
+    && grep -q '^Components: main non-free$' /etc/apt/sources.list.d/debian.sources
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
-    intel-media-va-driver \
+    intel-media-va-driver-non-free \
     libva-drm2 \
     libva2 \
     vainfo \
