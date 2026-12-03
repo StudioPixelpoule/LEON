@@ -6,7 +6,8 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import type { Media } from '@/lib/supabase'
 import TrailerPlayer, { TrailerPlayerRef, IconVolumeOff, IconVolumeOn } from '@/components/TrailerPlayer/TrailerPlayer'
 import styles from './HeroSection.module.css'
@@ -26,6 +27,7 @@ type HeroSectionProps = {
 
 export default function HeroSection({ movie, onPlayClick, onInfoClick, showPlayButton = true, forceMute = false }: HeroSectionProps) {
   const backdropUrl = movie.backdrop_url || movie.poster_url || '/placeholder-backdrop.png'
+  const backdropKind = movie.backdrop_url ? 'backdrop' : 'poster'
   const [showOverview, setShowOverview] = useState(true)
   const [trailerEnded, setTrailerEnded] = useState(false)
   const [trailerMuted, setTrailerMuted] = useState(true) // 🔊 État du son
@@ -61,6 +63,7 @@ export default function HeroSection({ movie, onPlayClick, onInfoClick, showPlayB
           ref={trailerRef}
           youtubeKey={movie.trailerKey}
           backdropUrl={backdropUrl}
+          backdropKind={backdropKind}
           onEnded={() => setTrailerEnded(true)}
           className={styles.trailerContainer}
           showMuteButton={false}
@@ -68,13 +71,14 @@ export default function HeroSection({ movie, onPlayClick, onInfoClick, showPlayB
         />
       ) : (
         <div className={styles.backdrop}>
-          <Image
+          <TmdbImage
             src={backdropUrl}
+            kind={backdropKind}
+            sizes={IMAGE_SIZES.fullBleed}
             alt=""
             fill
             style={{ objectFit: 'cover' }}
             priority
-            unoptimized
           />
         </div>
       )}

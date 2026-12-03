@@ -120,6 +120,16 @@ Cinquième sonde (faite le 2026-12-02, même conteneur temporaire, pilote comple
 - Même défaut ailleurs, non corrigé : la page des séries appelle `/api/series/list?nocache=true` (mémoire contournée à chaque visite). La route des séries n'a pas de distribution.
 - Essai après la mise en ligne : page des films, recherche par un comédien et par un réalisateur, ouverture d'une fiche (distribution avec photos), puis une correction de film dans l'admin et un film supprimé, visibles sur la page des films au retour sur l'onglet. En cas de souci : bouton Revert de la pull request.
 
+### IMAGES-2 (session V, pull request ouverte, branche `perf/tmdb-image-sizes`, en attente de relecture et de fusion)
+
+- Livré : chaque image TMDB est demandée dans la taille de son emplacement. Un seul module décide des tailles (`lib/images/tmdb-image.ts`, testé), un composant `TmdbImage` le branche sur next/image (un « loader » TMDB : le navigateur choisit dans `srcset` selon la taille affichée et la densité de l'écran, le loader demande la taille TMDB immédiatement supérieure). Les attributs `sizes` sont réunis dans `lib/images/image-sizes.ts`. Les largeurs proposées au navigateur (`next.config.js`) sont exactement celles de TMDB. Aucune écriture en base : les adresses stockées ne changent pas.
+- Règles : plus aucune image « original » ; fonds plein écran (en-tête, fiche, couverture de la bande-annonce, affiche du lecteur) plafonnés à `w1280` (`w780` sur un téléphone peu dense) ; jaquettes `w342` ou `w500` selon la densité, `w154` ou moins pour les petites vignettes ; portraits `w185` ; images d'épisodes `w92` à `w500`, toujours par `/api/proxy-image`.
+- Plus rien ne passe par l'optimiseur d'images de Next.js sur le NAS : la recherche rapide, la couverture de la bande-annonce, les vignettes d'épisodes du lecteur et une vignette de l'admin y passaient. Préconnexion à `image.tmdb.org` ajoutée.
+- Poids mesurés le 2026-12-03 sur 8 films tirés au hasard (moyennes TMDB) : fond `original` 688 Ko, `w1280` 130 Ko, `w780` 54 Ko ; jaquette `w500` 77 Ko, `w342` 40 Ko, `w154` 12 Ko. Page des films au premier affichage (en-tête + 2 rangées visibles) : ordinateur dense, 13 images, de 1 616 Ko à 1 058 Ko (moins 35 %) ; téléphone dense, 7 images, de 1 152 Ko à 594 Ko (moins 48 %). Ouverture d'une fiche : fond de 688 Ko à 130 Ko sur les deux (moins 81 %), photos de la distribution inchangées (`w185`). Jaquettes inchangées sur écran dense (`w500`), plus légères sur écran simple (`w342`).
+- Vérifié par la session : tests unitaires (module et composant : chaque type d'image, adresses non TMDB et mal formées, correspondance largeur vers taille, détour par le proxy, largeurs de `next.config.js`), lint, types, construction de production. Le serveur local n'a pas été lancé (base de production) : tests de bout en bout sur la pull request.
+- Code mort laissé tel quel : `components/MediaCard.tsx`, `components/MovieModal/MovieModal.tsx`, `components/MediaValidator/` (importés nulle part).
+- Essai visuel par Lionel après la mise en ligne : netteté des fonds sur son plus grand écran (passage voulu de « original » à `w1280`), jaquettes sur téléphone et télé, une fiche de série avec ses épisodes, le lecteur (liste des épisodes et épisode suivant). En cas de souci : bouton Revert de la pull request.
+
 ## Règles de production
 
 - Une tâche à la fois, sur une branche à part, livrée par pull request. Les tests de bout en bout tournent sur chaque pull request.
@@ -163,7 +173,7 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | TRANSCODAGE-4 | Décodage des films HEVC par la puce graphique, image gardée dans la puce jusqu'à l'encodeur, avec repli automatique sur la méthode actuelle si la puce échoue. Ni la taille de l'image ni les réglages de l'encodeur ne changent | Faite, fusionnée (pull request n° 25), en ligne (version `e2fc730`), image contrôlée sur le NAS le 2026-12-03 |
 | TRANSCODAGE-5 | Conversion des couleurs HDR | À faire en dernier. Par le processeur (mesuré : 0,45, soit environ 5 heures pour un film de 2 h 20), ou par `tonemap_opencl` (à sonder). Par la puce seule : impossible. Formule mixte puce et processeur : plus lente (0,20), abandonnée |
 | IMAGES-1 (chantier IMAGES, demandé par Lionel le 2026-12-03, mesures dans DECISIONS.md) | Alléger la liste des films envoyée au navigateur : distribution réduite aux personnes et aux champs que les écrans lisent, et page des films servie par la mémoire du serveur. Objectif : de 7,5 Mo à moins de 1 Mo avant compression | Faite, fusionnée (pull request n° 28), en ligne (version `d7be90e`) : 6,95 Mo ramenés à 1,06 Mo. « Tout est ok » de Lionel le 2026-12-03 |
-| IMAGES-2 | Tailles des images : plus aucune image « original », fonds en `w1280` ou `w780` selon l'emplacement, jaquettes et vignettes choisies par le navigateur selon la taille affichée et la densité de l'écran | Prompt remis le 2026-12-03, session V |
+| IMAGES-2 | Tailles des images : plus aucune image « original », fonds en `w1280` ou `w780` selon l'emplacement, jaquettes et vignettes choisies par le navigateur selon la taille affichée et la densité de l'écran | Livrée par la session V : pull request ouverte, en attente de relecture et de fusion |
 | IMAGES-3 | Ne plus retélécharger la liste des films quand elle n'a pas changé ; images d'épisodes et fiche télé sans détour par le NAS (`/api/proxy-image`) ; page des séries servie par la mémoire du serveur (elle la contourne encore avec `nocache=true`, constat de la session U) | À faire |
 | MÉNAGE (ex étape D) | Code jamais utilisé, restes de pCloud et du temps réel, puis inventaire du NAS en lecture seule (dossiers transcodés orphelins ou incomplets), vérification planifiée des disques | À faire |
 | ADMIN (ex étape E) | Refonte en 4 entrées (Tableau de bord, Médiathèque, Transcodage, Personnes), un seul chiffre par sujet, identité Pixel Poule (charger `brand-pixel-poule` avant toute maquette), masquer les comptes `e2e-*`, annuler une invitation et supprimer un compte depuis l'admin (en traitant le cas des demandes de médias, voir « À savoir ») | À faire |
@@ -195,7 +205,7 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | S | TRANSCODAGE-3 | Close le 2026-12-03 (pull request n° 26 relue, fusionnée, en ligne) |
 | T | TRANSCODAGE-2 | Close le 2026-12-03 (pull request n° 27 relue, fusionnée, en ligne) |
 | U | IMAGES-1 | Close le 2026-12-03 (pull request n° 28 relue, fusionnée, en ligne) |
-| V | IMAGES-2 | Prompt remis à Lionel le 2026-12-03, rapport attendu |
+| V | IMAGES-2 | Pull request ouverte le 2026-12-03, en attente de relecture et de fusion |
 
 ## Points en suspens (décisions de Lionel)
 

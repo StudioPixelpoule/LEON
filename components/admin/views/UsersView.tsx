@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useRef, useCallback } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import {
   Users,
   RefreshCw,
@@ -293,13 +294,14 @@ export function UsersView() {
                       <div key={item.media_id} className={styles.inProgressItem}>
                         <div className={styles.inProgressPoster}>
                           {item.poster_url ? (
-                            <Image
+                            <TmdbImage
                               src={item.poster_url}
+                              kind="poster"
+                              sizes={IMAGE_SIZES.adminThumb60}
                               alt={item.title}
                               width={60}
                               height={90}
                               style={{ objectFit: 'cover', borderRadius: 4 }}
-                              unoptimized
                             />
                           ) : (
                             <div className={styles.posterPlaceholder}>

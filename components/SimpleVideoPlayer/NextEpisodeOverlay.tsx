@@ -6,7 +6,8 @@
 'use client'
 
 import { memo } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import styles from './SimpleVideoPlayer.module.css'
 import type { NextEpisodeInfo, PlayerPreferences } from './types'
 
@@ -31,11 +32,13 @@ const NextEpisodeOverlay = memo(function NextEpisodeOverlay({
       <div className={styles.nextEpisodeCard}>
         {nextEpisode.thumbnail && (
           <div className={styles.nextEpisodeThumbnail}>
-            <Image 
-              src={nextEpisode.thumbnail} 
+            <TmdbImage
+              src={nextEpisode.thumbnail}
+              kind="still"
+              viaProxy
+              sizes={IMAGE_SIZES.playerNextEpisode}
               alt={nextEpisode.title}
               fill
-              sizes="200px"
               style={{ objectFit: 'cover' }}
             />
           </div>

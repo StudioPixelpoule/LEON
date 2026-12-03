@@ -52,6 +52,13 @@ const nextConfig = {
       },
     ],
     formats: ['image/webp'], // Optimisation WebP
+    // srcset candidate widths. TMDB images use a custom loader
+    // (components/TmdbImage) and never reach the Next.js optimizer; these
+    // lists only decide which widths the browser can pick from. imageSizes
+    // are exactly the TMDB widths of lib/images/tmdb-image.ts, so the width
+    // the browser asks for is the TMDB size it gets (checked by a unit test).
+    imageSizes: [45, 92, 154, 185, 300, 342, 500, 780],
+    deviceSizes: [640, 750, 828, 1080, 1280, 1920],
   },
   
   // Activer l'instrumentation pour Sentry

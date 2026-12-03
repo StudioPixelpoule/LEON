@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import {
   Film,
   Search,
@@ -260,8 +261,10 @@ export function ImportSection() {
                     }}
                   >
                     {movie.poster_url ? (
-                      <Image 
-                        src={movie.poster_url} 
+                      <TmdbImage
+                        src={movie.poster_url}
+                        kind="poster"
+                        sizes={IMAGE_SIZES.adminThumb40}
                         alt={movie.title}
                         width={40}
                         height={60}

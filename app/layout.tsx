@@ -48,6 +48,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="fr">
+      <head>
+        {/* Every poster and backdrop comes straight from TMDB */}
+        <link rel="preconnect" href="https://image.tmdb.org" />
+      </head>
       <body className={nunito.className}>
         <AuthProvider>
           {children}

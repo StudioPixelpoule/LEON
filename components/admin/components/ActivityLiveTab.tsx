@@ -1,4 +1,5 @@
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import { Activity, Users, Eye, Clock, Film } from 'lucide-react'
 import styles from '@/app/admin/admin.module.css'
 import { formatRelativeTime } from '@/components/admin/utils/activityFormatters'
@@ -63,7 +64,7 @@ export function ActivityLiveTab({ activeSessions, recentSessions, stats }: Activ
               <div key={session.id} className={styles.listItem} style={{ alignItems: 'flex-start', gap: 16 }}>
                 <div style={{ position: 'relative', width: 60, height: 90, borderRadius: 6, overflow: 'hidden', background: 'rgba(255,255,255,0.05)', flexShrink: 0 }}>
                   {session.posterUrl && !session.posterUrl.includes('placeholder') ? (
-                    <Image src={session.posterUrl} alt={session.title} fill sizes="60px" style={{ objectFit: 'cover' }} unoptimized />
+                    <TmdbImage src={session.posterUrl} kind="poster" alt={session.title} fill sizes={IMAGE_SIZES.adminThumb60} style={{ objectFit: 'cover' }} />
                   ) : (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'rgba(255,255,255,0.3)' }}><Film size={20} /></div>
                   )}
@@ -104,7 +105,7 @@ export function ActivityLiveTab({ activeSessions, recentSessions, stats }: Activ
               <div key={session.id} className={styles.listItem} style={{ opacity: 0.7 }}>
                 <div style={{ position: 'relative', width: 40, height: 60, borderRadius: 4, overflow: 'hidden', background: 'rgba(255,255,255,0.05)', flexShrink: 0 }}>
                   {session.posterUrl && !session.posterUrl.includes('placeholder') ? (
-                    <Image src={session.posterUrl} alt={session.title} fill sizes="40px" style={{ objectFit: 'cover' }} unoptimized />
+                    <TmdbImage src={session.posterUrl} kind="poster" alt={session.title} fill sizes={IMAGE_SIZES.adminThumb40} style={{ objectFit: 'cover' }} />
                   ) : (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'rgba(255,255,255,0.3)' }}><Film size={16} /></div>
                   )}

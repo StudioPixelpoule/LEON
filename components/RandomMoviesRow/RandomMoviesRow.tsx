@@ -6,7 +6,8 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback, memo } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
 import styles from './RandomMoviesRow.module.css'
@@ -93,13 +94,14 @@ function RandomMoviesRowComponent({ movies, onMovieClick }: RandomMoviesRowProps
               tabIndex={0}
               aria-label={`Lire ${movie.title}`}
             >
-              <Image
+              <TmdbImage
                 src={movie.poster_url || '/placeholder-poster.svg'}
+                kind="poster"
+                sizes={IMAGE_SIZES.rowPoster}
                 alt={movie.title}
                 width={240}
                 height={360}
                 className={styles.poster}
-                unoptimized
               />
               <div className={styles.cardHover}>
                 <h3 className={styles.cardTitle}>{movie.title}</h3>

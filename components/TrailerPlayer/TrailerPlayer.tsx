@@ -7,7 +7,9 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
+import type { TmdbImageKind } from '@/lib/images/tmdb-image'
 import styles from './TrailerPlayer.module.css'
 
 // Types YouTube IFrame API (remplacement de @types/youtube)
@@ -70,6 +72,8 @@ const IconVolumeOn = () => (
 interface TrailerPlayerProps {
   youtubeKey: string | null // ID de la vidéo YouTube
   backdropUrl: string // Image de fallback
+  backdropKind?: TmdbImageKind // 'poster' when the fallback is a poster
+  backdropSizes?: string // `sizes` of the cover image (full width by default)
   onReady?: () => void
   onEnded?: () => void
   className?: string
@@ -88,6 +92,8 @@ export interface TrailerPlayerRef {
 const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(({ 
   youtubeKey, 
   backdropUrl,
+  backdropKind = 'backdrop',
+  backdropSizes = IMAGE_SIZES.fullBleed,
   onReady,
   onEnded,
   className = '',
@@ -235,11 +241,12 @@ const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(({
     return (
       <div className={`${styles.container} ${className}`}>
         <div className={styles.backdrop}>
-          <Image 
-            src={backdropUrl} 
+          <TmdbImage
+            src={backdropUrl}
+            kind={backdropKind}
+            sizes={backdropSizes}
             alt=""
             fill
-            sizes="100vw"
             style={{ objectFit: 'cover' }}
             priority
           />
@@ -254,11 +261,12 @@ const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(({
       <div 
         className={`${styles.backdrop} ${!showImage ? styles.hidden : ''}`}
       >
-        <Image 
-          src={backdropUrl} 
+        <TmdbImage
+          src={backdropUrl}
+          kind={backdropKind}
+          sizes={backdropSizes}
           alt=""
           fill
-          sizes="100vw"
           style={{ objectFit: 'cover' }}
           priority
         />

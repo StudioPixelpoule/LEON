@@ -6,7 +6,8 @@
 'use client'
 
 import { memo } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import styles from './SimpleVideoPlayer.module.css'
 import type { SeasonInfo } from './types'
 
@@ -89,11 +90,13 @@ const EpisodesModal = memo(function EpisodesModal({
                   
                   <div className={styles.episodeThumbnail}>
                     {episode.thumbnail ? (
-                      <Image 
-                        src={episode.thumbnail} 
+                      <TmdbImage
+                        src={episode.thumbnail}
+                        kind="still"
+                        viaProxy
+                        sizes={IMAGE_SIZES.playerEpisodeThumbnail}
                         alt={episode.title}
                         fill
-                        sizes="150px"
                         style={{ objectFit: 'cover' }}
                       />
                     ) : (

@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import {
   Tv,
   Film,
@@ -178,7 +179,7 @@ function ViewMode({
       <div style={{ display: 'flex', gap: 16, marginBottom: 20 }}>
         <div style={{ width: 100, height: 150, borderRadius: 8, overflow: 'hidden', background: 'rgba(0,0,0,0.3)', flexShrink: 0 }}>
           {selectedMedia.poster_url && !selectedMedia.poster_url.includes('placeholder') ? (
-            <Image src={selectedMedia.poster_url} alt={selectedMedia.title} width={100} height={150} style={{ objectFit: 'cover' }} unoptimized />
+            <TmdbImage src={selectedMedia.poster_url} kind="poster" sizes={IMAGE_SIZES.adminDetailPoster} alt={selectedMedia.title} width={100} height={150} style={{ objectFit: 'cover' }} />
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'rgba(255,255,255,0.2)' }}>
               {selectedMedia.type === 'series' ? <Tv size={32} /> : <Film size={32} />}
@@ -367,7 +368,7 @@ function EditMode({
         {editPosterUrl && (
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             <div style={{ width: 100, height: 150, borderRadius: 8, overflow: 'hidden', background: 'rgba(0,0,0,0.3)' }}>
-              <Image src={editPosterUrl} alt="Aperçu" width={100} height={150} style={{ objectFit: 'cover' }} unoptimized />
+              <TmdbImage src={editPosterUrl} kind="poster" sizes={IMAGE_SIZES.adminDetailPoster} alt="Aperçu" width={100} height={150} style={{ objectFit: 'cover' }} />
             </div>
           </div>
         )}
@@ -379,12 +380,13 @@ function EditMode({
           </label>
           {editBackdropUrl ? (
             <div style={{ borderRadius: 8, overflow: 'hidden', background: 'rgba(0,0,0,0.3)', position: 'relative' }}>
-              <Image
+              <TmdbImage
                 src={editBackdropUrl}
+                kind="backdrop"
+                sizes={IMAGE_SIZES.adminBackdropPreview}
                 alt="Backdrop"
                 width={480}
                 height={270}
-                unoptimized
                 style={{ width: '100%', height: 'auto', display: 'block' }}
               />
               <div style={{

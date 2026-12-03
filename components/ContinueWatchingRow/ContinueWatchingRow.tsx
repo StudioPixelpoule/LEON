@@ -11,7 +11,8 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback, memo } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import { X, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
@@ -346,13 +347,14 @@ function ContinueWatchingRowComponent({
 
               {/* Poster avec barre de progression */}
               <div className={styles.posterContainer}>
-                <Image
+                <TmdbImage
                   src={item.poster_url || '/placeholder-poster.svg'}
+                  kind="poster"
+                  sizes={IMAGE_SIZES.rowPoster}
                   alt={item.title}
                   width={240}
                   height={360}
                   className={styles.poster}
-                  unoptimized
                 />
 
                 {item.content_type === 'episode' && item.season_number && item.episode_number && (

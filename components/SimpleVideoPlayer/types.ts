@@ -29,6 +29,7 @@ export interface NextEpisodeInfo {
   title: string
   seasonNumber: number
   episodeNumber: number
+  /** Stored TMDB still URL; the player shows it through /api/proxy-image */
   thumbnail?: string
 }
 
@@ -38,6 +39,7 @@ export interface EpisodeInfo {
   title: string
   seasonNumber: number
   episodeNumber: number
+  /** Stored TMDB still URL; the player shows it through /api/proxy-image */
   thumbnail?: string
   overview?: string
   runtime?: number

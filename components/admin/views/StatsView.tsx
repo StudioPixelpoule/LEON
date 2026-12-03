@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import { RefreshCw, Film, Clock, HardDrive, Check, BarChart3 } from 'lucide-react'
 import styles from '@/app/admin/admin.module.css'
 
@@ -143,7 +144,7 @@ export function StatsView() {
               <div key={movie.id} style={{ textAlign: 'center' }}>
                 <div style={{ position: 'relative', width: '100%', aspectRatio: '2/3', borderRadius: 6, overflow: 'hidden', background: 'rgba(255,255,255,0.05)', marginBottom: 8 }}>
                   {movie.poster_url && !movie.poster_url.includes('placeholder') ? (
-                    <Image src={movie.poster_url} alt={movie.title} fill sizes="120px" style={{ objectFit: 'cover' }} unoptimized />
+                    <TmdbImage src={movie.poster_url} kind="poster" alt={movie.title} fill sizes={IMAGE_SIZES.adminStatsPoster} style={{ objectFit: 'cover' }} />
                   ) : (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'rgba(255,255,255,0.3)' }}><Film size={24} /></div>
                   )}
