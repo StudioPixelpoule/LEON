@@ -2,15 +2,22 @@
  * API: Liste toutes les séries avec leurs épisodes
  * GET /api/series/list
  * Optimisé avec cache et requête unique
+ *
+ * Answers carry a weak ETag (lib/http/catalog-etag.ts): the browser keeps the
+ * list and gets a 304 without a body while nothing has changed.
+ * `nocache=true` (skip server memory) is honoured for administrators only and
+ * silently ignored for everyone else. The memory is emptied by the same events
+ * as the movie list (lib/cache-invalidation.ts).
  */
 
 import { NextResponse } from 'next/server'
-import { requireAuth, authErrorResponse } from '@/lib/api-auth'
+import { requireAuth, authErrorResponse, isAdminUser } from '@/lib/api-auth'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
 import { supabase } from '@/lib/supabase'
 import { getLastInvalidation } from '@/lib/cache-invalidation'
+import { catalogResponse, computeCatalogEtag, createEtagMemo } from '@/lib/http/catalog-etag'
 
 // Cache en mémoire côté serveur (5 minutes)
 interface CachedSeries {
@@ -19,6 +26,10 @@ interface CachedSeries {
 }
 let seriesCache: CachedSeries | null = null
 const CACHE_DURATION = 5 * 60 * 1000 // 5 minutes
+// ETag of the answer served from the current memory
+const etagMemo = createEtagMemo()
+// No parameter changes the series list: the ETag only depends on its content
+const ETAG_PARAMS = {}
 
 export async function GET(request: Request) {
   // Signed-in users only
@@ -29,24 +40,23 @@ export async function GET(request: Request) {
 
   try {
     const { searchParams } = new URL(request.url)
-    const noCache = searchParams.get('nocache') === 'true'
+    // Admin-only switch: ignored for other users rather than refused
+    const noCache = isAdminUser(authResult.user) && searchParams.get('nocache') === 'true'
     const now = Date.now()
     
     // Utiliser le cache si valide (invalidé par actions admin)
     const cacheValid = !noCache && seriesCache 
       && (now - seriesCache.timestamp) < CACHE_DURATION
       && seriesCache.timestamp > getLastInvalidation()
-    if (cacheValid) {
-      return NextResponse.json({
+    if (cacheValid && seriesCache) {
+      const cache = seriesCache
+      const etag = etagMemo.get(cache.timestamp, 'list', () => computeCatalogEtag(ETAG_PARAMS, cache.data))
+      return catalogResponse(request, etag, () => ({
         success: true,
-        count: seriesCache?.data.length ?? 0,
-        series: seriesCache?.data ?? [],
+        count: cache.data.length,
+        series: cache.data,
         cached: true
-      }, {
-        headers: {
-          'Cache-Control': 'no-cache, no-store, must-revalidate'
-        }
-      })
+      }))
     }
 
     // Requête optimisée : récupérer séries ET épisodes transcodés en une seule requête
@@ -128,16 +138,13 @@ export async function GET(request: Request) {
       timestamp: now
     }
 
-    return NextResponse.json({
+    const etag = etagMemo.get(now, 'list', () => computeCatalogEtag(ETAG_PARAMS, seriesWithEpisodes))
+    return catalogResponse(request, etag, () => ({
       success: true,
       count: seriesWithEpisodes.length,
       series: seriesWithEpisodes,
       cached: false
-    }, {
-      headers: {
-        'Cache-Control': 'no-cache, no-store, must-revalidate'
-      }
-    })
+    }))
 
   } catch (error) {
     console.error('Erreur API series list:', error)

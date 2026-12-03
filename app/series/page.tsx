@@ -48,7 +48,7 @@ export default function SeriesPage() {
     try {
       if (!silent) setLoading(true)
       
-      const response = await sessionFetch(`/api/series/list?nocache=true`)
+      const response = await sessionFetch('/api/series/list')
       const result = await response.json()
       
       if (!response.ok || !result.success) {

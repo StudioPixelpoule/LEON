@@ -391,3 +391,8 @@
 - Décision : le texte du rôle sous les photos de la distribution est limité à deux lignes, terminées par « … », avec le texte complet au survol. Petite tâche faite tout de suite, avant IMAGES-3.
 - Pourquoi : pour un film à sketches, TMDB donne tous les rôles d'un acteur à la suite, et la fiche affichait une vingtaine de lignes sous une photo. Le défaut est ancien et visible sur toutes les fiches de ce genre ; la correction ne touche que l'affichage.
 - Prise par : Lionel, sur recommandation de l'orchestration.
+
+## 2026-12-03 : IMAGES-3 découpée en deux tâches
+- Décision : IMAGES-3A, les listes du catalogue (films et séries) ne sont plus retéléchargées quand elles n'ont pas changé (le serveur répond « rien n'a changé », sans contenu), la page des séries passe par la mémoire du serveur, et les paramètres `nocache` et `all` de ces routes sont réservés aux administrateurs. IMAGES-3B, les images d'épisodes et l'affiche du lecteur sont demandées directement à TMDB, sans détour par le NAS.
+- Pourquoi : la tâche prévue contenait trois livrables. La page des films recharge la liste (environ 1 Mo) à chaque retour sur l'onglet, et la page des séries contourne la mémoire du serveur à chaque visite. Le détour des images d'épisodes par le NAS a une origine inconnue (peut-être la télé) : il faut la retrouver avant de le retirer, d'où une tâche à part.
+- Prise par : orchestration.

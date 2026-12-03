@@ -16,7 +16,7 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => undefined, getAll: () => [] }),
 }))
 
-import { requireAuth, requireAdmin } from '@/lib/api-auth'
+import { requireAuth, requireAdmin, isAdminUser } from '@/lib/api-auth'
 
 const START = new Date('2026-12-01T12:00:00Z')
 
@@ -120,5 +120,12 @@ describe('requireAuth / requireAdmin', () => {
     const output = log.mock.calls.flat().join('\n')
     expect(output).not.toContain('Cookies disponibles')
     expect(output).not.toContain('Admin emails')
+  })
+
+  it('tells administrators apart for routes open to every signed-in user', () => {
+    expect(isAdminUser({ email: 'admin@example.com' })).toBe(true)
+    expect(isAdminUser({ email: 'Admin@Example.com' })).toBe(true)
+    expect(isAdminUser({ email: 'user@example.com' })).toBe(false)
+    expect(isAdminUser({ email: '' })).toBe(false)
   })
 })
