@@ -1,10 +1,10 @@
 # PASSATION : LEON
 
-Mise à jour : 2026-12-02, 17 h 15 (troisième conversation d'orchestration)
+Mise à jour : 2026-12-02, 17 h 45 (troisième conversation d'orchestration)
 
 ## État du projet
 
-- LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel) : 5 utilisateurs, 2 comptes de test, 522 films, 42 séries. Version en service : `57122a4` (LECTURE-5, en ligne le 2026-12-02 à 16 h 48). Un compte d'essai créé par Lionel pour tester l'invitation existe peut-être encore : il peut le supprimer dans Supabase.
+- LEON est en production sur leon.direct (NAS Synology DS718+, Docker, Cloudflare Tunnel) : 5 utilisateurs, 2 comptes de test, 522 films, 42 séries. Version en service : `909d87c` (TRANSCODAGE-1, en ligne le 2026-12-02 vers 17 h 39). Un compte d'essai créé par Lionel pour tester l'invitation existe peut-être encore : il peut le supprimer dans Supabase.
 - Journée du 2026-12-01 : audit complet, puis corrections en production. Le NAS n'est plus saturé par l'admin (charge de 108 revenue sous 2), tous les services exigent une connexion, l'inscription publique est fermée, le site force le chiffrement, la reprise de lecture est réparée et strictement personnelle.
 - Le circuit de livraison est automatisé : tests sur chaque pull request, mise à jour de LEON seulement quand personne ne regarde, contrôle automatique de la production après chaque mise en ligne.
 - CONTINUER est faite et fusionnée (pull request n° 8), essayée par Lionel sur ordinateur : un clic sur une jaquette de « Continuer le visionnage » reprend la lecture, le bouton « i » ouvre la fiche.
@@ -23,14 +23,14 @@ Mise à jour : 2026-12-02, 17 h 15 (troisième conversation d'orchestration)
 - Défaut ancien corrigé, trouvé grâce à un échec intermittent des tests sur `main` : ouvrir un film pendant que la bande-annonce de l'en-tête se charge remplaçait toute la page par « Une erreur est survenue ». Correctif de la session N fusionné (pull request n° 21) et en ligne (version `01c8e90`). Le passage des tests sur `main` après cette fusion n'a pas été vu par l'orchestration : à faire confirmer par Lionel.
 - LECTURE-5 est faite : la fiche d'une série propose de reprendre l'épisode en cours ou l'épisode qui suit le dernier épisode vu, et marque les épisodes vus. Fusionnée (pull request n° 22), en ligne (version `57122a4`), essayée par Lionel le 2026-12-02 (« tout est ok »).
 - Le chantier LECTURE est terminé (LECTURE-1 à LECTURE-5, FIN-DE-LECTURE, ACCENTS, et deux défauts trouvés par les tests).
-- Le chantier TRANSCODAGE est cadré et découpé en une sonde et cinq tâches, découpage accepté par Lionel le 2026-12-02. Deux choses lancées en même temps : la SONDE (une commande remise à Lionel, à coller sur le NAS, résultat attendu) et TRANSCODAGE-1 (session P ouverte, prompt remis, rapport attendu).
-- Reste à faire, dans l'ordre : TRANSCODAGE (sonde, puis 1 à 5), MÉNAGE, ADMIN, FRONT.
+- Le chantier TRANSCODAGE est cadré et découpé, découpage accepté par Lionel le 2026-12-02. TRANSCODAGE-1 (la conversion se suspend quand quelqu'un regarde) est fusionnée (pull request n° 23) et en ligne (version `909d87c`) ; son essai réel attend qu'un film soit en conversion. Cinq sondes ont tourné sur le NAS (résultats dans « Tâche en cours ») : le pilote complet de la puce multiplie la vitesse par quatre environ. Lionel a accepté le 2026-12-02 le pilote complet, le plafond 1080p et la conversion HDR lente (DECISIONS.md). La cinquième sonde est faite : les réglages de la tâche PILOTE sont fixés. PILOTE est livrée par la session Q (branche `chore/vaapi-full-driver`, pull request ouverte, non fusionnée) : en attente de relecture par l'orchestration et de fusion par Lionel.
+- Reste à faire, dans l'ordre : TRANSCODAGE (PILOTE, puis 2 à 5), MÉNAGE, ADMIN, FRONT.
 
 ## À faire en premier dans la prochaine conversation
 
-1. Si Lionel colle le résultat de la SONDE : l'analyser (voir « Tâche en cours »), puis lui présenter les choix de TRANSCODAGE-3 à 5 avec des chiffres (taille par film selon le débit, vitesse de conversion, faisabilité du HDR). Si la sonde n'a pas été lancée, lui redonner la commande : elle est dans la conversation du 2026-12-02 et se reconstruit à partir de la description ci-dessous.
-2. Si Lionel colle le rapport de la session P : l'analyser, relire la branche `feat/transcode-suspend-while-watching` depuis la liaison (lecture seule), puis lui dire s'il peut fusionner. La session ne fusionne pas.
-3. Si le rapport n'est pas encore venu : lire l'état Git du dossier. Tant que `PASSATION.md` et `DECISIONS.md` sont modifiés sur `feat/series-next-episode` (branche fusionnée), le prompt de TRANSCODAGE-1 n'a pas été exécuté. Son préambule commence par `git stash`, `git checkout main`, `git pull`, `git stash pop`, création de la branche, puis commit `docs: update handover` des fichiers de suivi modifiés, tels quels.
+1. Session Q, tâche PILOTE : livrée, pull request ouverte (branche `chore/vaapi-full-driver`), non fusionnée. Relire la pull request en lecture seule, Lionel fusionne. Après la mise en ligne, lui donner la commande de contrôle sur le NAS (`vainfo` dans le conteneur `leon`, puis un essai de 15 secondes avec les réglages exacts du code) : si l'essai échoue, bouton Revert. Les tests sur `main` après la fusion n° 23 sont verts.
+2. Essai réel de TRANSCODAGE-1, le jour où un film est en conversion (voir « Tâche en cours »).
+3. Le dossier local est resté sur la branche `feat/transcode-suspend-while-watching` (fusionnée), avec `PASSATION.md` et `DECISIONS.md` modifiés et non enregistrés : le préambule de la prochaine tâche commence par `git stash`, `git checkout main`, `git pull`, `git stash pop`, création de la branche, puis commit `docs: update handover` des fichiers de suivi modifiés, tels quels.
 4. Après chaque fusion, regarder le passage des tests sur `main`. Un échec « deux fois de suite » se diagnostique, même si le passage suivant est vert (voir DECISIONS.md).
 5. À observer dans la durée, sans rien bloquer : le catalogue ne doit plus rester vide sur un appareil laissé ouvert plus d'une heure (LECTURE-3B), et la page « Une erreur est survenue » ne doit plus apparaître à l'ouverture d'un film.
 
@@ -38,15 +38,54 @@ Mise à jour : 2026-12-02, 17 h 15 (troisième conversation d'orchestration)
 
 Chantier TRANSCODAGE. Il ne concerne que les films ajoutés à l'avenir : aucun film existant n'est retranscodé, et le lecteur lit l'ancien et le nouveau format. Lionel ajoute des films 1080p, mais aussi du 4K et du HDR, et la lecture saccade parfois quand une conversion tourne.
 
-Constats à la lecture du code (2026-12-02) :
-- La « pause » du transcodage tue la conversion en cours et la recommence de zéro. Rien ne suspend la conversion quand quelqu'un regarde, à part une priorité basse.
-- Un film garde sa taille d'image d'origine (un film 4K reste en 4K). Qualité fixe (`global_quality 25`), plafond de débit probablement ignoré dans ce mode.
-- Les films HEVC sont décodés par le processeur, la puce graphique ne sert qu'à l'encodage.
-- Rien pour le HDR. Morceaux de 2 secondes.
+### TRANSCODAGE-1 (session P, pull request n° 23, fusionnée, en ligne, version `909d87c`)
 
-SONDE (remise à Lionel le 2026-12-02, résultat attendu) : une commande à coller sur le NAS, qui lance un script dans le conteneur `leon`. Elle ne modifie rien et n'écrit que dans un dossier temporaire qu'elle efface. Elle affiche : la version de FFmpeg, les filtres disponibles (vaapi, tonemap), les modes de débit de l'encodeur, les profils de la puce, le codec et la taille d'image des 40 plus gros films, puis des essais de 15 secondes sur un film HEVC et sur un film HDR : méthode actuelle, décodage par la puce, plafond 1080p, qualité plafonnée, débit variable, conversion HDR. Pour chaque essai : réussite ou échec, vitesse, débit obtenu, taille d'image.
+- Livré : tant que quelqu'un regarde, FFmpeg est gelé, puis relâché quand plus personne ne regarde. Il reprend où il en était, dans le même processus. Aucune conversion ne démarre pendant qu'on regarde. Contrôle toutes les 2 secondes. L'admin affiche « En pause : quelqu'un regarde ». À l'arrêt, à l'annulation et à la pause manuelle, un processus gelé est relâché avant d'être arrêté.
+- Défaut ancien corrigé au passage : une conversion interrompue volontairement était prise pour un échec et relançait aussitôt un FFmpeg de secours.
+- Vérifié par la session avec un vrai FFmpeg dans un conteneur Debian : 35 contrôles, sortie complète et identique à une conversion jamais suspendue.
+- Non vérifié : le gel avec l'encodeur de la puce graphique, sur le NAS. Contrôle par Lionel, le jour où un film est en cours de conversion : lancer un film, vérifier dans l'admin la mention « En pause : quelqu'un regarde », arrêter la lecture, vérifier que la conversion reprend environ trois minutes plus tard, puis que le film converti ce jour-là se lit jusqu'au bout.
+- En cas de souci : bouton Revert de la pull request n° 23.
 
-TRANSCODAGE-1, session P, branche `feat/transcode-suspend-while-watching`, prompt remis le 2026-12-02 : la conversion se suspend quand quelqu'un regarde (elle n'est pas tuée) et reprend où elle en était trois minutes après la fin de la lecture. Aucune conversion ne démarre pendant qu'on regarde. Contrôle par Lionel, quand un film sera en cours de conversion : lancer un film, vérifier dans l'admin que la conversion est suspendue, puis qu'elle reprend quelques minutes après l'arrêt de la lecture.
+### Sondes du 2026-12-02 (commandes collées par Lionel sur le NAS, rien de modifié)
+
+Faits établis :
+- Conteneur : FFmpeg 5.1.9, pilote Intel iHD 23.1.1 en version libre (`intel-media-va-driver`, dépôts Debian limités à `main`). La puce déclare le décodage HEVC 8 et 10 bits, VP9, et l'encodage H.264 en mode basse consommation seulement. Elle ne déclare aucune fonction de traitement d'image : le redimensionnement et la conversion HDR par la puce (`scale_vaapi`, `tonemap_vaapi`) échouent.
+- L'encodeur n'accepte que le réglage par niveau de qualité (« supported modes: CQP »). Le débit variable est refusé. Le plafond de débit inscrit dans le code est donc ignoré depuis toujours.
+- Le décodage HEVC par la puce fonctionne sur un film 4K 8 bits (sortie identique à la méthode actuelle). Non essayé en 10 bits.
+- Le redimensionnement et la conversion HDR par le processeur fonctionnent. Leur vitesse n'est pas mesurée.
+- Débits au niveau de qualité 25, sur des extraits de 15 secondes (ordre de grandeur) : film 4K SDR converti en 4K, 22,9 Mbit/s (environ 20 Go pour 2 heures) ; le même ramené à 1920 de large, 5,6 Mbit/s (environ 5 Go) ; film 4K HDR en 4K, 7,4 Mbit/s ; le même à 1920, 2,8 Mbit/s ; à 1920 avec conversion des couleurs, 3,5 Mbit/s.
+- Vitesse de la méthode actuelle sur du 4K (première sonde) : à peu près la vitesse réelle, 0,94 à 0,99.
+- Parmi les 40 plus gros films : huit en 4K HDR (les deux Hobbit, Dune 2, Gladiator 2, Carlito's Way, Mickey 17, Alien, et Zootopia 2 qui est en AV1), un en 4K SDR (Riff Raff). Ils ont été convertis en 4K sans traitement du HDR.
+
+Pièges rencontrés, à ne pas refaire :
+- Sortie en `.mkv` sans `-sn` : FFmpeg continue de lire les sous-titres après la fin de l'extrait, la commande paraît bloquée et les vitesses affichées sont fausses. Toujours mettre `-map 0:v:0 -an -sn` et chronométrer avec l'horloge.
+- Le conteneur n'a pas `pkill`. Pour arrêter un essai : parcourir `/proc` et `kill`.
+- La mesure du débit par `ffprobe` sur une sortie `.mp4` était fausse : mesurer la taille du fichier.
+
+Quatrième sonde (faite le 2026-12-02) : conteneur temporaire `debian:bookworm-slim` lancé à côté de LEON (`docker run --rm`, films en lecture seule, `/dev/dri` transmis), avec FFmpeg et le pilote complet `intel-media-va-driver-non-free` 23.1.1 (paquet gratuit, en partie non libre, dépôt Debian `non-free`). L'image Debian de base est restée sur le NAS (ne pas la supprimer sans l'accord de Lionel).
+- Le pilote complet apporte le traitement d'image par la puce (VideoProc) et l'encodeur complet (EncSlice) : le redimensionnement par la puce et le débit variable fonctionnent.
+- Vitesses sur des extraits de 15 secondes, chronométrées à la seconde près (ordre de grandeur, 1 = durée du film). Film 4K 8 bits : méthode actuelle 0,83 ; décodage par la puce, sortie 4K, 1,9 ; processeur + réduction à 1920, 0,79 ; tout par la puce + réduction à 1920, 3,75. Film 4K HDR 10 bits : méthode actuelle 0,83 ; processeur + 1920, 1,07 ; tout par la puce + 1920 (sans conversion des couleurs), 3,75 ; processeur + 1920 + conversion des couleurs, 0,45.
+- Débits avec ce pilote, qualité 25 : 4K SDR en 4K 15,9 Mbit/s (environ 14 Go pour 2 heures), à 1920 par la puce 5,0 (environ 4,5 Go), en débit variable 5M plafonné à 8M : 5,1. 4K HDR en 4K 5,6, à 1920 : 2,0 à 2,1. Les débits diffèrent de la troisième sonde parce que l'encodeur n'est plus le même.
+- La conversion des couleurs HDR par la puce (`tonemap_vaapi`) échoue en une seconde. Cause non lue (la sonde ne gardait que deux lignes du message). Probable : cette puce ne sait pas le faire, à confirmer avant TRANSCODAGE-5.
+- Non mesuré : puce pour décoder et réduire, processeur pour les couleurs seulement (piste pour le HDR, sans doute autour de 0,7) ; films HEVC 1080p et films H.264 avec le pilote complet ; AV1 (Zootopia 2), que la puce ne décode pas.
+
+Ce qui en découle (accepté par Lionel le 2026-12-02) :
+- Tâche préalable PILOTE : installer le pilote complet dans la fabrication du conteneur, sans rien changer d'autre, et vérifier après la mise en ligne qu'une conversion ordinaire fonctionne toujours. Retour arrière : bouton Revert.
+- Puis TRANSCODAGE-4 et 3 ensemble ou à la suite (décodage et réduction par la puce, repli sur le processeur), TRANSCODAGE-2, TRANSCODAGE-5.
+
+### PILOTE (session Q, branche `chore/vaapi-full-driver`, pull request ouverte, non fusionnée)
+
+- Livré : l'image de production active le dépôt Debian `non-free` (la fabrication échoue si la ligne « Components: main » n'est pas trouvée) et installe `intel-media-va-driver-non-free` à la place de `intel-media-va-driver`. Les réglages de l'encodeur VAAPI sont exactement ceux validés à la cinquième sonde : `-c:v h264_vaapi -rc_mode CQP -global_quality 25 -async_depth 4 -compression_level 1 -profile:v main -level 4.1 -low_power 1` (`-maxrate` et `-bufsize` retirés). Rien d'autre ne change (décodage, filtres, test de détection, autres encodeurs). Un test unitaire fige ces réglages.
+- Vérifié par la session avec Docker en `linux/amd64` (étape d'installation seule) : le paquet complet est installé, l'ancien absent, l'encodeur `h264_vaapi` connaît `-rc_mode` et `-low_power`. Non vérifié : l'encodage réel, la session n'a pas la puce.
+- En attente : relecture par l'orchestration, fusion par Lionel. Après la mise en ligne, contrôle par Lionel sur le NAS avec la commande fournie par l'orchestration (`vainfo` dans le conteneur `leon`, puis un essai de 15 secondes avec les réglages exacts du code). Si l'essai échoue : bouton Revert de la pull request.
+
+Cinquième sonde (faite le 2026-12-02, même conteneur temporaire, pilote complet, extraits de 15 secondes) :
+- Film H.264 1080p (Sinners), réglages de LEON tels quels : ça fonctionne, mais FFmpeg choisit de lui-même le mode ICQ et l'encodeur complet (1,8 Mbit/s, vitesse environ 3,75). Avec `-rc_mode CQP` : encodeur complet, 1,2 Mbit/s, vitesse environ 5. Avec `-rc_mode CQP -low_power 1` (le mode et l'encodeur d'aujourd'hui) : 1,8 Mbit/s, vitesse environ 5.
+- Film HEVC 1080p (One Battle After Another) : tels quels, ICQ, 1,7 Mbit/s, 3,75 ; qualité fixe et décodage par le processeur, 1,0 Mbit/s, 3 ; qualité fixe et décodage par la puce, 1,0 Mbit/s, 5.
+- Film 4K HDR, tout par la puce, 1920, qualité fixe, sans conversion des couleurs : 2,1 Mbit/s, 3,75.
+- Conversion HDR par la puce : échec confirmé (« Failed to configure output pad on tonemap_vaapi »). Cette puce ne le fait pas avec ce pilote.
+- Formule mixte (puce pour décoder et réduire, processeur pour les couleurs) : 0,20, plus lente que le tout processeur (0,45). Abandonnée. Piste restante pour TRANSCODAGE-5 : `tonemap_opencl`, présent dans FFmpeg, à sonder le moment venu ; sinon le tout processeur à 0,45.
+- La tâche PILOTE laisse les conversions ordinaires telles qu'elles sont aujourd'hui : elle inscrit `-rc_mode CQP -low_power 1` dans les réglages de l'encodeur et retire `-maxrate` et `-bufsize`, ignorés depuis toujours (DECISIONS.md). Le passage à l'encodeur complet (fichiers un tiers plus petits à qualité égale) se décide à TRANSCODAGE-3.
 
 ## Règles de production
 
@@ -83,12 +122,13 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | LECTURE-3B | Connexion expirée, côté navigateur : sur un refus du serveur, renouvellement automatique et nouvel essai, sinon retour à la page de connexion puis à l'endroit quitté. Positions de lecture toujours enregistrées. Les écrans de l'admin sont repris dans ADMIN | Faite, fusionnée avec son correctif de la déconnexion (pull requests n° 18 et 19), en ligne (version `9db36f3`), essayée par Lionel le 2026-12-02 |
 | LECTURE-4 | Rangée « Continuer le visionnage » : le lecteur démarre tout de suite pour un épisode repris, message clair si la série ne se charge pas | Faite, fusionnée (pull request n° 20), en ligne (version `6b4cd04`), essayée par Lionel le 2026-12-02 |
 | LECTURE-5 | Fiche d'une série : proposer de reprendre l'épisode en cours ou l'épisode qui suit le dernier épisode vu, marquer les épisodes vus | Faite, fusionnée (pull request n° 22), en ligne (version `57122a4`), essayée par Lionel le 2026-12-02 |
-| SONDE | Mesurer sur le NAS ce que la puce graphique sait faire et à quelle vitesse (une commande collée par Lionel, rien de modifié) | Commande remise le 2026-12-02, résultat attendu |
-| TRANSCODAGE-1 | La conversion se suspend quand quelqu'un regarde, puis reprend où elle en était | En cours, session P. L'orchestration relit, Lionel fusionne |
+| SONDE | Mesurer sur le NAS ce que la puce graphique sait faire et à quelle vitesse (commandes collées par Lionel, rien de modifié) | Cinq sondes faites le 2026-12-02 (résultats dans « Tâche en cours »). Terminée |
+| TRANSCODAGE-1 | La conversion se suspend quand quelqu'un regarde, puis reprend où elle en était | Faite, fusionnée (pull request n° 23), en ligne (version `909d87c`). Essai réel le jour où un film est en conversion |
+| PILOTE | Installer le pilote complet de la puce graphique dans le conteneur (vitesse multipliée par quatre environ, réduction d'image et débit variable possibles) | Livrée par la session Q le 2026-12-02 : pull request ouverte, en attente de relecture et de fusion, puis contrôle sur le NAS par Lionel |
 | TRANSCODAGE-2 | Morceaux de 6 secondes pour les nouveaux films | À faire |
-| TRANSCODAGE-3 | Plafond 1080p et débit maîtrisé | À faire, après la sonde, avec des chiffres pour Lionel |
-| TRANSCODAGE-4 | Décodage HEVC par la puce graphique, avec repli sur le processeur | À faire, après la sonde |
-| TRANSCODAGE-5 | Conversion des couleurs HDR | À faire, après la sonde, peut-être abandonnée si la puce ne sait pas le faire |
+| TRANSCODAGE-3 | Plafond 1080p pour les nouveaux films 4K (environ 4,5 Go au lieu de 14 pour 2 heures) et réglage du débit | À faire, après PILOTE, si Lionel accepte le plafond |
+| TRANSCODAGE-4 | Décodage et réduction d'image par la puce graphique, avec repli sur le processeur | À faire, après PILOTE |
+| TRANSCODAGE-5 | Conversion des couleurs HDR | À faire en dernier. Par le processeur (mesuré : 0,45, soit environ 5 heures pour un film de 2 h 20), ou par `tonemap_opencl` (à sonder). Par la puce seule : impossible. Formule mixte puce et processeur : plus lente (0,20), abandonnée |
 | MÉNAGE (ex étape D) | Code jamais utilisé, restes de pCloud et du temps réel, puis inventaire du NAS en lecture seule (dossiers transcodés orphelins ou incomplets), vérification planifiée des disques | À faire |
 | ADMIN (ex étape E) | Refonte en 4 entrées (Tableau de bord, Médiathèque, Transcodage, Personnes), un seul chiffre par sujet, identité Pixel Poule (charger `brand-pixel-poule` avant toute maquette), masquer les comptes `e2e-*`, annuler une invitation et supprimer un compte depuis l'admin (en traitant le cas des demandes de médias, voir « À savoir ») | À faire |
 | FRONT (ex étape F) | Identité Pixel Poule sur les pages vues par les utilisateurs | À faire |
@@ -113,9 +153,11 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 | M | LECTURE-3B et correctif de la déconnexion | Close le 2026-12-02 |
 | N | LECTURE-4, puis correctif de la page d'erreur à l'ouverture d'un film (bande-annonce) | Close le 2026-12-02 |
 | O | LECTURE-5 | Close le 2026-12-02 |
-| P | TRANSCODAGE-1 | Ouverte le 2026-12-02, prompt remis, rapport attendu |
+| P | TRANSCODAGE-1 | Close le 2026-12-02 (pull request n° 23 fusionnée, en ligne) |
+| Q | PILOTE | Pull request ouverte le 2026-12-02, en attente de relecture et de fusion |
 
 ## Points en suspens (décisions de Lionel)
+
 
 1. Admin en 4 entrées : direction proposée, pas encore validée explicitement. À valider avant la maquette.
 2. Ménage du code : accord de principe pas encore donné explicitement.
@@ -154,6 +196,8 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 
 ## Défauts connus à planifier
 
+- Transcodage, constats de la session P (défauts anciens, non touchés) : l'action « nettoyer les incomplets » de l'admin supprime tout dossier en cours de conversion, y compris celui de la conversion active. Les actions « Démarrer » et « Reprendre » ne répondent à l'admin qu'une fois toute la file terminée. La pause manuelle tue la conversion et la recommence de zéro : à faire passer par le même gel que la lecture, dans une petite tâche à part. L'extraction des sous-titres, au début de chaque conversion, lit le fichier d'origine en entier sans priorité basse et n'est pas gelée si quelqu'un lance un film entre-temps. Une mise à jour du conteneur fait toujours repartir de zéro la conversion en cours.
+- Films 4K HDR déjà convertis (huit parmi les plus gros films) : convertis en 4K et sans traitement du HDR, donc couleurs probablement ternes et fichiers très lourds. Une fois TRANSCODAGE-3 et 5 faits, proposer à Lionel de les reconvertir, par exception à la règle « aucun film existant n'est retranscodé ». Décision à lui.
 - Tests sur GitHub : le dossier des captures conservées en cas d'échec est corrigé dans la pull request n° 22. À confirmer au prochain échec réel d'un test : des images doivent alors être téléchargeables depuis la page du passage.
 - Connexion, constats de la session L : si Supabase est injoignable, une page peut attendre jusqu'à 30 secondes pendant que le renouvellement réessaie (comportement de la bibliothèque). Si un très ancien jeton de renouvellement était rejoué longtemps après, Supabase révoquerait toute la connexion de l'appareil : cas non reproduit, à garder en tête si un appareil se déconnecte sans raison.
 - Retour après connexion : quand le serveur renvoie une personne déconnectée vers la page de connexion, il ne garde que la page demandée, sans ses paramètres (par exemple une recherche). Petit défaut, à corriger dans une tâche qui touche au contrôle d'accès du serveur.
@@ -193,7 +237,7 @@ Les étapes portent désormais des noms, pour ne pas les confondre avec les lett
 
 ## Copies de travail conservées
 
-Aucune copie de travail. Le dossier local est resté sur la branche `feat/series-next-episode`, fusionnée (voir « À faire en premier »). Des branches déjà fusionnées subsistent, en local ou sur GitHub (`fix/session-refresh-cookies`, `perf/player-duration-from-playlist`, `fix/player-ready-files`, `fix/accented-filenames`, `fix/playback-completion`, `perf/hls-segment-serving`, `feat/admin-invitations`, `feat/password-reset`, `ci/faster-e2e`, `ci/fix-e2e-runner`, `ci/post-deploy-check`, `feat/continue-watching-direct-resume`, `feat/update-when-idle`, `fix/api-auth`, `fix/playback-positions-per-user`, `fix/users-route-service-client`) : à supprimer dans MÉNAGE.
+Aucune copie de travail. Le dossier local est resté sur la branche `feat/transcode-suspend-while-watching` (voir « À faire en premier »). Des branches déjà fusionnées subsistent, en local ou sur GitHub (`fix/session-refresh-cookies`, `perf/player-duration-from-playlist`, `fix/player-ready-files`, `fix/accented-filenames`, `fix/playback-completion`, `perf/hls-segment-serving`, `feat/admin-invitations`, `feat/password-reset`, `ci/faster-e2e`, `ci/fix-e2e-runner`, `ci/post-deploy-check`, `feat/continue-watching-direct-resume`, `feat/update-when-idle`, `fix/api-auth`, `fix/playback-positions-per-user`, `fix/users-route-service-client`) : à supprimer dans MÉNAGE.
 
 ## Dossiers et accès nécessaires
 
@@ -224,9 +268,9 @@ LECTURE est cadrée et découpée en quatre tâches (LECTURE-1 à LECTURE-4, voi
 
 LECTURE-2 (le lecteur face aux erreurs) et LECTURE-2B (durée du film sans analyse du fichier d'origine) sont faites, en ligne et essayées par moi. Le chantier LECTURE est terminé, en ligne et essayé par moi le 2026-12-02 : lecteur plus robuste face aux erreurs, durée sans analyse du fichier d'origine, connexion expirée renouvelée en silence, reprise immédiate d'un épisode depuis « Continuer le visionnage », fiche d'une série qui propose le bon épisode et marque les épisodes vus. Deux vieux défauts ont aussi été corrigés grâce aux tests automatiques (déconnexion, page d'erreur à l'ouverture d'un film).
 
-Le chantier TRANSCODAGE est cadré et découpé (voir le plan et « Tâche en cours » de la passation). Deux choses sont lancées : une sonde, c'est-à-dire une commande que je dois coller sur le NAS et dont je te rapporterai le résultat, et la tâche TRANSCODAGE-1 (suspendre la conversion quand quelqu'un regarde), confiée à la session P. Les sessions A à O sont closes.
+Le chantier TRANSCODAGE est cadré et découpé (voir le plan et « Tâche en cours » de la passation, qui contient les résultats des sondes faites sur le NAS). TRANSCODAGE-1 (suspendre la conversion quand quelqu'un regarde) est en ligne (version `909d87c`), son essai réel attend qu'un film soit en conversion. Les quatre sondes sont faites. J'ai accepté le pilote complet de la puce, le plafond 1080p et la conversion HDR lente. Les cinq sondes sont faites. Le prompt de la tâche PILOTE (session Q) m'a été remis : je te collerai son rapport. Les sessions A à P sont closes.
 
-À faire en premier : suis la section « À faire en premier » de la passation. Si je te colle le résultat de la sonde, analyse-le et présente-moi les choix de qualité et de débit avec des chiffres. Si je te colle le rapport de la session P, relis sa branche avant que je fusionne. Ne me demande rien sur les fichiers de suivi.
+À faire en premier : suis la section « À faire en premier » de la passation. Ne me demande rien sur les fichiers de suivi.
 
 Points qui m'attendent, sans rien bloquer : l'essai sur la télé Samsung (connexion obligatoire et rangée « Continuer le visionnage »), la validation de l'admin en 4 entrées avant sa maquette, l'accord de principe sur le ménage du code.
 

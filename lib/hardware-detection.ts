@@ -100,14 +100,22 @@ export async function detectHardwareCapabilities(): Promise<HardwareCapabilities
             decoderArgs: ['-hwaccel', 'vaapi', '-hwaccel_device', '/dev/dri/renderD128', '-hwaccel_output_format', 'vaapi'],
             encoderArgs: [
               // PAS de -vf ici - géré dynamiquement selon le codec source (H.264 vs HEVC)
+              // With the full Intel driver (intel-media-va-driver-non-free), leaving
+              // out -rc_mode and -low_power makes FFmpeg pick ICQ mode and the full
+              // encoder on its own (measured on the NAS on 2026-12-02), which changes
+              // what the quality number means. These two options pin today's behaviour
+              // (constant quality, low-power encoder: the only mode the free driver
+              // offered). Switching encoder or rate control is a separate task.
+              // -maxrate/-bufsize were removed: the free driver only accepted CQP, so
+              // they were always ignored.
               '-c:v', 'h264_vaapi',
+              '-rc_mode', 'CQP',
               '-global_quality', '25', // Optimisé : 25 au lieu de 23 (~15% plus rapide, qualité identique en streaming 1080p)
               '-async_depth', '4', // Parallélisme GPU : pipeline 4 frames simultanées
               '-compression_level', '1', // Favorise la vitesse sur la taille fichier
-              '-maxrate', '8000k',
-              '-bufsize', '16000k',
               '-profile:v', 'main',
               '-level', '4.1',
+              '-low_power', '1',
             ],
             supportsHEVC: true,
             maxConcurrentTranscodes: 3, // 🔧 3 transcodes avec 16 Go RAM + Quick Sync
