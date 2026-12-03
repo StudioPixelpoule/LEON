@@ -10,6 +10,7 @@ import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
 export const dynamic = 'force-dynamic'
 
 import { supabase } from '@/lib/supabase'
+import { invalidateMediaCaches } from '@/lib/cache-invalidation'
 import { getMovieDetails, getTMDBImageUrl, getYearFromDate, searchMovie } from '@/lib/tmdb'
 import { sanitizeFilename } from '@/lib/media-recognition/filenameSanitizer'
 import { 
@@ -234,6 +235,7 @@ async function importWithTMDB(filepath: string, tmdbId: number, fileSize?: numbe
   }
 
   console.log(`[IMPORT] Film importé: ${mediaDetails.title}`)
+  invalidateMediaCaches()
 
   // Ajouter automatiquement à la queue de transcodage
   let transcodingQueued = false

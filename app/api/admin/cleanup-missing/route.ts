@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
 import { createSupabaseAdmin } from '@/lib/supabase'
+import { invalidateMediaCaches } from '@/lib/cache-invalidation'
 import fs from 'fs/promises'
 
 // Forcer le rendu dynamique
@@ -170,6 +171,7 @@ export async function POST(request: NextRequest) {
     }
     
     console.log(`[CLEANUP] ✅ Terminé: ${result.missing} manquants, ${result.deleted} supprimés`)
+    if (result.deleted > 0) invalidateMediaCaches()
     
     return NextResponse.json({
       success: true,

@@ -36,7 +36,7 @@ export default function FilmsPage() {
     try {
       if (!silent) setLoading(true)
       
-      const response = await sessionFetch('/api/media/grouped?type=movie&nocache=true')
+      const response = await sessionFetch('/api/media/grouped?type=movie')
       const result = await response.json()
       
       if (!response.ok || !result.success) {
@@ -167,7 +167,7 @@ export default function FilmsPage() {
 
       // 4. Acteurs (Cast)
       if (movie.movie_cast && Array.isArray(movie.movie_cast)) {
-        movie.movie_cast.slice(0, 10).forEach((actor: any) => {
+        movie.movie_cast.slice(0, 10).forEach((actor) => {
           if (actor.name) {
             const normalizedActor = normalizeString(actor.name)
             if (normalizedActor.includes(normalizedQuery)) score += 8

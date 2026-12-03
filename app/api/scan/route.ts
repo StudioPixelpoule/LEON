@@ -11,6 +11,7 @@ import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
 import { supabase } from '@/lib/supabase'
+import { invalidateMediaCaches } from '@/lib/cache-invalidation'
 import { getMovieDetails, getTMDBImageUrl, getYearFromDate } from '@/lib/tmdb'
 import { searchMovie } from '@/lib/tmdb'
 import { sanitizeFilename } from '@/lib/media-recognition/filenameSanitizer'
@@ -414,6 +415,8 @@ export async function POST(request: NextRequest) {
       console.log(`[SCAN]   Sans poster TMDB: ${noPoster}`)
     }
     console.log(`[SCAN]   Taux identification: ${identificationRate}%`)
+    // Films added, corrected or removed by the scan must show in the catalog without waiting for the cache
+    invalidateMediaCaches()
     if (duplicates.length > 0) {
       console.log(`[SCAN]   Doublons détectés: ${duplicates.length} films en double`)
     }
