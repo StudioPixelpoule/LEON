@@ -35,7 +35,6 @@ const NextEpisodeOverlay = memo(function NextEpisodeOverlay({
             <TmdbImage
               src={nextEpisode.thumbnail}
               kind="still"
-              viaProxy
               sizes={IMAGE_SIZES.playerNextEpisode}
               alt={nextEpisode.title}
               fill

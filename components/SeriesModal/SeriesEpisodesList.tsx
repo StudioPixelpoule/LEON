@@ -82,7 +82,6 @@ export function SeriesEpisodesList({
                         <TmdbImage
                           src={episode.still_url}
                           kind="still"
-                          viaProxy
                           sizes={IMAGE_SIZES.episodeStill}
                           alt={episode.title}
                           width={160}

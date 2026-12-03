@@ -7,7 +7,6 @@ import {
   isTmdbImageUrl,
   parseTmdbImageUrl,
   pickTmdbWidth,
-  proxyImageUrl,
   tmdbImageUrl,
   tmdbImageUrlAtCap,
   withTmdbSize,
@@ -34,7 +33,7 @@ describe('parseTmdbImageUrl', () => {
     ['number', 42],
     ['supabase upload', SUPABASE],
     ['local placeholder', '/placeholder-poster.svg'],
-    ['proxy url', proxyImageUrl(POSTER)],
+    ['proxy url', `/api/proxy-image?url=${encodeURIComponent(POSTER)}`],
     ['http scheme', 'http://image.tmdb.org/t/p/w500/x.jpg'],
     ['other host', 'https://images.tmdb.org/t/p/w500/x.jpg'],
     ['missing file', 'https://image.tmdb.org/t/p/w500/'],
@@ -108,16 +107,14 @@ describe('createTmdbLoader', () => {
     expect(loader({ src: BACKDROP, width: 750 })).toBe('https://image.tmdb.org/t/p/w780/6e2yeFZgtD7RKpUYEOjj5v7oAUz.jpg')
   })
 
-  it('wraps the sized URL in the proxy when asked', () => {
-    const loader = createTmdbLoader('still', true)
-    expect(loader({ src: STILL, width: 150 })).toBe(
-      `/api/proxy-image?url=${encodeURIComponent('https://image.tmdb.org/t/p/w185/abcStill123.jpg')}`
-    )
+  it('sends episode stills straight to TMDB, at the next size up', () => {
+    const loader = createTmdbLoader('still')
+    expect(loader({ src: STILL, width: 150 })).toBe('https://image.tmdb.org/t/p/w185/abcStill123.jpg')
   })
 
   it('returns non-TMDB sources as they are', () => {
     expect(createTmdbLoader('poster')({ src: '/placeholder-poster.svg', width: 500 })).toBe('/placeholder-poster.svg')
-    expect(createTmdbLoader('poster', true)({ src: SUPABASE, width: 500 })).toBe(SUPABASE)
+    expect(createTmdbLoader('still')({ src: SUPABASE, width: 500 })).toBe(SUPABASE)
   })
 
   it('never produces an original URL', () => {

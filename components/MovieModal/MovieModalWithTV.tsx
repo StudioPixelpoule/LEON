@@ -10,7 +10,7 @@
 import { useEffect, useState, useRef } from 'react'
 import TmdbImage from '@/components/TmdbImage/TmdbImage'
 import { IMAGE_SIZES } from '@/lib/images/image-sizes'
-import { proxyImageUrl, tmdbImageUrlAtCap } from '@/lib/images/tmdb-image'
+import { tmdbImageUrlAtCap } from '@/lib/images/tmdb-image'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
 import { extractYoutubeId } from '@/lib/youtube'
 import styles from './MovieModal.module.css'
@@ -161,7 +161,7 @@ export default function MovieModal({ movie, onClose, onPlayClick, autoPlay = fal
         src={videoUrl}
         title={movie.title}
         subtitle={movie.year ? `Film · ${movie.year}` : 'Film'}
-        poster={playerPosterSource ? proxyImageUrl(playerPosterSource) : undefined}
+        poster={playerPosterSource ?? undefined}
         mediaId={movie.id}
         onClose={() => {
           setShowPlayer(false)
@@ -190,7 +190,7 @@ export default function MovieModal({ movie, onClose, onPlayClick, autoPlay = fal
         subtitle={`S${currentEpisode.season_number}E${currentEpisode.episode_number} · ${currentEpisode.title}`}
         poster={
           movie.backdrop_url
-            ? proxyImageUrl(tmdbImageUrlAtCap(movie.backdrop_url, 'backdrop'))
+            ? tmdbImageUrlAtCap(movie.backdrop_url, 'backdrop')
             : undefined
         }
         mediaId={currentEpisode.id}

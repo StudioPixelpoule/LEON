@@ -39,18 +39,17 @@ describe('TmdbImage', () => {
     expect(srcset).not.toContain('/_next/image')
   })
 
-  it('keeps the proxy detour for stills, with a sized URL inside', () => {
+  it('serves episode stills straight from TMDB, sized, without the proxy', () => {
     const { src, srcset } = attrs(
       renderToStaticMarkup(
-        <TmdbImage src={STILL} kind="still" viaProxy sizes={IMAGE_SIZES.playerEpisodeThumbnail} alt="e" fill />
+        <TmdbImage src={STILL} kind="still" sizes={IMAGE_SIZES.playerEpisodeThumbnail} alt="e" fill />
       )
     )
-    for (const url of [src, ...srcset.split(',').map((c) => c.trim().split(' ')[0])]) {
-      expect(url.startsWith('/api/proxy-image?url=')).toBe(true)
-      expect(decodeURIComponent(url.slice('/api/proxy-image?url='.length))).toMatch(
-        /^https:\/\/image\.tmdb\.org\/t\/p\/w(92|185|300|500)\/abcStill123\.jpg$/
-      )
+    const urls = [src, ...srcset.split(',').map((c) => c.trim().split(' ')[0])]
+    for (const url of urls) {
+      expect(url).toMatch(/^https:\/\/image\.tmdb\.org\/t\/p\/w(92|185|300|500)\/abcStill123\.jpg$/)
     }
+    expect(urls.join(' ')).not.toContain('/api/proxy-image')
   })
 
   it('shows any other source as it is, without the optimizer', () => {
@@ -60,6 +59,17 @@ describe('TmdbImage', () => {
       )
     )
     expect(src).toBe('/placeholder-poster.svg')
+    expect(srcset).toBe('')
+  })
+
+  it('shows a non-TMDB episode still as it is', () => {
+    const upload = 'https://xyz.supabase.co/storage/v1/object/public/stills/ep.jpg'
+    const { src, srcset } = attrs(
+      renderToStaticMarkup(
+        <TmdbImage src={upload} kind="still" sizes={IMAGE_SIZES.episodeStill} alt="e" width={160} height={90} />
+      )
+    )
+    expect(src).toBe(upload)
     expect(srcset).toBe('')
   })
 })
