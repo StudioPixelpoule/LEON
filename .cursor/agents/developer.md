@@ -44,7 +44,7 @@ import { useRouter } from 'next/navigation'
 import Hls from 'hls.js'
 
 // 3. Composants internes
-import { MovieModal } from '@/components/MovieModal/MovieModal'
+import MovieModal from '@/components/MovieModal/MovieModalWithTV'
 
 // 4. Hooks et utilitaires
 import { useAuth } from '@/lib/hooks/useAuth'
