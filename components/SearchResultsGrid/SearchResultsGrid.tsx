@@ -6,7 +6,8 @@
 'use client'
 
 import { memo } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
 import styles from './SearchResultsGrid.module.css'
 
@@ -48,13 +49,14 @@ function SearchResultsGridComponent({ movies, query, onMovieClick }: SearchResul
             tabIndex={0}
             aria-label={`Lire ${movie.title}`}
           >
-            <Image
+            <TmdbImage
               src={movie.poster_url || '/placeholder-poster.svg'}
+              kind="poster"
+              sizes={IMAGE_SIZES.searchGridPoster}
               alt={movie.title}
               width={240}
               height={360}
               className={styles.poster}
-              unoptimized
             />
             <div className={styles.cardHover}>
               <h3 className={styles.cardTitle}>{movie.title}</h3>

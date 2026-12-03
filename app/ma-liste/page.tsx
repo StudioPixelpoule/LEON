@@ -6,7 +6,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import Header from '@/components/Header/Header'
 import MovieModal from '@/components/MovieModal/MovieModalWithTV'
 import { useAuth } from '@/contexts/AuthContext'
@@ -150,13 +151,14 @@ export default function MaListePage() {
                 </button>
 
                 <div className={styles.posterContainer}>
-                  <Image
+                  <TmdbImage
                     src={movie.poster_url || '/placeholder-poster.svg'}
+                    kind="poster"
+                    sizes={IMAGE_SIZES.myListPoster}
                     alt={movie.title}
                     width={240}
                     height={360}
                     className={styles.poster}
-                    unoptimized
                   />
 
                   {/* Barre de progression pour les medias en cours */}

@@ -9,6 +9,8 @@ import { useState, useEffect, useCallback } from 'react'
 import { RefreshCw, Check, Trash2, MessageSquare, Film, Tv } from 'lucide-react'
 import { useToast } from '@/components/admin/Toast/Toast'
 import styles from '@/app/admin/admin.module.css'
+// Plain <img> thumbnail: requested at twice its CSS width (dense screens)
+import { tmdbImageUrl } from '@/lib/images/tmdb-image'
 
 interface MediaRequest {
   id: string
@@ -183,7 +185,7 @@ export function RequestsView() {
               {/* Poster */}
               {req.poster_url ? (
                 <img
-                  src={req.poster_url}
+                  src={tmdbImageUrl(req.poster_url, 'poster', 96)}
                   alt={req.title}
                   style={{
                     width: '48px',

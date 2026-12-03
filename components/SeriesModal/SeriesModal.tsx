@@ -18,6 +18,7 @@ import { SeriesMetadata } from './SeriesMetadata'
 import { SeriesEpisodesList } from './SeriesEpisodesList'
 import type { Episode } from './hooks/useSeriesDetails'
 import { sessionFetch } from '@/lib/session-client'
+import { proxyImageUrl, tmdbImageUrlAtCap } from '@/lib/images/tmdb-image'
 
 interface SeriesInput {
   id: string
@@ -253,9 +254,7 @@ export default function SeriesModal({ series, onClose, autoPlayEpisodeId, autoPl
         title: ep.title,
         seasonNumber: ep.season_number,
         episodeNumber: ep.episode_number,
-        thumbnail: ep.still_url
-          ? `/api/proxy-image?url=${encodeURIComponent(ep.still_url)}`
-          : undefined,
+        thumbnail: ep.still_url || undefined,
         overview: ep.overview,
         runtime: ep.runtime,
       })),
@@ -281,7 +280,9 @@ export default function SeriesModal({ series, onClose, autoPlayEpisodeId, autoPl
             ? `S${currentEpisode.season_number}E${currentEpisode.episode_number} · ${currentEpisode.title}`
             : `S${currentEpisode.season_number}E${currentEpisode.episode_number}`
         }
-        poster={posterSource ? `/api/proxy-image?url=${encodeURIComponent(posterSource)}` : undefined}
+        poster={posterSource
+          ? proxyImageUrl(tmdbImageUrlAtCap(posterSource, currentEpisode.still_url ? 'still' : 'backdrop'))
+          : undefined}
         mediaId={currentEpisode.id}
         mediaType="episode"
         nextEpisode={nextEp ? {
@@ -289,9 +290,7 @@ export default function SeriesModal({ series, onClose, autoPlayEpisodeId, autoPl
           title: nextEp.title,
           seasonNumber: nextEp.season_number,
           episodeNumber: nextEp.episode_number,
-          thumbnail: nextEp.still_url
-            ? `/api/proxy-image?url=${encodeURIComponent(nextEp.still_url)}`
-            : undefined,
+          thumbnail: nextEp.still_url || undefined,
         } : undefined}
         onNextEpisode={nextEp ? (preferences: PlayerPreferences) => {
           console.log('[SERIES_MODAL] ➡️ Passage à l\'épisode suivant:', nextEp.title)

@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useCallback } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import { X, RefreshCw, ImageIcon } from 'lucide-react'
 import styles from '@/app/admin/admin.module.css'
 
@@ -87,12 +88,13 @@ export function BackdropEditModal({
               Actuel
             </p>
             <div style={{ borderRadius: 8, overflow: 'hidden', border: '2px solid rgba(255,255,255,0.2)', maxWidth: 400 }}>
-              <Image
+              <TmdbImage
                 src={currentBackdropUrl!}
+                kind="backdrop"
+                sizes={IMAGE_SIZES.adminBackdropPreview}
                 alt="Backdrop actuel"
                 width={400}
                 height={225}
-                unoptimized
                 style={{ width: '100%', height: 'auto', display: 'block' }}
               />
             </div>
@@ -146,12 +148,13 @@ export function BackdropEditModal({
                       if (!isSelected) e.currentTarget.style.border = '2px solid transparent'
                     }}
                   >
-                    <Image
+                    <TmdbImage
                       src={backdrop.thumbnail!}
+                      kind="backdrop"
+                      sizes={IMAGE_SIZES.adminBackdropChoice}
                       alt={`Backdrop ${index + 1}`}
                       width={400}
                       height={225}
-                      unoptimized
                       style={{ width: '100%', height: 'auto', display: 'block' }}
                     />
                     <div style={{ padding: '6px 8px', display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>

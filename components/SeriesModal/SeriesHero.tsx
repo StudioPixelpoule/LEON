@@ -6,7 +6,8 @@
 
 'use client'
 
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import TrailerPlayer, { TrailerPlayerRef } from '@/components/TrailerPlayer/TrailerPlayer'
 import type { SeriesDetails } from './hooks/useSeriesDetails'
 import styles from './SeriesModal.module.css'
@@ -40,6 +41,7 @@ export function SeriesHero({
           ref={trailerRef}
           youtubeKey={trailerKey}
           backdropUrl={seriesDetails.backdrop_url || '/placeholder-backdrop.png'}
+          backdropSizes={IMAGE_SIZES.modalHero}
           onEnded={onTrailerEnded}
           className={styles.trailerContainer}
           showMuteButton={false}
@@ -47,12 +49,13 @@ export function SeriesHero({
         />
       ) : seriesDetails.backdrop_url && (
         <div className={styles.backdrop}>
-          <Image
+          <TmdbImage
             src={seriesDetails.backdrop_url}
+            kind="backdrop"
+            sizes={IMAGE_SIZES.modalHero}
             alt={seriesDetails.title}
             fill
             className={styles.backdropImage}
-            unoptimized
           />
           <div className={styles.backdropOverlay} />
         </div>
@@ -61,13 +64,14 @@ export function SeriesHero({
       {/* Poster à gauche */}
       {seriesDetails.poster_url && (
         <div className={styles.heroPoster}>
-          <Image
+          <TmdbImage
             src={seriesDetails.poster_url}
+            kind="poster"
+            sizes={IMAGE_SIZES.seriesHeroPoster}
             alt={seriesDetails.title}
             width={200}
             height={300}
             className={styles.posterImage}
-            unoptimized
           />
         </div>
       )}

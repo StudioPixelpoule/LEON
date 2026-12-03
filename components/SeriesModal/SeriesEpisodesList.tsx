@@ -5,7 +5,8 @@
 
 'use client'
 
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import { Play, Check } from 'lucide-react'
 import type { Season, Episode } from './hooks/useSeriesDetails'
 import styles from './SeriesModal.module.css'
@@ -78,13 +79,15 @@ export function SeriesEpisodesList({
                   <div className={styles.episodeThumbnailWrapper}>
                     {episode.still_url ? (
                       <div className={styles.episodeThumbnail}>
-                        <Image
-                          src={`/api/proxy-image?url=${encodeURIComponent(episode.still_url)}`}
+                        <TmdbImage
+                          src={episode.still_url}
+                          kind="still"
+                          viaProxy
+                          sizes={IMAGE_SIZES.episodeStill}
                           alt={episode.title}
                           width={160}
                           height={90}
                           className={styles.still}
-                          unoptimized
                         />
                         {/* Overlay de lecture */}
                         <div className={styles.playOverlay}>

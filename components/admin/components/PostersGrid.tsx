@@ -1,6 +1,7 @@
 'use client'
 
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import { Image as ImageIcon, Edit3 } from 'lucide-react'
 import styles from '@/app/admin/admin.module.css'
 import type { MediaToValidate, SeriesData } from '../hooks/usePostersData'
@@ -39,7 +40,7 @@ export function PostersGrid({
             >
               <div className={styles.mediaPoster}>
                 {movie.poster_url && !movie.poster_url.includes('placeholder') ? (
-                  <Image src={movie.poster_url} alt={movie.title} fill sizes="180px" style={{ objectFit: 'cover' }} unoptimized />
+                  <TmdbImage src={movie.poster_url} kind="poster" alt={movie.title} fill sizes={IMAGE_SIZES.adminPostersGrid} style={{ objectFit: 'cover' }} />
                 ) : (
                   <div className={styles.mediaNoPoster}>
                     <ImageIcon size={32} />
@@ -76,7 +77,7 @@ export function PostersGrid({
             >
               <div className={styles.mediaPoster}>
                 {s.poster_url && !s.poster_url.includes('placeholder') ? (
-                  <Image src={s.poster_url} alt={s.title} fill sizes="180px" style={{ objectFit: 'cover' }} unoptimized />
+                  <TmdbImage src={s.poster_url} kind="poster" alt={s.title} fill sizes={IMAGE_SIZES.adminPostersGrid} style={{ objectFit: 'cover' }} />
                 ) : (
                   <div className={styles.mediaNoPoster}>
                     <ImageIcon size={32} />

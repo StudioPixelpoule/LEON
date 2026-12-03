@@ -7,7 +7,8 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
 import { normalizeString, similarity } from './searchUtils'
 import styles from './SmartSearch.module.css'
@@ -238,8 +239,10 @@ export default function SmartSearch({ movies, onMovieClick }: SmartSearchProps) 
                 onMouseEnter={() => setSelectedIndex(index)}
               >
                 <div className={styles.resultPoster}>
-                  <Image
+                  <TmdbImage
                     src={movie.poster_url || '/placeholder-poster.svg'}
+                    kind="poster"
+                    sizes={IMAGE_SIZES.searchThumbnail}
                     alt={movie.title}
                     width={50}
                     height={75}

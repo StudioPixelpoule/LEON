@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react'
 import { RefreshCw, Search, Tv, ChevronRight, X } from 'lucide-react'
 import { useAdminToast } from '@/components/admin/Toast/Toast'
 import styles from '@/app/admin/admin.module.css'
+// Plain <img> thumbnail: requested at twice its CSS width (dense screens)
+import { tmdbImageUrl } from '@/lib/images/tmdb-image'
 
 interface SeriesWithSeasons {
   show_name: string
@@ -270,7 +272,7 @@ export function CreditsSettingsView() {
                 {/* Poster miniature */}
                 <div style={{ width: 40, height: 60, borderRadius: 4, overflow: 'hidden', flexShrink: 0, background: 'rgba(255,255,255,0.05)' }}>
                   {s.poster_url ? (
-                    <img src={s.poster_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <img src={tmdbImageUrl(s.poster_url, 'poster', 80)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   ) : (
                     <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.3)' }}>
                       <Tv size={16} />

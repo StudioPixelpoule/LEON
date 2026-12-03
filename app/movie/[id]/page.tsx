@@ -3,7 +3,8 @@
  * Hero avec backdrop flou + informations enrichies
  */
 
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getEnrichedMovie } from '@/lib/media-processing/metadataProcessor'
@@ -43,13 +44,14 @@ export default async function MovieDetailPage({ params }: PageProps) {
       <div className={styles.hero}>
         {backdropUrl && (
           <div className={styles.backdrop}>
-            <Image
+            <TmdbImage
               src={backdropUrl}
+              kind={movie.backdrop_url ? 'backdrop' : 'poster'}
+              sizes={IMAGE_SIZES.fullBleed}
               alt=""
               fill
               style={{ objectFit: 'cover' }}
               priority
-              unoptimized
             />
             <div className={styles.backdropOverlay} />
           </div>
@@ -58,14 +60,15 @@ export default async function MovieDetailPage({ params }: PageProps) {
         <div className={styles.heroContent}>
           {/* Poster */}
           <div className={styles.posterContainer}>
-            <Image
+            <TmdbImage
               src={posterUrl}
+              kind="poster"
+              sizes={IMAGE_SIZES.moviePagePoster}
               alt={movie.title}
               width={300}
               height={450}
               className={styles.poster}
               priority
-              unoptimized
             />
           </div>
           
@@ -165,13 +168,14 @@ export default async function MovieDetailPage({ params }: PageProps) {
               <div key={index} className={styles.castCard}>
                 {actor.profileUrl ? (
                   <div className={styles.actorPhoto}>
-                    <Image
+                    <TmdbImage
                       src={actor.profileUrl}
+                      kind="profile"
+                      sizes={IMAGE_SIZES.moviePageActor}
                       alt={actor.name}
                       width={80}
                       height={120}
                       style={{ objectFit: 'cover' }}
-                      unoptimized
                     />
                   </div>
                 ) : (

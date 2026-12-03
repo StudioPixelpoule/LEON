@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import {
   HardDrive,
   Search,
@@ -154,7 +155,7 @@ export function LibraryView() {
               >
                 <div style={{ width: 40, height: 60, borderRadius: 4, overflow: 'hidden', background: 'rgba(0,0,0,0.3)', flexShrink: 0 }}>
                   {media.poster_url && !media.poster_url.includes('placeholder') ? (
-                    <Image src={media.poster_url} alt={media.title} width={40} height={60} style={{ objectFit: 'cover' }} unoptimized />
+                    <TmdbImage src={media.poster_url} kind="poster" sizes={IMAGE_SIZES.adminThumb40} alt={media.title} width={40} height={60} style={{ objectFit: 'cover' }} />
                   ) : (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'rgba(255,255,255,0.2)' }}>
                       {media.type === 'series' ? <Tv size={16} /> : <Film size={16} />}

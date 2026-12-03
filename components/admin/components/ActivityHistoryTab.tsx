@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import { RefreshCw, Clock, Film, Filter } from 'lucide-react'
 import styles from '@/app/admin/admin.module.css'
 import { formatActivityDuration, formatWatchDate } from '@/components/admin/utils/activityFormatters'
@@ -96,7 +97,7 @@ export function ActivityHistoryTab({
                     <div key={entry.id} className={styles.historyEntry}>
                       <div className={styles.historyPoster}>
                         {entry.posterUrl && !entry.posterUrl.includes('placeholder') ? (
-                          <Image src={entry.posterUrl} alt={entry.title} fill sizes="45px" style={{ objectFit: 'cover' }} unoptimized />
+                          <TmdbImage src={entry.posterUrl} kind="poster" alt={entry.title} fill sizes={IMAGE_SIZES.adminThumb45} style={{ objectFit: 'cover' }} />
                         ) : (
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'rgba(255,255,255,0.3)' }}><Film size={16} /></div>
                         )}

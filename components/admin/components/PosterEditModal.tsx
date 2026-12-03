@@ -1,6 +1,7 @@
 'use client'
 
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import {
   RefreshCw,
   Search,
@@ -62,12 +63,13 @@ export function PosterEditModal({
             <h3 style={{ margin: '0 0 16px', fontSize: 16 }}>Affiche actuelle</h3>
             <div style={{ borderRadius: 8, overflow: 'hidden', background: 'rgba(255,255,255,0.05)' }}>
               {hasPoster ? (
-                <Image
+                <TmdbImage
                   src={posterUrl!}
+                  kind="poster"
+                  sizes={IMAGE_SIZES.adminPosterPreview}
                   alt={title}
                   width={280}
                   height={420}
-                  unoptimized
                   style={{ width: '100%', height: 'auto' }}
                 />
               ) : (
@@ -125,12 +127,13 @@ export function PosterEditModal({
                       onMouseLeave={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,0.03)')}
                     >
                       {result.poster_path ? (
-                        <Image
+                        <TmdbImage
                           src={`https://image.tmdb.org/t/p/w300${result.poster_path}`}
+                          kind="poster"
+                          sizes={IMAGE_SIZES.adminPosterChoice}
                           alt={displayTitle}
                           width={120}
                           height={180}
-                          unoptimized
                           style={{ width: '100%', height: 'auto', borderRadius: 4 }}
                         />
                       ) : (

@@ -8,7 +8,9 @@
 'use client'
 
 import { useEffect, useState, useRef } from 'react'
-import Image from 'next/image'
+import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
+import { proxyImageUrl, tmdbImageUrlAtCap } from '@/lib/images/tmdb-image'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
 import { extractYoutubeId } from '@/lib/youtube'
 import styles from './MovieModal.module.css'
@@ -128,6 +130,13 @@ export default function MovieModal({ movie, onClose, onPlayClick, autoPlay = fal
   }, [])
   
   const backdropUrl = movie.backdrop_url || movie.poster_url || '/placeholder-backdrop.png'
+  const backdropKind = movie.backdrop_url ? 'backdrop' : 'poster'
+  // Full-screen player poster, through the proxy, at the largest size of its kind
+  const playerPosterSource = movie.backdrop_url
+    ? tmdbImageUrlAtCap(movie.backdrop_url, 'backdrop')
+    : movie.poster_url
+      ? tmdbImageUrlAtCap(movie.poster_url, 'poster')
+      : null
   const currentSeason = seasons.find(s => s.seasonNumber === selectedSeason)
   const currentEpisodes = currentSeason?.episodes || []
   
@@ -152,11 +161,7 @@ export default function MovieModal({ movie, onClose, onPlayClick, autoPlay = fal
         src={videoUrl}
         title={movie.title}
         subtitle={movie.year ? `Film · ${movie.year}` : 'Film'}
-        poster={
-          movie.backdrop_url || movie.poster_url 
-            ? `/api/proxy-image?url=${encodeURIComponent(movie.backdrop_url || movie.poster_url || '')}`
-            : undefined
-        }
+        poster={playerPosterSource ? proxyImageUrl(playerPosterSource) : undefined}
         mediaId={movie.id}
         onClose={() => {
           setShowPlayer(false)
@@ -184,8 +189,8 @@ export default function MovieModal({ movie, onClose, onPlayClick, autoPlay = fal
         title={movie.title}
         subtitle={`S${currentEpisode.season_number}E${currentEpisode.episode_number} · ${currentEpisode.title}`}
         poster={
-          movie.backdrop_url 
-            ? `/api/proxy-image?url=${encodeURIComponent(movie.backdrop_url)}`
+          movie.backdrop_url
+            ? proxyImageUrl(tmdbImageUrlAtCap(movie.backdrop_url, 'backdrop'))
             : undefined
         }
         mediaId={currentEpisode.id}
@@ -209,18 +214,21 @@ export default function MovieModal({ movie, onClose, onPlayClick, autoPlay = fal
               ref={trailerRef}
               youtubeKey={trailerKey}
               backdropUrl={backdropUrl}
+              backdropKind={backdropKind}
+              backdropSizes={IMAGE_SIZES.modalHero}
               onEnded={() => setTrailerEnded(true)}
               className={styles.trailerContainer}
               showMuteButton={false}
               onMuteChange={setTrailerMuted}
             />
           ) : (
-            <Image
+            <TmdbImage
               src={backdropUrl}
+              kind={backdropKind}
+              sizes={IMAGE_SIZES.modalHero}
               alt=""
               fill
               style={{ objectFit: 'cover' }}
-              unoptimized
             />
           )}
           <div className={styles.heroOverlay}>
@@ -335,12 +343,13 @@ export default function MovieModal({ movie, onClose, onPlayClick, autoPlay = fal
                   <div key={index} className={styles.castItem}>
                     <div className={styles.castPhoto}>
                       {actor.profile_path ? (
-                        <Image
+                        <TmdbImage
                           src={`https://image.tmdb.org/t/p/w185${actor.profile_path}`}
+                          kind="profile"
+                          sizes={IMAGE_SIZES.castPhoto}
                           alt={actor.name}
                           fill
                           style={{ objectFit: 'cover' }}
-                          unoptimized
                         />
                       ) : (
                         <div className={styles.castPhotoPlaceholder}>
