@@ -422,3 +422,13 @@
 - Décision : MÉNAGE-1 retire tout le code dont l'orchestration a vérifié qu'il n'est ni importé ni appelé (liste dans PASSATION.md, « Tâche en cours »), y compris `MediaGrid` et `getEnrichedMovie`, trouvés à la vérification. L'étiquette de qualité disparaît avec la page `/movie/[id]` ; la colonne `quality` reste en base et le scanner continue de l'écrire. La documentation Cursor périmée renvoie désormais aux fichiers de code qui portent les réglages au lieu d'en recopier les valeurs. La session ne fusionne pas : l'orchestration relit, Lionel fusionne.
 - Pourquoi : une tâche de suppression qui touche aussi le fichier du lecteur mérite une relecture, même si rien ne doit changer pour les spectateurs. Retirer la colonne demanderait une migration pour aucun gain visible ; recopier des réglages dans la documentation la rend fausse à chaque changement.
 - Prise par : orchestration.
+
+## 2026-12-03 : MÉNAGE-1 étendue à `lib/media-processing/`
+- Décision : après le retrait de la page `/movie/[id]`, tout `lib/media-processing/` (deux fichiers sans importeur) et les quatre fonctions de `lib/tmdb.ts` qui ne servaient qu'à lui sont retirés dans la même pull request, au lieu de garder le fichier vidé de `getEnrichedMovie`.
+- Pourquoi : la consigne de départ limitait le retrait à ce qui ne servait qu'à cette fonction ; la session a montré que le fichier entier était devenu mort. Le retirer tout de suite évite une tâche de plus pour le même ménage.
+- Prise par : orchestration.
+
+## 2026-12-03 : une seule règle de nom, une seule recherche du dossier transcodé (MÉNAGE-2)
+- Décision : la règle qui fabrique le nom du dossier transcodé n'existe plus qu'à un endroit. Deux usages distincts en découlent : où écrit une nouvelle conversion (inchangé : nom tiré du chemin tel que reçu, films à la racine, épisodes dans `series/`), et où se trouve le dossier existant d'un média (recherche sous chaque écriture des accents). Tout ce qui vérifie, marque ou supprime un dossier existant passe par la recherche. La route des sous-titres passe par le contrôle général des chemins et devient « privée » pour les caches, comme le reste de la lecture.
+- Pourquoi : les recalculs séparés ne regardent qu'une écriture du nom. Un film copié depuis un Mac pourrait être reconverti à côté de son dossier, jamais marqué « transcodé », ou une suppression ne rien supprimer sans le dire. Rien ne change pour les conversions à venir ni pour la lecture des films existants.
+- Prise par : orchestration (le principe faisait partie du découpage de MÉNAGE accepté par Lionel le 2026-12-03).
