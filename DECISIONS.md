@@ -375,3 +375,8 @@
 - Pourquoi : un film compte aujourd'hui environ 10 000 petits fichiers sur des disques durs ; à 6 secondes il en compte trois fois moins, avec trois fois moins de demandes pendant la lecture. Garder une image clé toutes les 2 secondes laisse la taille des fichiers, la qualité et la précision des sauts dans le film telles qu'elles viennent d'être mesurées et validées, au lieu de changer deux choses à la fois. Le lecteur lit les deux formats : les films existants ne sont pas reconvertis.
 - Prise par : orchestration (le principe des 6 secondes a été accepté par Lionel avec le découpage du 2026-12-02).
 
+## 2026-12-03 : chantier IMAGES, découpé en trois tâches, avant la fin de TRANSCODAGE
+- Décision : Lionel fait passer IMAGES avant le HDR. Découpage : IMAGES-1, alléger la liste des films envoyée au navigateur ; IMAGES-2, tailles des images (fonds en `w1280` au lieu de « original », jaquettes adaptées à l'écran) ; IMAGES-3, ne plus retélécharger la liste quand elle n'a pas changé, et images d'épisodes sans détour par le NAS.
+- Pourquoi : mesures du 2026-12-03. La liste des 523 films pèse 7,5 Mo avant compression, dont 6,7 Mo pour la seule distribution (43 personnes par film en moyenne, jusqu'à 395, avec 12 champs chacune), alors que les écrans n'en lisent que les 10 premiers noms. La page des films demande en plus cette liste sans passer par la mémoire du serveur, qui la redemande donc en entier à Supabase à chaque visite. Les fonds « original » pèsent 0,8 à 2,2 Mo contre 85 à 205 Ko en `w1280`. Les jaquettes elles-mêmes (`w500`, 60 à 160 Ko) sont le plus petit poste.
+- Prise par : Lionel pour la priorité, orchestration pour le découpage.
+
