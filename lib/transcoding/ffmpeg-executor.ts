@@ -14,7 +14,7 @@ import { promisify } from 'util'
 import { exec } from 'child_process'
 import { mkdir, readdir, readFile, writeFile, rm, unlink, stat } from 'fs/promises'
 import path from 'path'
-import { SEGMENT_DURATION } from './types'
+import { KEYFRAME_INTERVAL_SECONDS, SEGMENT_DURATION_SECONDS } from './types'
 import type { TranscodeJob, StreamInfo, AudioInfoEntry } from './types'
 import { detectHardwareCapabilities } from '../hardware-detection'
 import { markAsTranscoded, syncTranscodedStatus } from './db-sync'
@@ -431,9 +431,9 @@ export async function transcodeFile(
 
   // Détecter le framerate source pour GOP dynamique
   const fps = await detectFramerate(job.filepath)
-  const gopSize = Math.round(fps * SEGMENT_DURATION)
+  const gopSize = Math.round(fps * KEYFRAME_INTERVAL_SECONDS)
   const keyintMin = Math.round(fps)
-  console.log(`[TRANSCODE] GOP dynamique: ${gopSize} frames (${fps}fps × ${SEGMENT_DURATION}s)`)
+  console.log(`[TRANSCODE] GOP dynamique: ${gopSize} frames (${fps}fps × ${KEYFRAME_INTERVAL_SECONDS}s), segments of ${SEGMENT_DURATION_SECONDS}s`)
 
   // Extraire les sous-titres en WebVTT (batch)
   if (streamInfo.subtitleCount > 0) {
@@ -544,7 +544,7 @@ export async function transcodeFile(
   // Arguments HLS communs
   const hlsArgs = (segmentPrefix: string, playlistName: string) => [
     '-f', 'hls',
-    '-hls_time', String(SEGMENT_DURATION),
+    '-hls_time', String(SEGMENT_DURATION_SECONDS),
     '-hls_list_size', '0',
     '-hls_segment_type', 'mpegts',
     '-hls_flags', 'independent_segments',
@@ -565,7 +565,7 @@ export async function transcodeFile(
     '-g', String(gopSize),
     '-keyint_min', String(keyintMin),
     '-sc_threshold', '0',
-    '-force_key_frames', `expr:gte(t,n_forced*${SEGMENT_DURATION})`,
+    '-force_key_frames', `expr:gte(t,n_forced*${KEYFRAME_INTERVAL_SECONDS})`,
     ...hlsArgs('video_segment', 'video.m3u8'),
   ]
 

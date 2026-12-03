@@ -87,13 +87,15 @@ const args = [
   // Output 1: Vidéo
   '-map', '0:v:0', '-vf', videoFilter,
   ...hardware.encoderArgs,
+  // gopSize = fps × KEYFRAME_INTERVAL_SECONDS (2); segments = SEGMENT_DURATION_SECONDS (6)
   '-g', String(gopSize), '-keyint_min', String(keyintMin),
-  '-f', 'hls', '-hls_time', '2', '-hls_list_size', '0',
+  '-force_key_frames', 'expr:gte(t,n_forced*2)',
+  '-f', 'hls', '-hls_time', '6', '-hls_list_size', '0',
   '-hls_segment_filename', 'video_segment%d.ts',
   'video.m3u8',
   // Output 2: Audio 0
   '-map', '0:a:0', '-c:a', 'aac', '-b:a', '192k',
-  '-f', 'hls', '-hls_time', '2',
+  '-f', 'hls', '-hls_time', '6',
   '-hls_segment_filename', 'audio_0_segment%d.ts',
   'audio_0.m3u8',
   // ... Output N pour chaque piste audio

@@ -10,7 +10,19 @@ export const MEDIA_DIR = process.env.MEDIA_DIR || '/leon/media/films'
 export const SERIES_DIR = process.env.PCLOUD_SERIES_PATH || '/leon/media/series'
 export const STATE_FILE = path.join(TRANSCODED_DIR, 'queue-state.json')
 export const MAX_CONCURRENT_TRANSCODES = 1
-export const SEGMENT_DURATION = 2
+/**
+ * Length of one HLS segment (video and every audio track), in seconds.
+ * Must be a whole multiple of KEYFRAME_INTERVAL_SECONDS: FFmpeg only cuts a
+ * segment on a keyframe, so a forced keyframe has to fall on every boundary.
+ * Applies to new conversions only; films converted earlier keep 2-second
+ * segments and are served as they are.
+ */
+export const SEGMENT_DURATION_SECONDS = 6
+/**
+ * Interval between two forced keyframes (GOP size = fps × this value), in
+ * seconds. Kept at 2 so file size, quality and seek precision stay as measured.
+ */
+export const KEYFRAME_INTERVAL_SECONDS = 2
 export const AUTO_SAVE_INTERVAL = 30000
 export const VIDEO_EXTENSIONS = ['.mkv', '.mp4', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v']
 
