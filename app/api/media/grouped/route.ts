@@ -1,15 +1,22 @@
 /**
  * API Route: Récupération des médias (films uniquement)
  * Optimisé avec cache côté serveur
+ *
+ * Answers carry a weak ETag (lib/http/catalog-etag.ts): the browser keeps the
+ * list and gets a 304 without a body while nothing has changed.
+ * `nocache=true` (skip server memory) and `all=true` (also list movies not
+ * converted yet) are honoured for administrators only, and silently ignored
+ * for everyone else.
  */
 
 import { NextResponse } from 'next/server'
-import { requireAuth, authErrorResponse } from '@/lib/api-auth'
+import { requireAuth, authErrorResponse, isAdminUser } from '@/lib/api-auth'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
 import { supabase } from '@/lib/supabase'
 import { getLastInvalidation } from '@/lib/cache-invalidation'
+import { catalogResponse, computeCatalogEtag, createEtagMemo } from '@/lib/http/catalog-etag'
 import {
   toCatalogCast,
   toCatalogDirector,
@@ -52,6 +59,8 @@ export interface GroupedMedia {
 let cachedMovies: GroupedMedia[] | null = null
 let cacheTimestamp = 0
 const CACHE_DURATION = 5 * 60 * 1000 // 5 minutes
+// ETags of the answers served from the current memory, by parameters
+const etagMemo = createEtagMemo()
 
 export async function GET(request: Request) {
   // Signed-in users only
@@ -64,10 +73,22 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url)
     const sortBy = searchParams.get('sort') || 'recent'
     const limit = parseInt(searchParams.get('limit') || '0', 10)
-    const noCache = searchParams.get('nocache') === 'true'
-    
-    const allMedia = searchParams.get('all') === 'true'
+    // Admin-only switches: ignored for other users rather than refused, so that
+    // an old link or bookmark keeps working
+    const isAdmin = isAdminUser(authResult.user)
+    const noCache = isAdmin && searchParams.get('nocache') === 'true'
+    const allMedia = isAdmin && searchParams.get('all') === 'true'
     const now = Date.now()
+
+    // Every parameter that shapes the answer, as actually applied: two requests
+    // that get the same list share the same ETag (nocache only decides where
+    // the list comes from, not what it is)
+    const etagParams = {
+      type: searchParams.get('type') ?? '',
+      sort: sortBy,
+      limit: limit > 0 ? limit : 0,
+      all: allMedia,
+    }
     
     // Utiliser le cache si valide (invalidé par actions admin et fins de conversion)
     const cacheValid = !noCache && !allMedia && cachedMovies 
@@ -87,16 +108,15 @@ export async function GET(request: Request) {
         results = results.slice(0, limit)
       }
       
-      return NextResponse.json({
+      const etag = etagMemo.get(cacheTimestamp, JSON.stringify(etagParams), () =>
+        computeCatalogEtag(etagParams, results)
+      )
+      return catalogResponse(request, etag, () => ({
         success: true,
         count: results.length,
         media: results,
         cached: true
-      }, {
-        headers: {
-          'Cache-Control': 'no-cache, no-store, must-revalidate'
-        }
-      })
+      }))
     }
     
     // Requête optimisée : seulement les colonnes nécessaires pour l'affichage
@@ -171,16 +191,14 @@ export async function GET(request: Request) {
       finalResults = finalResults.slice(0, limit)
     }
     
-    return NextResponse.json({
+    // Not memoized: this list may not be the one kept in memory (limit, all)
+    const etag = computeCatalogEtag(etagParams, finalResults)
+    return catalogResponse(request, etag, () => ({
       success: true,
       count: finalResults.length,
       media: finalResults,
       cached: false
-    }, {
-      headers: {
-        'Cache-Control': 'no-cache, no-store, must-revalidate'
-      }
-    })
+    }))
     
   } catch (error) {
     console.error('[API] Erreur API grouped media:', error)

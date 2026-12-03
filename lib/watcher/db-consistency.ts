@@ -8,6 +8,7 @@
 import path from 'path'
 import { MEDIA_DIR, SERIES_DIR } from './types'
 import { extractMovieTitle, extractEpisodeInfo } from './filename-parser'
+import { invalidateMediaCaches } from '../cache-invalidation'
 
 /**
  * Déclencher un scan d'enrichissement via l'API interne.
@@ -160,6 +161,7 @@ export async function cleanupDuplicateSeries(): Promise<void> {
     }
 
     if (cleaned > 0) {
+      invalidateMediaCaches()
       console.log(`[WATCHER] Nettoyage terminé: ${cleaned}/${ghostSeries.length} série(s) fantôme(s) supprimée(s)`)
     }
   } catch (error) {

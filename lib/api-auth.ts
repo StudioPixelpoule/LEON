@@ -191,6 +191,15 @@ export async function requireAuth(request?: Request, options: AuthOptions = {}):
 }
 
 /**
+ * True when this signed-in user is an administrator (address listed in ADMIN_EMAILS).
+ * For routes open to every signed-in user that give administrators a little more.
+ */
+export function isAdminUser(user: Pick<AuthUser, 'email'>): boolean {
+  if (!user.email) return false
+  return getAdminEmails().includes(user.email.toLowerCase())
+}
+
+/**
  * Vérifier que l'utilisateur est admin
  * Un admin est un utilisateur authentifié dont l'email est dans ADMIN_EMAILS
  */
@@ -205,12 +214,7 @@ export async function requireAdmin(request?: Request): Promise<AuthResult> {
     return { user: null, error: 'Non authentifié', status: 401 }
   }
   
-  // Vérifier si l'email est dans la liste des admins
-  const adminEmails = getAdminEmails()
-  const userEmail = authResult.user.email.toLowerCase()
-  const isAdmin = adminEmails.includes(userEmail)
-  
-  if (!isAdmin) {
+  if (!isAdminUser(authResult.user)) {
     // The address is never logged, the account id is enough to investigate
     console.warn(`[AUTH] Accès admin refusé pour: user=${authResult.user.id}`)
     return { user: null, error: 'Accès réservé aux administrateurs', status: 403 }
