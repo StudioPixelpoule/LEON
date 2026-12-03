@@ -402,3 +402,13 @@
 - Pourquoi : sondes du 2026-12-03 sur Dune 2 (4K HDR). Par la puce : vitesse 0,67 (environ 3 h 30 pour un film de 2 h 20), environ un cœur de processeur occupé sur quatre. Au processeur : 0,48 (environ 4 h 50), processeur presque saturé. À l'œil, sur trois scènes : sans conversion, image grise et délavée ; par la puce, la plus vivante, plus lumineuse au soleil car elle s'adapte à chaque scène ; au processeur, juste mais terne.
 - Contreparties : un pilote de plus dans le conteneur, des fichiers un peu plus lourds que par le processeur (environ 1,8 Mbit/s contre 1,1), un ciel parfois un peu jaune. Le HLG et le Dolby Vision sans base HDR10 ne sont pas couverts.
 - Prise par : Lionel, sur recommandation de l'orchestration.
+
+## 2026-12-03 : reconversion des films 4K HDR à la fin du plan
+- Décision : les huit films 4K HDR déjà dans LEON seront reconvertis (1080p, couleurs converties), par exception à la règle « aucun film existant n'est reconverti », à la fin du plan, après FRONT.
+- Pourquoi : ils sont aujourd'hui en 4K, lourds, avec des couleurs grises et délavées. La conversion par la puce est maintenant en place.
+- Prise par : Lionel.
+
+## 2026-12-03 : ÉTIQUETTE versée dans MÉNAGE
+- Décision : la correction de l'étiquette de qualité (« 4K » annoncé pour un film servi en 1080p) n'est plus une tâche à part. Elle est traitée dans MÉNAGE.
+- Pourquoi : l'étiquette ne s'affiche que sur la page `/movie/[id]`, ouverte seulement par un composant que plus rien n'utilise. Elle est par ailleurs devinée d'après le nom ou la taille du fichier (en base : 322 films « 720p », 101 « 480p », 94 « 1080p », 6 « 4K »). Aucun utilisateur ne la voit.
+- Prise par : orchestration.
