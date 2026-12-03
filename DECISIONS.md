@@ -364,3 +364,9 @@
 - À savoir pour TRANSCODAGE-3 : à qualité fixe 25, l'encodeur complet produit un fichier environ un tiers plus petit que l'encodeur basse consommation, à la même vitesse (1,2 contre 1,8 Mbit/s sur un film H.264 1080p).
 - Prise par : orchestration.
 
+## 2026-12-03 : encodeur complet à qualité 25 pour les nouvelles conversions (TRANSCODAGE-3)
+- Décision : les nouvelles conversions passent de l'encodeur « basse consommation » à l'encodeur complet de la puce (`-low_power 0`), en gardant la qualité fixe 25. Le plafond 1080p (accepté par Lionel le 2026-12-02) est fait par la puce dans tous les chemins : toute source plus large que 1920 est ramenée à 1920 de large, hauteur proportionnelle.
+- Pourquoi : sixième sonde, dans le conteneur de LEON, avec mesure de la ressemblance à la source. Film 1080p : 1,92 Mbit/s et 0,9562 avec l'encodeur actuel, 1,38 Mbit/s et 0,9562 avec l'encodeur complet, soit 28 % de place en moins à qualité égale, sans perte de vitesse. Film 4K ramené à 1920 : 7,26 contre 5,06 Mbit/s, ressemblance égale (0,905 et 0,904). Monter à la qualité 23 n'apporte rien de mesurable. Les chaînes de filtres du plafond fonctionnent pour un film H.264, pour le repli processeur d'un film HEVC et pour un film AV1.
+- À surveiller : l'encodeur complet produit des images de type B, que l'encodeur actuel ne produisait pas. C'est un format courant, mais la lecture d'un film converti ainsi doit être essayée sur les appareils (navigateur, téléphone, télé) avant d'en convertir beaucoup.
+- Prise par : orchestration (réglages), sur la décision de Lionel pour le plafond.
+
