@@ -336,3 +336,31 @@
 - Décision : d'abord une SONDE sur le NAS (une commande collée par Lionel, rien de modifié), puis TRANSCODAGE-1 (suspendre la conversion quand quelqu'un regarde), TRANSCODAGE-2 (morceaux de 6 secondes), TRANSCODAGE-3 (plafond 1080p et débit maîtrisé), TRANSCODAGE-4 (décodage HEVC par la puce graphique) et TRANSCODAGE-5 (couleurs HDR). Les trois dernières attendent les résultats de la sonde. Tout ne s'applique qu'aux nouveaux films.
 - Pourquoi : un essai de décodage par la puce a déjà été annulé en août 2026 sans mesure conservée. Les choix de qualité et de débit engagent de la place sur un volume plein à 83 %, ils doivent s'appuyer sur des chiffres. Lionel ajoute aussi du 4K et du HDR, et la lecture saccade parfois pendant une conversion.
 - Prise par : Lionel, sur proposition de l'orchestration.
+
+## 2026-12-02 : suspension de la conversion pendant la lecture (TRANSCODAGE-1)
+- Décision : tant que quelqu'un regarde, le processus de conversion est gelé puis relâché, au lieu d'être tué. Aucune conversion ne démarre pendant une lecture. L'état « quelqu'un regarde » est celui qui retarde déjà les mises à jour du conteneur (trois minutes après le dernier morceau servi), contrôlé toutes les 2 secondes. Une conversion interrompue volontairement n'est plus comptée comme un échec.
+- Pourquoi : la lecture saccade parfois quand une conversion tourne, et tuer la conversion faisait perdre des heures de travail sur un gros film.
+- Prise par : session P, cadrage et acceptation de l'orchestration.
+
+## 2026-12-02 : les choix de TRANSCODAGE-3 à 5 attendent la sonde du pilote complet
+- Décision : avant de fixer le plafond 1080p, la qualité et le traitement du HDR, vérifier dans un conteneur temporaire si le pilote Intel complet apporte à la puce le redimensionnement, la conversion HDR et d'autres modes de débit.
+- Pourquoi : avec le pilote libre installé aujourd'hui, la puce ne sait que décoder et encoder à qualité fixe. Tout le reste retomberait sur un processeur faible. La réponse change la conception des trois tâches.
+- Prise par : orchestration.
+
+## 2026-12-02 : pilote complet de la puce graphique, plafond 1080p, HDR par le processeur
+- Décision : 1. LEON installera le pilote Intel complet (`intel-media-va-driver-non-free`, gratuit, en partie non libre) à la place du pilote libre. 2. Les nouveaux films 4K seront convertis en 1080p : plus de 4K dans LEON. 3. Les nouveaux films HDR auront leurs couleurs converties, même si cette conversion est lente.
+- Pourquoi : la quatrième sonde montre qu'avec le pilote complet la puce décode, réduit l'image et encode environ quatre fois plus vite que la méthode actuelle (3,75 contre 0,83 sur un film 4K). Un film 4K de 2 heures passe d'environ 14 Go à 4,5 Go en 1080p, sur un volume plein à 83 %, et se lit plus facilement à distance. Sans conversion, un film HDR sort avec des couleurs ternes ; les films HDR sont rares et la conversion se suspend désormais quand quelqu'un regarde.
+- Limites connues : la conversion HDR par la puce seule a échoué à la sonde ; par le processeur elle tourne à 0,45 fois la vitesse réelle. Les films existants ne sont pas reconvertis.
+- Prise par : Lionel, sur recommandation de l'orchestration.
+
+## 2026-12-02 : une cinquième sonde avant de changer le pilote
+- Décision : avant de confier la tâche PILOTE à une session, essayer dans le conteneur temporaire les réglages exacts de LEON avec le pilote complet, sur un film H.264 1080p et un film HEVC 1080p, et relever le mode de débit que l'encodeur choisit.
+- Pourquoi : les sondes n'ont porté que sur des films 4K. Le cas le plus courant (film H.264 1080p) n'a jamais tourné avec le pilote complet, et ce pilote peut faire changer de lui-même le mode de qualité de l'encodeur. Une session ne peut pas l'essayer, elle n'a pas la puce.
+- Prise par : orchestration.
+
+## 2026-12-02 : la tâche PILOTE change le pilote et fige les réglages actuels de l'encodeur
+- Décision : la tâche PILOTE installe le pilote complet et inscrit explicitement dans les réglages de l'encodeur le mode « qualité fixe » et l'encodeur « basse consommation » (`-rc_mode CQP -low_power 1`), qui sont ceux que le pilote libre imposait. Les réglages de débit plafonné (`-maxrate`, `-bufsize`), ignorés depuis toujours, sont retirés. Le changement d'encodeur et de mode de débit est renvoyé à TRANSCODAGE-3.
+- Pourquoi : la cinquième sonde montre qu'avec le pilote complet et les réglages laissés tels quels, FFmpeg passe de lui-même à un autre mode (ICQ) et à l'encodeur complet. Le chiffre de qualité 25 n'y a plus le même sens. Un changement de pilote ne doit pas changer le résultat des conversions ordinaires sans que ce soit décidé et mesuré.
+- À savoir pour TRANSCODAGE-3 : à qualité fixe 25, l'encodeur complet produit un fichier environ un tiers plus petit que l'encodeur basse consommation, à la même vitesse (1,2 contre 1,8 Mbit/s sur un film H.264 1080p).
+- Prise par : orchestration.
+
