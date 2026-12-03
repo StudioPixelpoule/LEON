@@ -93,7 +93,6 @@ const EpisodesModal = memo(function EpisodesModal({
                       <TmdbImage
                         src={episode.thumbnail}
                         kind="still"
-                        viaProxy
                         sizes={IMAGE_SIZES.playerEpisodeThumbnail}
                         alt={episode.title}
                         fill

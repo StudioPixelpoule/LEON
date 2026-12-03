@@ -78,23 +78,14 @@ export function tmdbImageUrlAtCap(url: string, kind: TmdbImageKind): string {
   return withTmdbSize(url, `w${ladder[ladder.length - 1]}`)
 }
 
-/** URL of the same image through LEON's /api/proxy-image detour. */
-export function proxyImageUrl(url: string): string {
-  return `/api/proxy-image?url=${encodeURIComponent(url)}`
-}
-
 /**
  * next/image loader for a kind. Receives the width the browser picked from
- * srcset and returns the TMDB URL of the next size up, optionally through
- * the proxy. Non-TMDB sources are returned as they are.
+ * srcset and returns the TMDB URL of the next size up, which the browser
+ * requests straight from image.tmdb.org. Non-TMDB sources are returned as
+ * they are.
  */
 export function createTmdbLoader(
-  kind: TmdbImageKind,
-  viaProxy = false
+  kind: TmdbImageKind
 ): (params: { src: string; width: number }) => string {
-  return ({ src, width }) => {
-    if (!isTmdbImageUrl(src)) return src
-    const sized = tmdbImageUrl(src, kind, width)
-    return viaProxy ? proxyImageUrl(sized) : sized
-  }
+  return ({ src, width }) => (isTmdbImageUrl(src) ? tmdbImageUrl(src, kind, width) : src)
 }

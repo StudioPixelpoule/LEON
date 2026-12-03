@@ -18,7 +18,7 @@ import { SeriesMetadata } from './SeriesMetadata'
 import { SeriesEpisodesList } from './SeriesEpisodesList'
 import type { Episode } from './hooks/useSeriesDetails'
 import { sessionFetch } from '@/lib/session-client'
-import { proxyImageUrl, tmdbImageUrlAtCap } from '@/lib/images/tmdb-image'
+import { tmdbImageUrlAtCap } from '@/lib/images/tmdb-image'
 
 interface SeriesInput {
   id: string
@@ -281,7 +281,7 @@ export default function SeriesModal({ series, onClose, autoPlayEpisodeId, autoPl
             : `S${currentEpisode.season_number}E${currentEpisode.episode_number}`
         }
         poster={posterSource
-          ? proxyImageUrl(tmdbImageUrlAtCap(posterSource, currentEpisode.still_url ? 'still' : 'backdrop'))
+          ? tmdbImageUrlAtCap(posterSource, currentEpisode.still_url ? 'still' : 'backdrop')
           : undefined}
         mediaId={currentEpisode.id}
         mediaType="episode"
