@@ -49,6 +49,8 @@ globs: ["**/lib/*ffmpeg*", "**/lib/*transcode*", "**/lib/*hls*", "**/api/hls/**"
 
 ### Master Playlist
 
+Exemple de forme : le contenu exact est écrit par `lib/transcoding/ffmpeg-executor.ts`.
+
 ```m3u8
 #EXTM3U
 #EXT-X-VERSION:6
@@ -56,18 +58,19 @@ globs: ["**/lib/*ffmpeg*", "**/lib/*transcode*", "**/lib/*hls*", "**/api/hls/**"
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="French",LANGUAGE="fra",URI="audio_0.m3u8",DEFAULT=YES
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="English",LANGUAGE="eng",URI="audio_1.m3u8"
 
-#EXT-X-STREAM-INF:BANDWIDTH=5000000,AUDIO="audio"
+#EXT-X-STREAM-INF:BANDWIDTH=…,CODECS="…",AUDIO="audio"
 video.m3u8
 ```
 
 ### GOP Dynamique
 
 ```typescript
-// Détection framerate source + calcul GOP
+// Détection framerate source + calcul GOP (lib/transcoding/ffmpeg-executor.ts)
 const fps = await detectFramerate(filepath) // ffprobe r_frame_rate
-const gopSize = Math.round(fps * SEGMENT_DURATION)
-// 24fps × 2s = GOP 48, 25fps × 2s = GOP 50, 30fps × 2s = GOP 60
+const gopSize = Math.round(fps * KEYFRAME_INTERVAL_SECONDS)
 ```
+
+Les durées qui font foi sont dans `lib/transcoding/types.ts` : `KEYFRAME_INTERVAL_SECONDS` (écart entre images clés) et `SEGMENT_DURATION_SECONDS` (durée des morceaux, multiple entier de l'écart entre images clés). Ne pas recopier leurs valeurs ici.
 
 ### Validation Post-Transcodage
 
@@ -79,6 +82,8 @@ Avant de créer `.done`, on vérifie :
 
 ### Commande FFmpeg Single-pass
 
+Forme de la commande ; les arguments exacts (débits, codecs) sont dans `lib/transcoding/ffmpeg-executor.ts`.
+
 ```typescript
 // Single-pass multi-output (vidéo + audios en une lecture)
 const args = [
@@ -87,15 +92,15 @@ const args = [
   // Output 1: Vidéo
   '-map', '0:v:0', '-vf', videoFilter,
   ...hardware.encoderArgs,
-  // gopSize = fps × KEYFRAME_INTERVAL_SECONDS (2); segments = SEGMENT_DURATION_SECONDS (6)
+  // gopSize = fps × KEYFRAME_INTERVAL_SECONDS (lib/transcoding/types.ts)
   '-g', String(gopSize), '-keyint_min', String(keyintMin),
-  '-force_key_frames', 'expr:gte(t,n_forced*2)',
-  '-f', 'hls', '-hls_time', '6', '-hls_list_size', '0',
+  '-force_key_frames', `expr:gte(t,n_forced*${KEYFRAME_INTERVAL_SECONDS})`,
+  '-f', 'hls', '-hls_time', String(SEGMENT_DURATION_SECONDS), '-hls_list_size', '0',
   '-hls_segment_filename', 'video_segment%d.ts',
   'video.m3u8',
   // Output 2: Audio 0
-  '-map', '0:a:0', '-c:a', 'aac', '-b:a', '192k',
-  '-f', 'hls', '-hls_time', '6',
+  '-map', '0:a:0', '-c:a', 'aac', ...audioBitrateArgs,
+  '-f', 'hls', '-hls_time', String(SEGMENT_DURATION_SECONDS),
   '-hls_segment_filename', 'audio_0_segment%d.ts',
   'audio_0.m3u8',
   // ... Output N pour chaque piste audio
@@ -104,55 +109,14 @@ const args = [
 
 ## Configuration HLS.js
 
-### Config Standard (pré-transcodé)
+Les réglages du lecteur font foi dans le code, ne pas les recopier ici :
 
-```typescript
-// lib/hls-config.ts
-export const HLS_BASE_CONFIG: Partial<HlsConfig> = {
-  maxBufferLength: 45,
-  maxMaxBufferLength: 90,
-  maxBufferSize: 90 * 1000 * 1000,
-  backBufferLength: 45,
-  maxBufferHole: 0.3,
-  nudgeOffset: 0.1,
-  nudgeMaxRetry: 15,
-  stretchShortVideoTrack: true,
-  forceKeyFrameOnDiscontinuity: true,
-  fragLoadingMaxRetry: 15,
-  fragLoadingRetryDelay: 1000,
-  fragLoadingMaxRetryTimeout: 120000,
-  lowLatencyMode: false, // VOD, pas live
-}
-```
+- `lib/hls-config.ts` : `HLS_PLAYBACK_CONFIG` (lecture) et `getRecoveryConfig(startPosition)` (reprise après erreur), délais de chargement. HLS.js ne relance jamais une requête lui-même.
+- `lib/playback-retry.ts` : décision après un échec de chargement (erreur permanente ou passagère, nombre d'essais, délais, budget total, messages affichés).
 
 ## Accélération Matérielle
 
-### VAAPI (NAS Synology Intel Quick Sync)
-
-```typescript
-encoderArgs: [
-  '-c:v', 'h264_vaapi',
-  '-global_quality', '25',      // Qualité optimisée streaming 1080p
-  '-async_depth', '4',           // Pipeline GPU 4 frames
-  '-compression_level', '1',     // Vitesse > taille fichier
-  '-maxrate', '8000k',
-  '-bufsize', '16000k',
-  '-profile:v', 'main',
-  '-level', '4.1',
-]
-```
-
-### CPU Fallback
-
-```typescript
-encoderArgs: [
-  '-c:v', 'libx264',
-  '-preset', 'veryfast',
-  '-crf', '23',
-  '-maxrate', '4000k',
-  '-bufsize', '8000k',
-]
-```
+Les arguments d'encodage (VAAPI, QSV, CPU de secours : qualité, débits, profil) font foi dans `lib/hardware-detection.ts`. Ne pas les recopier ici.
 
 ## Sous-titres
 
@@ -169,15 +133,15 @@ encoderArgs: [
 ### A faire
 
 - Toujours utiliser le pré-transcodage (pas de temps réel)
-- Segments de 2s pour seek rapide
+- Durées des morceaux et des images clés : celles de `lib/transcoding/types.ts`
 - Validation post-transcodage systématique
 - GOP dynamique adapté au framerate source
 - Fallback séquentiel si single-pass échoue
 
 ### A éviter
 
-- Plus de 2-3 transcodages simultanés (selon RAM)
-- Segments trop longs (>6s)
+- Plus de transcodages simultanés que `MAX_CONCURRENT_TRANSCODES` (`lib/transcoding/types.ts`)
+- Une durée de morceau qui n'est pas un multiple entier de l'écart entre images clés
 - Créer .done sans validation
 - Ignorer les erreurs HLS.js
 - Transcodage sans timeout

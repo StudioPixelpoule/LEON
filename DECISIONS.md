@@ -412,3 +412,13 @@
 - Décision : la correction de l'étiquette de qualité (« 4K » annoncé pour un film servi en 1080p) n'est plus une tâche à part. Elle est traitée dans MÉNAGE.
 - Pourquoi : l'étiquette ne s'affiche que sur la page `/movie/[id]`, ouverte seulement par un composant que plus rien n'utilise. Elle est par ailleurs devinée d'après le nom ou la taille du fichier (en base : 322 films « 720p », 101 « 480p », 94 « 1080p », 6 « 4K »). Aucun utilisateur ne la voit.
 - Prise par : orchestration.
+
+## 2026-12-03 : MÉNAGE, accord de principe et deux exclusions
+- Décision : Lionel donne son accord de principe au ménage du code et du NAS. Deux points en sont retirés : la police servie par LEON lui-même passe dans FRONT, qui remplacera Nunito par Geist et Archivo (la faire deux fois ne sert à rien) ; la colonne `pcloud_fileid`, qui contient en réalité le chemin du fichier, garde son nom (la renommer demanderait une migration risquée pour aucun gain visible).
+- Pourquoi : retirer ce qui ne sert plus rend chaque tâche suivante plus sûre et plus rapide, sans rien changer pour les spectateurs.
+- Prise par : Lionel pour l'accord, orchestration pour les deux exclusions.
+
+## 2026-12-03 : périmètre de MÉNAGE-1
+- Décision : MÉNAGE-1 retire tout le code dont l'orchestration a vérifié qu'il n'est ni importé ni appelé (liste dans PASSATION.md, « Tâche en cours »), y compris `MediaGrid` et `getEnrichedMovie`, trouvés à la vérification. L'étiquette de qualité disparaît avec la page `/movie/[id]` ; la colonne `quality` reste en base et le scanner continue de l'écrire. La documentation Cursor périmée renvoie désormais aux fichiers de code qui portent les réglages au lieu d'en recopier les valeurs. La session ne fusionne pas : l'orchestration relit, Lionel fusionne.
+- Pourquoi : une tâche de suppression qui touche aussi le fichier du lecteur mérite une relecture, même si rien ne doit changer pour les spectateurs. Retirer la colonne demanderait une migration pour aucun gain visible ; recopier des réglages dans la documentation la rend fausse à chaque changement.
+- Prise par : orchestration.

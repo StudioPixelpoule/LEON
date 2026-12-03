@@ -48,86 +48,33 @@ Je suis le spécialiste streaming du projet LEON. Mon expertise couvre FFmpeg, H
 │  SimpleVideoPlayer                                           │
 │       │                                                      │
 │       ▼                                                      │
-│  HLS.js (config adaptative)                                  │
+│  HLS.js (lib/hls-config.ts)                                  │
 │       │                                                      │
 │       ▼                                                      │
 │  /api/hls?path=...&segment=N                                │
 │       │                                                      │
 │       ├──► /transcoded/ existe? ──► Segments pré-transcodés │
 │       │                                                      │
-│       └──► FFmpegManager ──► Transcodage temps réel         │
-│                 │                                            │
-│                 ▼                                            │
-│           Hardware Accel                                     │
-│           (VAAPI/QSV/VideoToolbox)                           │
+│       └──► Non ──► 404 (médias non transcodés masqués en UI)│
+│                                                              │
+│  Pré-transcodage hors lecture : lib/transcoding/             │
+│  (accélération matérielle : lib/hardware-detection.ts)       │
 │                                                              │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-## Configuration HLS.js Recommandée
+## Configuration HLS.js
 
-### Standard
+Les réglages font foi dans le code, ne pas les recopier ici :
 
-```typescript
-export const HLS_BASE_CONFIG: Partial<HlsConfig> = {
-  // Buffer
-  maxBufferLength: 45,                    // 45s de buffer cible
-  maxBufferSize: 60 * 1000 * 1000,        // 60MB max
-  maxMaxBufferLength: 120,                // 120s max
-  
-  // Stabilité audio
-  stretchShortVideoTrack: true,           // Évite micro-coupures
-  forceKeyFrameOnDiscontinuity: true,     // Sync après discontinuité
-  
-  // Tolérance erreurs
-  maxBufferHole: 0.3,                     // Trous acceptés
-  nudgeOffset: 0.1,                       // Ajustement fin
-  nudgeMaxRetry: 5,                       // Retries nudge
-  
-  // Retries réseau
-  fragLoadingMaxRetry: 6,
-  manifestLoadingMaxRetry: 4,
-  levelLoadingMaxRetry: 4,
-}
-```
-
-### Démarrage Rapide
-
-```typescript
-export const HLS_FAST_START_CONFIG: Partial<HlsConfig> = {
-  ...HLS_BASE_CONFIG,
-  maxBufferLength: 30,                    // Buffer réduit
-  startPosition: 0,                       // Démarrer immédiatement
-}
-```
-
-### Connexion Lente
-
-```typescript
-export const HLS_SLOW_CONNECTION_CONFIG: Partial<HlsConfig> = {
-  ...HLS_BASE_CONFIG,
-  maxBufferLength: 60,                    // Buffer étendu
-  maxMaxBufferLength: 180,                // 3 min max
-  fragLoadingMaxRetry: 10,                // Plus de retries
-}
-```
+- `lib/hls-config.ts` : `HLS_PLAYBACK_CONFIG` (lecture) et `getRecoveryConfig(startPosition)` (reprise après erreur).
+- `lib/playback-retry.ts` : ce que fait le lecteur quand une liste ou un morceau ne se charge pas (essais, délais, messages).
 
 ## Commandes FFmpeg Optimisées
 
-### Transcodage VAAPI (Linux/NAS)
+### Transcodage (pré-transcodage HLS)
 
-```bash
-ffmpeg -hwaccel vaapi -hwaccel_device /dev/dri/renderD128 \
-  -hwaccel_output_format vaapi \
-  -i input.mkv \
-  -c:v h264_vaapi -profile:v main -level 4.1 \
-  -b:v 5M -maxrate 6M -bufsize 12M \
-  -g 48 -sc_threshold 0 \
-  -f hls -hls_time 2 -hls_list_size 0 \
-  -hls_segment_type mpegts \
-  -hls_flags independent_segments \
-  output.m3u8
-```
+La commande réelle est construite par `lib/transcoding/ffmpeg-executor.ts`, avec les arguments d'encodage de `lib/hardware-detection.ts` et les durées de `lib/transcoding/types.ts` (`SEGMENT_DURATION_SECONDS`, `KEYFRAME_INTERVAL_SECONDS`). Partir de ces fichiers plutôt que d'une commande recopiée.
 
 ### HEVC (décodage CPU, encodage GPU)
 
@@ -153,37 +100,7 @@ ffprobe -v error -select_streams s \
 
 ## Gestion des Erreurs HLS.js
 
-```typescript
-hls.on(Hls.Events.ERROR, (event, data) => {
-  console.error('[PLAYER] Erreur HLS:', data.type, data.details)
-  
-  if (data.fatal) {
-    switch (data.type) {
-      case Hls.ErrorTypes.NETWORK_ERROR:
-        // Préserver la position avant recovery
-        const savedPosition = videoRef.current?.currentTime || 0
-        hls.startLoad()
-        // Restaurer après recovery
-        setTimeout(() => {
-          if (videoRef.current) {
-            videoRef.current.currentTime = savedPosition
-          }
-        }, 100)
-        break
-        
-      case Hls.ErrorTypes.MEDIA_ERROR:
-        hls.recoverMediaError()
-        break
-        
-      default:
-        // Erreur irrécupérable
-        hls.destroy()
-        // Notifier l'utilisateur
-        break
-    }
-  }
-})
-```
+Le lecteur classe chaque échec de chargement avec `describeHlsLoadFailure` et décide avec `decideRetry` (`lib/playback-retry.ts`) ; une reprise repart de la position courante avec `getRecoveryConfig` (`lib/hls-config.ts`). Lire ces deux fichiers avant de toucher à la gestion des erreurs.
 
 ## Problèmes Courants
 

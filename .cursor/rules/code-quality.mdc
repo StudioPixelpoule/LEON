@@ -28,7 +28,7 @@ function handleData(data: any) { ... }
 
 | Élément | Convention | Exemple |
 |---------|------------|---------|
-| Fichiers composants | PascalCase | `MovieModal.tsx` |
+| Fichiers composants | PascalCase | `MovieModalWithTV.tsx` |
 | Fichiers hooks | camelCase + use | `usePlaybackPosition.ts` |
 | Fichiers utilitaires | camelCase | `similarityUtils.ts` |
 | CSS Modules | Component.module.css | `MovieCard.module.css` |
@@ -52,7 +52,7 @@ import Hls from 'hls.js'
 import { Play, Pause } from 'lucide-react'
 
 // 3. Composants internes
-import { MovieModal } from '@/components/MovieModal/MovieModal'
+import MovieModal from '@/components/MovieModal/MovieModalWithTV'
 
 // 4. Hooks et utilitaires
 import { usePlaybackPosition } from '@/lib/hooks/usePlaybackPosition'

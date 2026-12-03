@@ -217,22 +217,6 @@ export function formatRuntime(minutes: number | null): string {
 }
 
 /**
- * Récupère les acteurs principaux (limite configurable)
- */
-export function getMainCast(credits: TMDBCredits | undefined, limit: number = 10): TMDBCast[] {
-  if (!credits || !credits.cast) return []
-  return credits.cast.slice(0, limit)
-}
-
-/**
- * Récupère le réalisateur depuis les credits
- */
-export function getDirector(credits: TMDBCredits | undefined): TMDBCrew | null {
-  if (!credits || !credits.crew) return null
-  return credits.crew.find(person => person.job === 'Director') || null
-}
-
-/**
  * Récupère les scénaristes
  */
 export function getWriters(credits: TMDBCredits | undefined): TMDBCrew[] {
@@ -243,33 +227,6 @@ export function getWriters(credits: TMDBCredits | undefined): TMDBCrew[] {
     person.job === 'Writer' || 
     person.job === 'Screenplay'
   )
-}
-
-/**
- * Récupère la bande-annonce principale
- */
-export function getMainTrailer(videos: TMDBVideos | undefined): TMDBVideo | null {
-  if (!videos || !videos.results) return null
-  
-  // Prioriser les trailers officiels YouTube
-  const trailer = videos.results.find(video => 
-    video.type === 'Trailer' && 
-    video.site === 'YouTube' && 
-    video.official
-  )
-  
-  // Si pas de trailer officiel, prendre le premier trailer
-  return trailer || videos.results.find(video => 
-    video.type === 'Trailer' && 
-    video.site === 'YouTube'
-  ) || null
-}
-
-/**
- * Génère l'URL YouTube d'une vidéo
- */
-export function getYouTubeUrl(videoKey: string): string {
-  return `https://www.youtube.com/watch?v=${videoKey}`
 }
 
 /**

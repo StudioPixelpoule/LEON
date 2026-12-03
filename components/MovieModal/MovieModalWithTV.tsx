@@ -131,7 +131,7 @@ export default function MovieModal({ movie, onClose, onPlayClick, autoPlay = fal
   
   const backdropUrl = movie.backdrop_url || movie.poster_url || '/placeholder-backdrop.png'
   const backdropKind = movie.backdrop_url ? 'backdrop' : 'poster'
-  // Full-screen player poster, through the proxy, at the largest size of its kind
+  // Full-screen player poster, fetched directly from TMDB, at the largest size of its kind
   const playerPosterSource = movie.backdrop_url
     ? tmdbImageUrlAtCap(movie.backdrop_url, 'backdrop')
     : movie.poster_url

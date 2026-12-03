@@ -134,14 +134,7 @@ export default function SimpleVideoPlayer({
     onCloseSettings: () => setShowSettingsMenu(false)
   })
   // Résilience réseau
-  const { 
-    isOnline, 
-    connectionQuality, 
-    isReconnecting,
-    handleNetworkError,
-    savePosition,
-    getSavedPosition,
-  } = useNetworkResilience({
+  const { savePosition } = useNetworkResilience({
     onReconnect: () => {
       const video = videoRef.current
       if (video && video.paused) {
