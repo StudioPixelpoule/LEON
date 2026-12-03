@@ -34,7 +34,8 @@ vi.mock('child_process', () => ({
       }
       stdout = JSON.stringify({ streams })
     } else if (command.includes('r_frame_rate')) stdout = '24/1\n'
-    else if (command.includes('stream=width')) stdout = probe.width ? `${probe.width}\n` : ''
+    // key=value lines, as asked by detectVideoFormat (SDR: no PQ transfer)
+    else if (command.includes('stream=width')) stdout = `${probe.width ? `width=${probe.width}\n` : ''}color_transfer=bt709\n`
     else if (command.includes('codec_name')) stdout = `${probe.codec}\n`
     callback?.(null, { stdout, stderr: '' })
   },

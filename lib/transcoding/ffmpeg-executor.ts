@@ -7,6 +7,7 @@
  * - Validation post-transcodage (segments, playlists, intégrité)
  * - Fallback séquentiel si le single-pass échoue
  * - HEVC + VAAPI: GPU decode first, CPU decode if it fails (video-paths.ts)
+ * - PQ HDR + VAAPI: colours tone-mapped to SDR, OpenCL first, CPU if it fails
  */
 
 import { spawn } from 'child_process'
@@ -20,7 +21,7 @@ import { detectHardwareCapabilities } from '../hardware-detection'
 import { markAsTranscoded, syncTranscodedStatus } from './db-sync'
 import { speedExcludingSuspension } from './playback-suspension'
 import { FFmpegExitError, TranscodeAbortedError } from './errors'
-import { runVideoPaths, selectVideoPaths } from './video-paths'
+import { isPqTransfer, runVideoPaths, selectVideoPaths } from './video-paths'
 import type { VideoPath } from './video-paths'
 
 export { TranscodeAbortedError } from './errors'
@@ -51,29 +52,72 @@ export async function detectVideoCodec(filepath: string): Promise<string> {
   }
 }
 
+/** What the pre-transcode needs to know about the first video stream's picture. */
+export interface VideoFormat {
+  /** Width in pixels (1080p cap). Undefined when unknown: the size is then kept. */
+  width?: number
+  /** ffprobe's color_transfer (e.g. "smpte2084" for PQ HDR). Undefined when unknown. */
+  transfer?: string
+}
+
 /**
- * Width in pixels of the first video stream (for the 1080p cap).
- * Undefined when ffprobe fails or reports nothing usable: the size is then kept.
+ * Parses `ffprobe -show_entries stream=width,color_transfer -of default=noprint_wrappers=1`
+ * (one `key=value` per line). Anything unexpected is treated as unknown.
  */
-export async function detectVideoWidth(filepath: string): Promise<number | undefined> {
+export function parseVideoFormat(stdout: string): VideoFormat {
+  const values = new Map<string, string>()
+  for (const line of stdout.split(/\r?\n/)) {
+    const separator = line.indexOf('=')
+    if (separator <= 0) continue
+    const key = line.slice(0, separator).trim()
+    // First stream only: keep the first value seen for each key.
+    if (!values.has(key)) values.set(key, line.slice(separator + 1).trim())
+  }
+
+  const rawWidth = values.get('width') ?? ''
+  const width = /^\d+$/.test(rawWidth) ? parseInt(rawWidth, 10) : NaN
+  const rawTransfer = (values.get('color_transfer') ?? '').toLowerCase()
+  const transfer = /^[a-z0-9_-]+$/.test(rawTransfer) && rawTransfer !== 'unknown' ? rawTransfer : undefined
+
+  return {
+    width: Number.isFinite(width) && width > 0 ? width : undefined,
+    transfer,
+  }
+}
+
+/**
+ * Width (for the 1080p cap) and transfer characteristic (for HDR tone mapping)
+ * of the first video stream, read by a single ffprobe call. Each is undefined
+ * when ffprobe fails or reports nothing usable: the size is then kept and the
+ * file is not treated as HDR.
+ */
+export async function detectVideoFormat(filepath: string): Promise<VideoFormat> {
+  let format: VideoFormat = {}
+  let raw = ''
   try {
     const escapedPath = escapeFilePath(filepath)
     const { stdout } = await execAsync(
-      `ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 '${escapedPath}'`,
+      `ffprobe -v error -select_streams v:0 -show_entries stream=width,color_transfer -of default=noprint_wrappers=1 '${escapedPath}'`,
       { timeout: 30000 }
     )
-    const raw = stdout.trim().split(/[,\s]/)[0]
-    const width = /^\d+$/.test(raw) ? parseInt(raw, 10) : NaN
-    if (!Number.isFinite(width) || width <= 0) {
-      console.warn(`[TRANSCODE] Source width unknown (raw: "${stdout.trim()}"), size kept`)
-      return undefined
-    }
-    console.log(`[TRANSCODE] Source width: ${width}px`)
-    return width
+    raw = stdout.trim().replace(/\s+/g, ' ')
+    format = parseVideoFormat(stdout)
   } catch (error) {
-    console.warn('[TRANSCODE] Source width detection failed, size kept:', error instanceof Error ? error.message : error)
-    return undefined
+    console.warn('[TRANSCODE] Video format detection failed, size kept, not HDR:', error instanceof Error ? error.message : error)
+    return {}
   }
+
+  if (format.width === undefined) {
+    console.warn(`[TRANSCODE] Source width unknown (raw: "${raw}"), size kept`)
+  } else {
+    console.log(`[TRANSCODE] Source width: ${format.width}px`)
+  }
+  if (isPqTransfer(format.transfer)) {
+    console.log('[TRANSCODE] HDR source: PQ (smpte2084), colours will be tone-mapped to SDR BT.709')
+  } else {
+    console.log(`[TRANSCODE] Colour transfer: ${format.transfer ?? 'unknown'} (no tone mapping)`)
+  }
+  return format
 }
 
 /** Détecter le framerate source pour calculer le GOP dynamiquement */
@@ -459,14 +503,16 @@ export async function transcodeFile(
   }
 
   // Decode paths in the order they are tried (HEVC + VAAPI: GPU decode first,
-  // then CPU decode), with the 1080p cap for wider sources. See video-paths.ts.
+  // then CPU decode; PQ HDR: tone mapping on the GPU through OpenCL, then on
+  // the CPU), with the 1080p cap for wider sources. See video-paths.ts.
   const sourceCodec = await detectVideoCodec(job.filepath)
-  const sourceWidth = await detectVideoWidth(job.filepath)
+  const sourceFormat = await detectVideoFormat(job.filepath)
   const videoPaths = selectVideoPaths({
     acceleration: hardware.acceleration,
     hardwareDecoderArgs: hardware.decoderArgs,
     sourceCodec,
-    sourceWidth,
+    sourceWidth: sourceFormat.width,
+    sourceTransfer: sourceFormat.transfer,
   })
 
   // Helper pour exécuter FFmpeg et suivre la progression
