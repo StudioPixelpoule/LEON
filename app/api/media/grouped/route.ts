@@ -10,6 +10,12 @@ import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 export const dynamic = 'force-dynamic'
 import { supabase } from '@/lib/supabase'
 import { getLastInvalidation } from '@/lib/cache-invalidation'
+import {
+  toCatalogCast,
+  toCatalogDirector,
+  type CatalogCastMember,
+  type CatalogDirector,
+} from '@/lib/catalog/catalog-credits'
 
 export interface GroupedMedia {
   id: string
@@ -26,8 +32,10 @@ export interface GroupedMedia {
   pcloud_fileid: string
   duration: number | null
   formatted_runtime: string | null
-  movie_cast: any[] | null
-  director: any | null
+  /** Leading cast members only, reduced to the fields the screens read (see lib/catalog/catalog-credits.ts) */
+  movie_cast: CatalogCastMember[] | null
+  /** Director name only, as a string or { name } */
+  director: CatalogDirector | null
   subtitles: any | null
   quality: string | null
   created_at: string | null
@@ -61,7 +69,7 @@ export async function GET(request: Request) {
     const allMedia = searchParams.get('all') === 'true'
     const now = Date.now()
     
-    // Utiliser le cache si valide (invalidé par actions admin)
+    // Utiliser le cache si valide (invalidé par actions admin et fins de conversion)
     const cacheValid = !noCache && !allMedia && cachedMovies 
       && (now - cacheTimestamp) < CACHE_DURATION
       && cacheTimestamp > getLastInvalidation()
@@ -116,7 +124,7 @@ export async function GET(request: Request) {
     const { data: movies, error } = await query
     
     if (error) {
-      console.error('Erreur récupération films:', error)
+      console.error('[API] Erreur récupération films:', error)
       return NextResponse.json(
         { error: 'Erreur lors de la récupération des films' },
         { status: 500 }
@@ -138,21 +146,25 @@ export async function GET(request: Request) {
       pcloud_fileid: movie.pcloud_fileid,
       duration: movie.duration,
       formatted_runtime: movie.formatted_runtime,
-      movie_cast: movie.movie_cast,
-      director: movie.director,
+      movie_cast: toCatalogCast(movie.movie_cast),
+      director: toCatalogDirector(movie.director),
       subtitles: movie.subtitles,
       quality: movie.quality,
       created_at: movie.created_at,
       trailer_url: movie.trailer_url,
     })) || []
     
-    // Mettre à jour le cache (trié par date récente par défaut)
-    cachedMovies = results.sort((a, b) => {
-      const dateA = new Date(a.created_at || 0).getTime()
-      const dateB = new Date(b.created_at || 0).getTime()
-      return dateB - dateA
-    })
-    cacheTimestamp = now
+    // Mettre à jour le cache (trié par date récente par défaut) : seulement avec
+    // la liste complète des films visibles. Une liste tronquée (limit) ou incluant
+    // les films non convertis (all) servirait sinon de catalogue aux visites suivantes.
+    if (!allMedia && limit <= 0) {
+      cachedMovies = [...results].sort((a, b) => {
+        const dateA = new Date(a.created_at || 0).getTime()
+        const dateB = new Date(b.created_at || 0).getTime()
+        return dateB - dateA
+      })
+      cacheTimestamp = now
+    }
     
     let finalResults = [...results]
     if (limit > 0) {
@@ -171,7 +183,7 @@ export async function GET(request: Request) {
     })
     
   } catch (error) {
-    console.error('Erreur API grouped media:', error)
+    console.error('[API] Erreur API grouped media:', error)
     return NextResponse.json(
       { error: 'Erreur lors de la récupération des médias' },
       { status: 500 }

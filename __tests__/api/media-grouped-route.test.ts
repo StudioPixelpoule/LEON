@@ -1,0 +1,197 @@
+/**
+ * /api/media/grouped: light movie list and server memory.
+ *
+ * Supabase and the session check are mocked; the catalog is the realistic
+ * fixture reproducing the production figures of 2026-12-03 (523 movies,
+ * 43 cast members per movie on average, up to 395).
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { buildStoredCatalog, type StoredMovieRow } from '../fixtures/catalog-movies'
+
+const state = vi.hoisted(() => ({
+  rows: [] as unknown[],
+  queries: 0,
+  signedIn: true,
+}))
+
+vi.mock('@/lib/api-auth', () => ({
+  requireAuth: async () =>
+    state.signedIn
+      ? { user: { id: 'user-1' }, error: null }
+      : { user: null, error: 'Non authentifié', status: 401 },
+  authErrorResponse: (message: string, status: number) =>
+    new Response(JSON.stringify({ error: message }), { status }),
+}))
+
+vi.mock('@/lib/supabase', () => {
+  /** Minimal chainable query: honours is_transcoded, created_at order and limit. */
+  function from() {
+    let onlyTranscoded = false
+    let max = 0
+    const query = {
+      select: () => query,
+      eq: (column: string, value: unknown) => {
+        if (column === 'is_transcoded' && value === true) onlyTranscoded = true
+        return query
+      },
+      order: () => query,
+      limit: (n: number) => {
+        max = n
+        return query
+      },
+      then: (resolve: (result: { data: unknown[]; error: null }) => void) => {
+        state.queries++
+        let data = (state.rows as Array<StoredMovieRow & { is_transcoded?: boolean }>).filter(
+          row => !onlyTranscoded || row.is_transcoded !== false,
+        )
+        data = [...data].sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))
+        if (max > 0) data = data.slice(0, max)
+        resolve({ data, error: null })
+      },
+    }
+    return query
+  }
+  return { supabase: { from } }
+})
+
+type RouteModule = typeof import('@/app/api/media/grouped/route')
+
+async function loadRoute(): Promise<RouteModule> {
+  // Fresh module each time: the route keeps its cache in module memory
+  vi.resetModules()
+  return import('@/app/api/media/grouped/route')
+}
+
+async function call(route: RouteModule, query = '?type=movie') {
+  const response = await route.GET(new Request(`http://localhost/api/media/grouped${query}`))
+  const text = await response.text()
+  return { status: response.status, text, body: JSON.parse(text) }
+}
+
+beforeEach(() => {
+  state.rows = buildStoredCatalog()
+  state.queries = 0
+  state.signedIn = true
+})
+
+describe('light movie list', () => {
+  it('cuts the 523-movie list from about 7 MB to about 1 MB', async () => {
+    const route = await loadRoute()
+    const { text, body } = await call(route)
+
+    // What the route sent before IMAGES-1: the stored rows, columns as they are
+    const before = JSON.stringify({ success: true, count: state.rows.length, media: state.rows, cached: false })
+    const beforeBytes = Buffer.byteLength(before, 'utf8')
+    const afterBytes = Buffer.byteLength(text, 'utf8')
+
+    console.log(`[TEST] /api/media/grouped, 523 movies: before ${beforeBytes} bytes, after ${afterBytes} bytes`)
+
+    expect(body.count).toBe(523)
+    // Production, read-only measurement of 2026-12-03: 6 951 767 bytes before, 1 055 077 after.
+    // The remaining weight is the other columns (overview alone is a quarter of it), not the credits.
+    expect(beforeBytes).toBeGreaterThan(6_500_000)
+    expect(afterBytes).toBeLessThan(1_100_000)
+    expect(afterBytes / beforeBytes).toBeLessThan(0.16)
+  })
+
+  it('sends only the read cast fields and the director name', async () => {
+    const route = await loadRoute()
+    const { body } = await call(route)
+    const stored = state.rows as StoredMovieRow[]
+
+    const longest = body.media.find((m: { id: string }) => m.id === stored[0].id)
+    expect(longest.movie_cast).toHaveLength(10)
+    expect(longest.movie_cast[9]).toEqual({ name: stored[0].movie_cast![9].name })
+    expect(longest.movie_cast[0]).toEqual({
+      name: stored[0].movie_cast![0].name,
+      character: stored[0].movie_cast![0].character,
+      profile_path: stored[0].movie_cast![0].profile_path,
+    })
+    expect(longest.director).toEqual({ name: (stored[0].director as { name: string }).name })
+
+    // Movie 9 has its director stored as a plain name (file watcher import)
+    const plain = body.media.find((m: { id: string }) => m.id === stored[9].id)
+    expect(plain.director).toBe(stored[9].director)
+
+    // Every other column is unchanged
+    const { movie_cast: _cast, director: _director, ...rest } = stored[5]
+    const sent = body.media.find((m: { id: string }) => m.id === stored[5].id)
+    expect(sent).toMatchObject(rest)
+  })
+
+  it('still refuses anonymous callers', async () => {
+    state.signedIn = false
+    const route = await loadRoute()
+    const { status } = await call(route)
+    expect(status).toBe(401)
+    expect(state.queries).toBe(0)
+  })
+})
+
+describe('server memory', () => {
+  it('serves the second visit from memory', async () => {
+    const route = await loadRoute()
+    const first = await call(route)
+    const second = await call(route)
+
+    expect(first.body.cached).toBe(false)
+    expect(second.body.cached).toBe(true)
+    expect(second.body.count).toBe(523)
+    expect(state.queries).toBe(1)
+  })
+
+  it('refetches after an invalidation (end of a conversion, admin edit or deletion)', async () => {
+    const route = await loadRoute()
+    const { invalidateMediaCaches } = await import('@/lib/cache-invalidation')
+    await call(route)
+
+    // A film is deleted in the admin, another one finishes its conversion
+    const rows = state.rows as Array<StoredMovieRow & { is_transcoded?: boolean }>
+    const deletedId = rows[1].id
+    state.rows = rows.filter(row => row.id !== deletedId)
+    // Make sure the invalidation lands strictly after the cache timestamp
+    await new Promise(resolve => setTimeout(resolve, 2))
+    invalidateMediaCaches()
+
+    const after = await call(route)
+    expect(after.body.cached).toBe(false)
+    expect(after.body.count).toBe(522)
+    expect(after.body.media.some((m: { id: string }) => m.id === deletedId)).toBe(false)
+    expect(state.queries).toBe(2)
+  })
+
+  it('shows a film whose conversion just ended once the end of conversion invalidates', async () => {
+    const rows = state.rows as Array<StoredMovieRow & { is_transcoded?: boolean }>
+    rows[0].is_transcoded = false
+    const route = await loadRoute()
+    const { invalidateMediaCaches } = await import('@/lib/cache-invalidation')
+
+    const before = await call(route)
+    expect(before.body.media.some((m: { id: string }) => m.id === rows[0].id)).toBe(false)
+
+    rows[0].is_transcoded = true
+    await new Promise(resolve => setTimeout(resolve, 2))
+    invalidateMediaCaches()
+
+    const after = await call(route)
+    expect(after.body.media.some((m: { id: string }) => m.id === rows[0].id)).toBe(true)
+  })
+
+  it('does not let a truncated list (limit) become the cached catalog', async () => {
+    const route = await loadRoute()
+    const truncated = await call(route, '?type=movie&limit=5')
+    expect(truncated.body.count).toBe(5)
+
+    const full = await call(route)
+    expect(full.body.count).toBe(523)
+  })
+
+  it('bypasses memory with nocache=true (admin refresh after an edit)', async () => {
+    const route = await loadRoute()
+    await call(route)
+    const bypass = await call(route, '?type=movie&nocache=true')
+    expect(bypass.body.cached).toBe(false)
+    expect(state.queries).toBe(2)
+  })
+})
