@@ -6,7 +6,9 @@
  * mail scanners that visit the link load the page but never post the form.
  *
  * Order matters: the password is validated before the token is verified, so
- * a typo in the form does not burn the link.
+ * a typo in the form does not burn the link. For the same reason, a password
+ * found in a known data breach is refused here, before Supabase gets the
+ * chance to refuse it once the link is spent.
  */
 
 import { NextRequest, NextResponse } from 'next/server'
@@ -14,6 +16,7 @@ import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import { allowAttempt, getClientAddress } from '@/lib/rate-limit'
 import { isPasswordLinkType, validateNewPassword } from '@/lib/password-rules'
+import { checkPwnedPassword } from '@/lib/pwned-password'
 
 export const dynamic = 'force-dynamic'
 
@@ -55,6 +58,17 @@ export async function POST(request: NextRequest) {
   const passwordError = validateNewPassword(password, confirmation)
   if (passwordError) {
     return NextResponse.json({ error: passwordError, code: 'invalid_password' }, { status: 400 })
+  }
+
+  // "unknown" (service down, slow or unreadable) goes through: Supabase has the last word
+  if ((await checkPwnedPassword(password)) === 'compromised') {
+    return NextResponse.json(
+      {
+        error: 'Ce mot de passe figure dans une fuite de données connue. Choisissez-en un autre.',
+        code: 'compromised_password',
+      },
+      { status: 400 }
+    )
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL

@@ -447,3 +447,14 @@
 - Décision : suppression de quatre fonctions que le code n'appelle plus (`record_watch_completion`, ouverte à tous et capable d'écrire l'historique de n'importe qui, `get_series_episodes`, cassée, `get_credits_duration`, `cleanup_old_optimization_logs`) ; chemin de recherche fixé pour les trois fonctions de déclencheur restantes et appel direct de `handle_new_user` retiré ; une seule règle propriétaire sur `watch_history` ; suppression des trois positions de lecture sans utilisateur. Laissés : l'extension `pg_trgm` dans le schéma public et l'avertissement sur la durée des liens (choix du 2026-12-02). La table `media_optimization`, plus utilisée, reste en attendant une décision de Lionel.
 - Pourquoi : fermer ce qui pouvait être appelé sans connexion et retirer ce qui ne sert plus, sans rien changer pour LEON, qui lit et écrit l'historique avec la clé de service.
 - Prise par : Lionel (accord explicite pour les écritures), exécutée par l'orchestration.
+
+## 2026-12-03 : mots de passe compromis, la page d'abord, le réglage ensuite
+- Décision : la protection de Supabase contre les mots de passe présents dans une fuite connue sera activée, mais seulement après une tâche qui adapte la page « Choisissez votre mot de passe » : le mot de passe est contrôlé avant que le lien soit consommé, et un refus s'affiche avec un message clair.
+- Pourquoi : aujourd'hui le lien d'invitation est consommé avant le refus de Supabase ; une personne invitée verrait « le lien ne peut plus servir » et devrait passer par « Mot de passe oublié ».
+- Écartées : activer tout de suite en acceptant ce désagrément ; ne pas activer.
+- Prise par : Lionel (option A), sur recommandation de l'orchestration.
+
+## 2026-12-04 : contrôle des mots de passe compromis par LEON, avant de consommer le lien
+- Décision : la route qui enregistre un nouveau mot de passe interroge elle-même le service Have I Been Pwned avant de vérifier le lien. Seuls les cinq premiers caractères d'une empreinte du mot de passe sont envoyés, jamais le mot de passe. Si le service ne répond pas en quelques secondes, LEON laisse passer et Supabase reste le dernier contrôle.
+- Pourquoi : Supabase ne contrôle le mot de passe qu'après avoir consommé le lien. C'est le même service et la même méthode que Supabase utilise. Une panne de ce service ne doit empêcher personne de choisir son mot de passe.
+- Prise par : orchestration (méthode), sur la décision de Lionel du 2026-12-03 (option A).

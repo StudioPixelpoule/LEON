@@ -114,6 +114,8 @@ export default defineConfig({
     command: isRealCI ? 'npx next start --port 3000' : 'npx next dev --port 3000',
     url: baseURL,
     cwd: path.resolve(__dirname, '..'),
+    // Tests never call Have I Been Pwned (lib/pwned-password.ts)
+    env: { PWNED_PASSWORD_CHECK: 'off' },
     reuseExistingServer: !isRealCI,
     timeout: 120_000,
   },

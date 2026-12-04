@@ -1,5 +1,7 @@
 /**
- * Keeps the one-time token of the email links (token_hash) out of Sentry.
+ * Keeps the one-time token of the email links (token_hash) out of Sentry,
+ * and the digest prefix sent to Have I Been Pwned (lib/pwned-password.ts),
+ * which the SDK records as the address of an outgoing request.
  *
  * The token sits in the address of /choisir-mot-de-passe, so it would
  * otherwise travel in page URLs, referrers, navigation breadcrumbs,
@@ -12,6 +14,8 @@ const FILTERED = '[Filtered]'
 const TOKEN_IN_TEXT = /(token_?hash(?:=|%3D))[^&#\s"'<>\\]+/gi
 // Object keys that hold the token itself: token_hash, tokenHash, TokenHash
 const TOKEN_KEY = /^token_?hash$/i
+// Address or bare path of a Have I Been Pwned range lookup: /range/<5 hexadecimal characters>
+const PWNED_RANGE_IN_TEXT = /((?:^|pwnedpasswords\.com)(?:\/|%2F)range(?:\/|%2F))[0-9a-f]{5}(?![0-9a-z])/gi
 const MAX_DEPTH = 12
 
 /** Replace the value of every token_hash parameter found in a string. */
@@ -20,8 +24,14 @@ export function scrubTokenFromText(text: string): string {
   return text.replace(TOKEN_IN_TEXT, `$1${FILTERED}`)
 }
 
+/** Replace the digest prefix of a Have I Been Pwned range lookup found in a string. */
+export function scrubPwnedRangeFromText(text: string): string {
+  if (text.length < 12 || !/range/i.test(text)) return text
+  return text.replace(PWNED_RANGE_IN_TEXT, `$1${FILTERED}`)
+}
+
 function scrubValue(value: unknown, depth: number, seen: WeakSet<object>): unknown {
-  if (typeof value === 'string') return scrubTokenFromText(value)
+  if (typeof value === 'string') return scrubPwnedRangeFromText(scrubTokenFromText(value))
   if (value === null || typeof value !== 'object' || depth > MAX_DEPTH) return value
   if (seen.has(value)) return value
   seen.add(value)

@@ -18,7 +18,9 @@ interface ChoosePasswordFormProps {
 const INVALID_LINK_MESSAGE =
   'Ce lien a expiré, a déjà été utilisé ou n\'est pas valide. Demandez un nouveau lien.'
 
-// Answers of the route after which the link can no longer be used
+// Answers of the route after which the link can no longer be used. Every other
+// refusal ("compromised_password" included) leaves the link intact: the message
+// is shown above the form, which stays usable.
 const DEAD_LINK_CODES = ['invalid_link', 'password_refused']
 
 export default function ChoosePasswordForm({ tokenHash, type }: ChoosePasswordFormProps) {
