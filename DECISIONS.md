@@ -437,3 +437,13 @@
 - Décision : la recherche du dossier d'un média regarde seulement là où une conversion l'aurait écrit (racine pour un film, `series/` pour un épisode), et la suppression de l'admin suit le type enregistré en base. Avec deux dossiers pour un même média, le premier terminé fait foi pour la file et le marquage, le premier existant pour le nettoyage et la suppression. Les sous-titres ne sont servis que sous le nom exact écrit par le transcodeur, mis en cache une heure et en privé.
 - Pourquoi : ne jamais supprimer le dossier d'un épisode en croyant supprimer un film, et l'inverse. Le format des sous-titres a été vérifié sur le NAS avant la fusion : les 5 060 fichiers existants passent.
 - Prise par : session AC, acceptée par l'orchestration.
+
+## 2026-12-03 : tests de bout en bout fiables (MÉNAGE-3)
+- Décision : les tests du groupe « user » attendent un état visible au lieu d'un délai fixe et tournent à 3 navigateurs sur GitHub. Le test de redirection externe devient un test par adresse. Le test des favoris lit l'état de départ dans la réponse de l'application et remet toujours le compte de test en état. Les tests de l'interface n'utilisent jamais le film `TEST_MEDIA_ID`, réservé aux tests de l'API.
+- Pourquoi : un test qui échoue par hasard fait perdre confiance dans tous les autres, et le groupe « user » à un test à la fois ralentissait chaque pull request. Trois passages verts sans aucun essai de rattrapage avant la fusion.
+- Prise par : session AD, cadrage et acceptation de l'orchestration.
+
+## 2026-12-03 : ménage de la base (MÉNAGE-4)
+- Décision : suppression de quatre fonctions que le code n'appelle plus (`record_watch_completion`, ouverte à tous et capable d'écrire l'historique de n'importe qui, `get_series_episodes`, cassée, `get_credits_duration`, `cleanup_old_optimization_logs`) ; chemin de recherche fixé pour les trois fonctions de déclencheur restantes et appel direct de `handle_new_user` retiré ; une seule règle propriétaire sur `watch_history` ; suppression des trois positions de lecture sans utilisateur. Laissés : l'extension `pg_trgm` dans le schéma public et l'avertissement sur la durée des liens (choix du 2026-12-02). La table `media_optimization`, plus utilisée, reste en attendant une décision de Lionel.
+- Pourquoi : fermer ce qui pouvait être appelé sans connexion et retirer ce qui ne sert plus, sans rien changer pour LEON, qui lit et écrit l'historique avec la clé de service.
+- Prise par : Lionel (accord explicite pour les écritures), exécutée par l'orchestration.
