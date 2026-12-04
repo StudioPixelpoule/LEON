@@ -217,19 +217,6 @@ export function formatRuntime(minutes: number | null): string {
 }
 
 /**
- * Récupère les scénaristes
- */
-export function getWriters(credits: TMDBCredits | undefined): TMDBCrew[] {
-  if (!credits || !credits.crew) return []
-  
-  return credits.crew.filter(person => 
-    person.department === 'Writing' || 
-    person.job === 'Writer' || 
-    person.job === 'Screenplay'
-  )
-}
-
-/**
  * Récupère toutes les images (backdrops, posters) d'un film via /movie/{id}/images
  * Retourne les images sans filtre de langue pour avoir le maximum de résultats
  */

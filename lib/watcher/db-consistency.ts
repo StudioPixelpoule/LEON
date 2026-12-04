@@ -11,19 +11,22 @@ import { extractMovieTitle, extractEpisodeInfo } from './filename-parser'
 import { invalidateMediaCaches } from '../cache-invalidation'
 
 /**
- * Déclencher un scan d'enrichissement via l'API interne.
+ * Start the enrichment scan (the series scan, in the background) directly,
+ * without going through the admin-only HTTP route.
+ * Skipped if a scan is already running. Never throws: a failure is only logged,
+ * so neither startup nor the watcher can break because of it.
  */
 export async function triggerEnrichmentScan(): Promise<void> {
   try {
-    const response = await fetch('http://localhost:3000/api/scan-series?background=true', {
-      method: 'POST'
-    })
+    const { startBackgroundScan } = await import('../scan/scan-runner')
 
-    if (!response.ok) {
-      console.warn('[WATCHER] Échec du scan d\'enrichissement')
+    if (startBackgroundScan()) {
+      console.log('[WATCHER] Enrichment scan started (series scan in background)')
+    } else {
+      console.log('[WATCHER] Enrichment scan skipped: a series scan is already running')
     }
   } catch (error) {
-    console.error('[WATCHER] Erreur scan d\'enrichissement:', error)
+    console.error('[WATCHER] Enrichment scan could not be started:', error instanceof Error ? error.message : error)
   }
 }
 

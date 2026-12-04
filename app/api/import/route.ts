@@ -11,6 +11,7 @@ export const dynamic = 'force-dynamic'
 
 import { supabase } from '@/lib/supabase'
 import { invalidateMediaCaches } from '@/lib/cache-invalidation'
+import transcodingService from '@/lib/transcoding-service'
 import { getMovieDetails, getTMDBImageUrl, getYearFromDate, searchMovie } from '@/lib/tmdb'
 import { sanitizeFilename } from '@/lib/media-recognition/filenameSanitizer'
 import { 
@@ -237,32 +238,14 @@ async function importWithTMDB(filepath: string, tmdbId: number, fileSize?: numbe
   console.log(`[IMPORT] Film importé: ${mediaDetails.title}`)
   invalidateMediaCaches()
 
-  // Ajouter automatiquement à la queue de transcodage
-  let transcodingQueued = false
-  try {
-    const transcodingResponse = await fetch(`${process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'}/api/transcode`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'add',
-        filepath: fullPath,
-        priority: 'high' // Haute priorité pour les imports manuels
-      })
-    })
-    
-    if (transcodingResponse.ok) {
-      transcodingQueued = true
-      console.log(`[IMPORT] Ajouté à la queue de transcodage: ${filename}`)
-    }
-  } catch (error) {
-    console.warn('⚠️ Impossible d\'ajouter à la queue de transcodage:', error)
-  }
+  // Add to the transcoding queue directly (high priority for manual imports).
+  // addToQueue keeps its own rules: a file already queued or being transcoded
+  // returns its job, a file already transcoded returns null.
+  const transcoding = await queueImportedFilm(fullPath)
 
   return NextResponse.json({
     success: true,
-    message: transcodingQueued 
-      ? `Film importé et ajouté à la queue de transcodage`
-      : `Film importé avec succès`,
+    message: TRANSCODING_MESSAGES[transcoding],
     film: {
       id: data.id,
       title: mediaDetails.title,
@@ -270,9 +253,36 @@ async function importWithTMDB(filepath: string, tmdbId: number, fileSize?: numbe
       poster_url: mediaData.poster_url,
       quality: mediaData.quality,
       subtitles: Object.keys(subtitles),
-      transcodingQueued
+      transcodingQueued: transcoding === 'queued',
+      transcoding
     }
   })
+}
+
+/** What happened when an imported film was handed to the transcoding queue */
+type ImportTranscodingOutcome = 'queued' | 'already_transcoded' | 'failed'
+
+const TRANSCODING_MESSAGES: Record<ImportTranscodingOutcome, string> = {
+  queued: 'Film importé et ajouté à la queue de transcodage',
+  already_transcoded: 'Film importé (déjà transcodé)',
+  failed: 'Film importé, mais l\'ajout à la queue de transcodage a échoué',
+}
+
+/** Hand an imported film to the transcoding queue; a failure is logged, never thrown. */
+async function queueImportedFilm(fullPath: string): Promise<ImportTranscodingOutcome> {
+  const filename = path.basename(fullPath)
+  try {
+    const job = await transcodingService.addToQueue(fullPath, true)
+    if (job) {
+      console.log(`[IMPORT] Added to transcoding queue: ${filename}`)
+      return 'queued'
+    }
+    console.log(`[IMPORT] Already transcoded, not queued: ${filename}`)
+    return 'already_transcoded'
+  } catch (error) {
+    console.error(`[IMPORT] Could not add to transcoding queue: ${filename}`, error instanceof Error ? error.message : error)
+    return 'failed'
+  }
 }
 
 // Lister les fichiers non encore importés
