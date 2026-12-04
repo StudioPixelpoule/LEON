@@ -110,10 +110,9 @@ jobs:
       #
       # Same projects and same tests as a single run asking for setup, auth, api,
       # admin and auth-logout (which pulls in 'user' as a dependency), split in
-      # three so that 'user' runs one test at a time: its pages wait fixed delays
-      # (500 ms after typing a search, for instance) and one of them needed a retry
-      # when three browsers shared the runner. The sessions saved by 'setup' stay
-      # in e2e/.auth between the steps, hence --no-deps afterwards.
+      # three steps. Every step uses the browsers set in playwright.config.ts.
+      # The sessions saved by 'setup' stay in e2e/.auth between the steps, hence
+      # --no-deps afterwards.
       - name: Run E2E tests (setup, auth, api, admin)
         working-directory: e2e
         run: |
@@ -124,13 +123,12 @@ jobs:
             --project=admin \
             --reporter=github
 
-      - name: Run E2E tests (user, one at a time)
+      - name: Run E2E tests (user)
         working-directory: e2e
         run: |
           npx playwright test \
             --project=user \
             --no-deps \
-            --workers=1 \
             --reporter=github
 
       # Last: signing out invalidates every session of the test user

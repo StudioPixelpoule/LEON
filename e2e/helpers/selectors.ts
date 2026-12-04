@@ -30,7 +30,7 @@ export const HEADER = {
 export const CATALOG = {
   heroSection: '[class*="hero"], [class*="Hero"]',
   movieRow: '[class*="movieRow"], [class*="MovieRow"]',
-  movieCard: '[class*="movieCard"], [class*="MediaCard"], [class*="poster"]',
+  movieCard: '[class*="movieCard"], [class*="poster"]',
   searchInput: 'input[type="search"], input[placeholder*="Rechercher"]',
   favoriteButton: '[class*="favorite"], [class*="Favorite"]',
   modal: '[class*="modal"], [class*="Modal"]',

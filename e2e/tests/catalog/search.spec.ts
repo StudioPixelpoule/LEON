@@ -19,22 +19,27 @@ test.describe('Recherche', () => {
   })
 
   test('la recherche filtre les resultats', async ({ page }) => {
-    // Ouvrir la recherche
-    await page.getByRole('button', { name: 'Rechercher' }).click()
+    // Search for a title read from the catalog itself, so the movie has to come back
+    const response = await page.request.get('/api/media/grouped?type=movie')
+    expect(response.ok()).toBe(true)
+    const body = (await response.json()) as { media: Array<{ title: string | null }> }
+    const title = body.media.map(m => m.title?.trim() ?? '').find(t => t.length >= 2)
+    test.skip(!title, 'Aucun film dans le catalogue')
+    if (!title) return
 
-    // L'input apparait avec le placeholder specifique
+    await page.getByRole('button', { name: 'Rechercher' }).click()
     const searchInput = page.locator('input[placeholder="Titres, personnes, genres..."]')
     await searchInput.waitFor({ state: 'visible', timeout: 5_000 })
-    await searchInput.fill('matrix')
+    await searchInput.fill(title)
 
-    // Attendre le debounce (300ms) et les resultats
-    await page.waitForTimeout(500)
-
-    // Des resultats doivent apparaitre ou un message "aucun resultat"
-    const hasResults = await page.locator('[class*="result" i], [class*="suggestion" i], [class*="search" i] [class*="grid" i]').first().isVisible().catch(() => false)
-    const hasNoResults = await page.getByText(/aucun/i).isVisible().catch(() => false)
-
-    expect(hasResults || hasNoResults).toBe(true)
+    // The results grid replaces the rows and lists the movie (debounce of 300 ms, then filtering)
+    const results = page.locator('section').filter({
+      has: page.getByRole('heading', { name: /^Résultats pour/ }),
+    })
+    await expect(results.getByRole('heading', { name: /^Résultats pour/ })).toContainText(title, { timeout: 10_000 })
+    await expect(
+      results.getByRole('button', { name: `Lire ${title}`, exact: true }).first(),
+    ).toBeVisible({ timeout: 10_000 })
   })
 
   test('la recherche trouve un film par le nom d’un comedien', async ({ page }) => {

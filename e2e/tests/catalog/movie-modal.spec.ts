@@ -59,17 +59,9 @@ test.describe('Modal Film', () => {
     await expect(modalTitle).toBeVisible({ timeout: 10_000 })
 
     // Fermer via le bouton close (× pour MovieModal, ✕ pour SeriesModal)
-    const closeButton = page.locator('[class*="close" i]').first()
-    const altCloseButton = page.locator('[class*="modal" i] button, [class*="Modal" i] button').filter({ hasText: /[×✕✖]/ }).first()
-
-    if (await closeButton.isVisible().catch(() => false)) {
-      await closeButton.click()
-    } else if (await altCloseButton.isVisible().catch(() => false)) {
-      await altCloseButton.click()
-    } else {
-      // Cliquer sur le backdrop/overlay pour fermer
-      await page.locator('[class*="backdrop" i], [class*="overlay" i]').first().click({ position: { x: 10, y: 10 } })
-    }
+    const closeButton = page.getByRole('button', { name: /^[×✕✖]$/ }).first()
+    await expect(closeButton).toBeVisible()
+    await closeButton.click()
 
     // Le modal doit se fermer
     await expect(modalTitle).not.toBeVisible({ timeout: 5_000 })

@@ -4,6 +4,8 @@
 
 import { test, expect } from '@playwright/test'
 
+const BASE_URL = process.env.TEST_BASE_URL || 'http://localhost:3000'
+
 test.describe('Page de connexion', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/login')
@@ -112,25 +114,31 @@ test.describe('Page de connexion', () => {
     expect(url.searchParams.get('vue')).toBe('test')
   })
 
-  test('une adresse externe dans redirect est ignoree', async ({ page }) => {
-    const email = process.env.TEST_USER_EMAIL
-    const password = process.env.TEST_USER_PASSWORD
+  // One test per address: each sign-in starts from a fresh browser context, so
+  // nothing from the previous sign-in (cookies, a navigation still landing on
+  // /films) can interfere with the next one
+  for (const target of ['//example.com', 'https://example.com/films', '/\\example.com']) {
+    test(`une adresse externe dans redirect est ignoree (${target})`, async ({ page }) => {
+      const email = process.env.TEST_USER_EMAIL
+      const password = process.env.TEST_USER_PASSWORD
 
-    if (!email || !password) {
-      test.skip(true, 'Credentials de test non configurees')
-      return
-    }
+      if (!email || !password) {
+        test.skip(true, 'Credentials de test non configurees')
+        return
+      }
 
-    for (const target of ['//example.com', 'https://example.com/films', '/\\example.com']) {
-      await page.context().clearCookies()
       await page.goto('/login?redirect=' + encodeURIComponent(target))
       await page.getByLabel('Adresse courriel').fill(email)
       await page.getByLabel('Mot de passe').fill(password)
       await page.getByRole('button', { name: /se connecter/i }).click()
 
-      // Home page, which is the films catalogue: never another site
-      await page.waitForURL('**/films', { timeout: 15_000 })
-      expect(new URL(page.url()).pathname).toBe('/films')
-    }
-  })
+      // Home page, which is the films catalogue: never another site. The page
+      // has to be fully loaded there, not just on its way
+      await page.waitForURL('**/films', { timeout: 15_000, waitUntil: 'load' })
+      const url = new URL(page.url())
+      expect(url.origin).toBe(new URL(BASE_URL).origin)
+      expect(url.pathname).toBe('/films')
+      await expect(page.getByRole('button', { name: 'Rechercher' })).toBeVisible({ timeout: 10_000 })
+    })
+  }
 })
