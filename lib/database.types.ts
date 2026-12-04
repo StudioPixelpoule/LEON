@@ -810,34 +810,6 @@ export type Database = {
       }
     }
     Functions: {
-      cleanup_old_optimization_logs: { Args: never; Returns: undefined }
-      get_credits_duration: {
-        Args: { p_season_number: number; p_show_name: string }
-        Returns: number
-      }
-      get_series_episodes: {
-        Args: { p_series_name: string }
-        Returns: {
-          duration: number
-          episode_number: number
-          formatted_runtime: string
-          id: string
-          overview: string
-          pcloud_fileid: string
-          season_number: number
-          title: string
-        }[]
-      }
-      record_watch_completion: {
-        Args: {
-          p_completed?: boolean
-          p_media_id: string
-          p_media_type?: string
-          p_user_id: string
-          p_watch_duration?: number
-        }
-        Returns: string
-      }
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
     }
