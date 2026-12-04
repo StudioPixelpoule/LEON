@@ -458,3 +458,39 @@
 - Décision : la route qui enregistre un nouveau mot de passe interroge elle-même le service Have I Been Pwned avant de vérifier le lien. Seuls les cinq premiers caractères d'une empreinte du mot de passe sont envoyés, jamais le mot de passe. Si le service ne répond pas en quelques secondes, LEON laisse passer et Supabase reste le dernier contrôle.
 - Pourquoi : Supabase ne contrôle le mot de passe qu'après avoir consommé le lien. C'est le même service et la même méthode que Supabase utilise. Une panne de ce service ne doit empêcher personne de choisir son mot de passe.
 - Prise par : orchestration (méthode), sur la décision de Lionel du 2026-12-03 (option A).
+
+## 2026-12-04 : le serveur n'appelle plus ses propres routes par HTTP (MÉNAGE-5)
+- Décision : le scan d'enrichissement des séries et l'ajout à la file après un import manuel appellent directement les fonctions du serveur. Le garde-fou « un scan à la fois » est partagé entre la route d'administration et le watcher. La route `app/api/truncate`, qui vidait toute la table des films et qu'aucun écran n'appelait, est retirée (accord de Lionel le 2026-12-03).
+- Pourquoi : depuis la connexion obligatoire, ces appels internes partaient sans connexion et étaient refusés en silence. Un appel direct ne dépend plus de l'authentification des routes, qui reste inchangée.
+- Prise par : orchestration, mise en œuvre par la session AG.
+
+## 2026-12-04 : protection Supabase contre les mots de passe compromis activée
+- Décision : réglage activé par Lionel dans Supabase, après la mise en ligne du contrôle fait par LEON avant de consommer le lien (essai réel réussi le 2026-12-04).
+- Pourquoi : deux barrières, sans qu'un refus fasse perdre son lien à une personne invitée.
+- Prise par : Lionel.
+
+## 2026-12-04 : inventaire des dossiers transcodés (MÉNAGE-6)
+- Décision : seuls les deux dossiers de films abandonnés (une fiche de 126 octets chacun, sans source ni fiche en base) sont retirés, sur validation de Lionel. Aucun autre dossier transcodé n'est supprimé.
+- Pourquoi : l'inventaire du 2026-12-04 montre un NAS propre : 2 725 dossiers pour 522 films et 2 181 épisodes, tous reliés à la base, sauf ces deux restes et vingt bonus de Kaamelott (12 Go) dont les sources existent. Le manque de place vient des contenus eux-mêmes, pas de déchets ; le gain attendu est dans la reconversion des films 4K.
+- Prise par : Lionel pour la suppression, orchestration pour le constat.
+
+## 2026-12-04 : suppression des bonus de Kaamelott
+- Décision : les vingt bonus de Kaamelott (documentaires « Aux Sources », bandes-annonces, bêtisiers, entretien, « Le jeu avec les limites », « La Genèse ») sont supprimés du NAS, fichiers d'origine et versions converties, sur liste validée. Les dix pilotes, qui sont des épisodes du catalogue, restent.
+- Pourquoi : LEON ne les affiche pas, et supprimer seulement les versions converties les aurait fait reconvertir. Environ 19 Go libérés.
+- Écartées : les laisser ; les laisser en notant l'idée d'afficher les bonus dans LEON.
+- Prise par : Lionel.
+
+## 2026-12-04 : reconversion des films 4K avancée, Dune 2 d'abord
+- Décision : à la demande de Lionel, la reconversion des films 4K HDR commence avant ADMIN et FRONT. Un seul film la première nuit, Dune 2, comme essai réel de la conversion HDR sur un film entier. L'ancienne version est mise de côté (`ancien-4k`), supprimée seulement après validation à l'œil. Les autres suivront un par un.
+- Pourquoi : la conversion HDR n'avait tourné que sur des extraits ; huit films d'un coup, sans surveillance, auraient pu rendre huit films indisponibles. Huit films demandent de toute façon plus d'une journée de conversion.
+- Prise par : Lionel pour l'ordre, orchestration pour la méthode.
+
+## 2026-12-04 : fin de MÉNAGE-6, réglages du NAS
+- Décision : vérification des disques planifiée dans DSM tous les trois mois, la nuit seulement (1 h à 8 h), première exécution laissée au 2026-12-05 malgré les conversions en cours. Les réglages de mémoire du `docker-compose.yml` ne sont pas modifiés.
+- Pourquoi : la dernière vérification datait de février 2026 ; elle ne peut que ralentir un peu une conversion, pas la casser. Le NAS a 16 Go de mémoire dont un demi utilisé : changer les réglages hérités n'apporterait rien et imposerait un redémarrage.
+- Prise par : Lionel pour la planification (sur recommandation), orchestration pour la mémoire.
+
+## 2026-12-04 : reconversion des treize films 4K HEVC d'un coup, masqués pendant leur conversion
+- Décision : après le succès de Dune 2, les treize autres films 4K en HEVC (douze HDR et Riff Raff en SDR) sont reconvertis à la suite. Leurs anciennes versions sont mises de côté (`ancien-4k`) et supprimées seulement après validation. Les films sont masqués du catalogue pendant leur conversion (`is_transcoded` à faux en base) et réapparaissent d'eux-mêmes à la fin. Les deux films AV1 seront traités ensuite, un à la fois.
+- Pourquoi : la méthode est éprouvée ; un film affiché mais illisible pendant deux jours serait pire qu'un film absent. La sonde a trouvé seize films 4K, pas huit.
+- Prise par : Lionel (rythme et accord pour l'écriture en base), sur proposition de l'orchestration.
