@@ -31,9 +31,23 @@ test.describe('Bibliotheque admin', () => {
   })
 
   test('la liste des medias est affichee', async ({ page }) => {
-    // Des medias doivent etre listes
-    const mediaItems = page.locator('[class*="media"], [class*="Media"], [class*="item"], [class*="Item"], tr, [class*="row"]')
-    await expect(mediaItems.first()).toBeVisible({ timeout: 10_000 })
+    // The library lists media only once a search is typed. The former locator
+    // ([class*="Item"]...) was in fact satisfied by the old sidebar buttons
+    // (navItem): search a title read from the catalog itself instead, so a
+    // listed media has to come back.
+    const response = await page.request.get('/api/media/grouped?type=movie')
+    expect(response.ok()).toBe(true)
+    const body = (await response.json()) as { media: Array<{ title: string | null }> }
+    const title = body.media.map(m => m.title?.trim() ?? '').find(t => t.length >= 2)
+    test.skip(!title, 'Aucun film dans le catalogue')
+    if (!title) return
+
+    await page.getByPlaceholder('Titre du film ou de la série...').fill(title)
+
+    // A result row shows the title, possibly followed by the year
+    const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const mediaItem = page.getByRole('main').getByText(new RegExp(`^${escaped}( \\(\\d{4}\\))?$`)).first()
+    await expect(mediaItem).toBeVisible({ timeout: 10_000 })
   })
 
   test('la recherche filtre les medias', async ({ page }) => {
