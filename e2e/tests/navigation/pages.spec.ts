@@ -13,7 +13,7 @@ test.describe('Pages principales', () => {
     await expect(page.getByText('LEON').first()).toBeVisible()
 
     // Des films doivent etre affiches (au moins un poster ou card)
-    const content = page.locator('[class*="movieRow"], [class*="MovieRow"], [class*="hero"], [class*="Hero"], [class*="MediaCard"]')
+    const content = page.locator('[class*="movieRow"], [class*="MovieRow"], [class*="hero"], [class*="Hero"]')
     await expect(content.first()).toBeVisible({ timeout: 15_000 })
   })
 

@@ -52,7 +52,6 @@ test.describe('Header', () => {
   test('le lien actif est visuellement different', async ({ page }) => {
     // Sur /films, le lien Films doit avoir une classe contenant "active" (insensible a la casse)
     const filmsLink = page.locator('nav a[href="/films"]')
-    const className = await filmsLink.getAttribute('class') || ''
-    expect(className.toLowerCase()).toContain('active')
+    await expect(filmsLink).toHaveClass(/active/i)
   })
 })

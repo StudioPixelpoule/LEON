@@ -17,8 +17,7 @@ test.describe('Catalogue Films', () => {
 
   test('affiche des rangees de films', async ({ page }) => {
     const rows = page.locator('[class*="movieRow"], [class*="MovieRow"], [class*="row"]')
-    const count = await rows.count()
-    expect(count).toBeGreaterThan(0)
+    await expect(rows.first()).toBeAttached({ timeout: 15_000 })
   })
 
   test('les posters sont charges', async ({ page }) => {
