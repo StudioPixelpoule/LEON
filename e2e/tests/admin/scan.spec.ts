@@ -21,8 +21,11 @@ test.describe('Scan admin', () => {
       )
     }
 
-    // Naviguer vers l'onglet Scan
-    const scanTab = page.getByText(/scan/i).first()
+    // Naviguer vers Mediatheque, sous-onglet Scanner
+    await page.getByRole('navigation', { name: 'Administration' })
+      .getByRole('link', { name: 'Médiathèque', exact: true }).click()
+    const scanTab = page.getByRole('navigation', { name: 'Sections de Médiathèque' })
+      .getByRole('link', { name: 'Scanner', exact: true })
     await scanTab.click()
     await page.waitForTimeout(1_000)
   })

@@ -21,8 +21,11 @@ test.describe('Bibliotheque admin', () => {
       )
     }
 
-    // Naviguer vers l'onglet Bibliotheque
-    const libraryTab = page.getByText(/bibliothèque|library/i).first()
+    // Naviguer vers Mediatheque, sous-onglet Bibliotheque
+    await page.getByRole('navigation', { name: 'Administration' })
+      .getByRole('link', { name: 'Médiathèque', exact: true }).click()
+    const libraryTab = page.getByRole('navigation', { name: 'Sections de Médiathèque' })
+      .getByRole('link', { name: 'Bibliothèque', exact: true })
     await libraryTab.click()
     await page.waitForTimeout(1_000)
   })
