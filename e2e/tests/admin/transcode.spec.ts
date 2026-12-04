@@ -21,8 +21,9 @@ test.describe('Transcodage admin', () => {
       )
     }
 
-    // L'onglet Transcodage
-    const transcodeTab = page.getByText(/transcodage/i).first()
+    // L'entree Transcodage du menu
+    const transcodeTab = page.getByRole('navigation', { name: 'Administration' })
+      .getByRole('link', { name: 'Transcodage', exact: true })
     await transcodeTab.click()
     await page.waitForTimeout(1_000)
   })

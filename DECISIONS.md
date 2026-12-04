@@ -494,3 +494,24 @@
 - Décision : après le succès de Dune 2, les treize autres films 4K en HEVC (douze HDR et Riff Raff en SDR) sont reconvertis à la suite. Leurs anciennes versions sont mises de côté (`ancien-4k`) et supprimées seulement après validation. Les films sont masqués du catalogue pendant leur conversion (`is_transcoded` à faux en base) et réapparaissent d'eux-mêmes à la fin. Les deux films AV1 seront traités ensuite, un à la fois.
 - Pourquoi : la méthode est éprouvée ; un film affiché mais illisible pendant deux jours serait pire qu'un film absent. La sonde a trouvé seize films 4K, pas huit.
 - Prise par : Lionel (rythme et accord pour l'écriture en base), sur proposition de l'orchestration.
+
+## 2026-12-04 : suppression de la table `media_optimization`
+- Décision : la table `media_optimization` (438 lignes, dernière écriture en novembre 2025) est supprimée de la base. La migration sera versée au dépôt, et les types alignés, dans une petite tâche après les conversions.
+- Pourquoi : plus aucun code ne la lit ni ne l'écrit, rien n'en dépend dans la base.
+- Prise par : Lionel (accord explicite), exécutée par l'orchestration.
+
+## 2026-12-04 : fin du chantier MÉNAGE, branches supprimées à la fusion
+- Décision : toutes les branches déjà fusionnées sont supprimées (34 en local, 38 sur GitHub), et GitHub supprime désormais la branche d'une pull request dès sa fusion.
+- Pourquoi : il ne reste que `main`, plus rien à trier à la main.
+- Prise par : orchestration, mise en œuvre par la session AH.
+
+## 2026-12-04 : admin en 4 entrées
+- Décision : l'admin de LEON est refaite en 4 entrées : Tableau de bord, Médiathèque, Transcodage, Personnes. Les demandes de films des utilisateurs sont dans Médiathèque. L'écran Statistiques est supprimé, comme Scanner, Affiches, Génériques et Activité en tant qu'écrans séparés (leurs fonctions rejoignent les 4 entrées). Chaque chiffre affiché a une seule source. Identité Pixel Poule.
+- Pourquoi : une dizaine d'écrans aujourd'hui, dont plusieurs se répètent ou se contredisent (constats du 2026-12-01).
+- Écartées : les demandes dans Personnes ; une page d'historique de visionnage à part.
+- Prise par : Lionel, sur proposition de l'orchestration.
+
+## 2026-12-04 : ADMIN découpée en six tâches, remplacement écran par écran
+- Décision : ADMIN-1 socle (coquille à 4 entrées, identité Pixel Poule en sombre, Geist servie par LEON, écrans actuels rangés dedans), ADMIN-2 Tableau de bord, ADMIN-3 Transcodage, ADMIN-4 Médiathèque, ADMIN-5 Personnes, ADMIN-6 retrait des anciens écrans et de l'ancienne feuille de style. Maquette des quatre écrans validée par Lionel avant tout code (https://claude.ai/artifact/QJgNqjt3pvXR8yDFSoLYy1).
+- Pourquoi : l'admin reste utilisable après chaque tâche, et chaque écran s'essaie seul. Geist est fournie par LEON pour ne plus dépendre de Google Fonts à la fabrication.
+- Prise par : Lionel (maquette et découpage), sur proposition de l'orchestration.

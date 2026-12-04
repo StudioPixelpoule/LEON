@@ -1,0 +1,243 @@
+/*
+ * Admin shell. Reads the tokens of adminTokens.module.css (carried by the
+ * admin root). The views inside keep their own styles (admin.module.css).
+ */
+
+.shell {
+  display: flex;
+  min-height: 100vh;
+  background: var(--admin-bg);
+  color: var(--admin-ink);
+}
+
+/* Left column */
+
+.sidebar {
+  flex: 0 0 260px;
+  max-width: 260px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 32px 24px;
+  border-right: var(--admin-hairline) solid var(--admin-rule);
+}
+
+.brand {
+  margin-bottom: 32px;
+}
+
+.brandName {
+  display: inline-block;
+  font-size: 17px;
+  font-weight: var(--admin-weight-medium);
+  line-height: 1.3;
+  color: var(--admin-ink);
+  text-decoration: none;
+  border-radius: var(--admin-radius-frame);
+}
+
+.brandSub {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--admin-grey);
+}
+
+.navList,
+.tabList {
+  list-style: none;
+}
+
+.navList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.navLink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--admin-radius-frame);
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: var(--admin-weight-regular);
+  color: var(--admin-grey);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.navLink:hover {
+  color: var(--admin-ink);
+}
+
+.navLink[aria-current='page'] {
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  font-weight: var(--admin-weight-medium);
+}
+
+/* Signal square: space kept on every entry so the labels never move */
+.marker {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+}
+
+.navLink[aria-current='page'] .marker {
+  background: var(--admin-signal);
+}
+
+/* Bottom of the column: way back to the site, sign-out, version */
+.footer {
+  margin-top: auto;
+  padding-top: 24px;
+}
+
+.footerList {
+  list-style: none;
+}
+
+.footerLink {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--admin-radius-frame);
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: var(--admin-weight-regular);
+  color: var(--admin-grey);
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.footerLink:hover {
+  color: var(--admin-ink);
+}
+
+.version {
+  padding: 8px 12px 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--admin-grey);
+}
+
+/* Content area */
+
+.content {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 48px 56px;
+}
+
+.contentInner {
+  max-width: 1040px;
+}
+
+.pageHeader {
+  margin-bottom: 32px;
+}
+
+.pageTitle {
+  margin-bottom: 12px;
+  font-size: 26px;
+  line-height: 1.25;
+  font-weight: var(--admin-weight-medium);
+  color: var(--admin-ink);
+}
+
+.tabList {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 24px;
+  border-bottom: var(--admin-hairline) solid var(--admin-rule);
+}
+
+.tabLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: var(--admin-radius-frame);
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: var(--admin-weight-regular);
+  color: var(--admin-grey);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tabLink:hover {
+  color: var(--admin-ink);
+}
+
+.tabLink[aria-current='page'] {
+  color: var(--admin-ink);
+  font-weight: var(--admin-weight-medium);
+}
+
+/* Keyboard focus, visible on the dark background */
+.brandName:focus-visible,
+.navLink:focus-visible,
+.footerLink:focus-visible,
+.tabLink:focus-visible {
+  outline: 2px solid var(--admin-ink);
+  outline-offset: 2px;
+}
+
+/* Under 800px: the menu goes above the content and the entries wrap */
+@media (max-width: 799px) {
+  .shell {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    flex: none;
+    max-width: none;
+    position: static;
+    height: auto;
+    overflow: visible;
+    padding: 24px 20px 16px;
+    border-right: none;
+    border-bottom: var(--admin-hairline) solid var(--admin-rule);
+  }
+
+  .brand {
+    margin-bottom: 16px;
+  }
+
+  .navList {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .footer {
+    margin-top: 0;
+    padding-top: 8px;
+  }
+
+  .footerList {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .content {
+    padding: 32px 20px;
+  }
+
+  .tabList {
+    column-gap: 20px;
+  }
+}
