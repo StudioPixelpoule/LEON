@@ -44,9 +44,10 @@ test.describe('Bibliotheque admin', () => {
 
     await page.getByPlaceholder('Titre du film ou de la série...').fill(title)
 
-    // A result row shows the title, possibly followed by the year
+    // A result row shows the title, possibly followed by the year. The year sits
+    // in its own span spaced by CSS only: the text reads "Title(1998)"
     const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const mediaItem = page.getByRole('main').getByText(new RegExp(`^${escaped}( \\(\\d{4}\\))?$`)).first()
+    const mediaItem = page.getByRole('main').getByText(new RegExp(`^${escaped}\\s*(\\(\\d{4}\\))?$`)).first()
     await expect(mediaItem).toBeVisible({ timeout: 10_000 })
   })
 
