@@ -1,11 +1,12 @@
 /**
  * Set-password route: the one-time token is only verified once the form is
  * valid, then the password is changed and the session cookies are written.
- * Supabase and the Next.js cookie store are simulated.
+ * Supabase, the Next.js cookie store and Have I Been Pwned are simulated.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
+import { createHash } from 'crypto'
 
 interface CookieToSet { name: string; value: string; options?: Record<string, unknown> }
 interface CookieMethods { getAll: () => unknown[]; setAll: (cookies: CookieToSet[]) => void }
@@ -34,6 +35,13 @@ import { resetRateLimits } from '@/lib/rate-limit'
 
 const TOKEN = 'one-time-token-hash'
 const PASSWORD = 'correct horse battery'
+const DIGEST = createHash('sha1').update(PASSWORD).digest('hex').toUpperCase()
+const COMPROMISED_MESSAGE = 'Ce mot de passe figure dans une fuite de données connue. Choisissez-en un autre.'
+
+// Have I Been Pwned answers: a range that holds the digest of PASSWORD, and one that does not
+const UNRELATED_ENTRY = '0018A45C4D1DEF81644B54AB7F969B88D65:3'
+const breachedRange = () => new Response(`${UNRELATED_ENTRY}\r\n${DIGEST.slice(5).toLowerCase()}:4821`, { status: 200 })
+const cleanRange = () => new Response(`${UNRELATED_ENTRY}\r\n${DIGEST.slice(5)}:0`, { status: 200 })
 
 function post(body: unknown): NextRequest {
   return new NextRequest('http://localhost:3000/api/auth/set-password', {
@@ -49,8 +57,14 @@ function form(overrides: Record<string, unknown> = {}) {
 
 describe('POST /api/auth/set-password', () => {
   let errorLog: ReturnType<typeof vi.spyOn>
+  const pwnedFetch = vi.fn()
 
   beforeEach(() => {
+    delete process.env.PWNED_PASSWORD_CHECK
+    pwnedFetch.mockReset()
+    pwnedFetch.mockImplementation(async () => cleanRange())
+    // The route makes no other outgoing request: Supabase is simulated above
+    vi.stubGlobal('fetch', pwnedFetch)
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://project.supabase.test'
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key'
     resetRateLimits()
@@ -74,6 +88,8 @@ describe('POST /api/auth/set-password', () => {
 
   afterEach(() => {
     errorLog.mockRestore()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
   })
 
   it.each(['recovery', 'invite'])('verifies the %s token, sets the password and signs the person in', async (type) => {
@@ -185,6 +201,131 @@ describe('POST /api/auth/set-password', () => {
     const logged = JSON.stringify(errorLog.mock.calls)
     expect(logged).not.toContain(TOKEN)
     expect(logged).not.toContain(PASSWORD)
+  })
+
+  describe('password found in a known data breach', () => {
+    it.each(['recovery', 'invite'])('refuses it and leaves the %s token unused', async (type) => {
+      pwnedFetch.mockImplementation(async () => breachedRange())
+
+      const response = await POST(post(form({ type })))
+
+      expect(response.status).toBe(400)
+      expect(await response.json()).toEqual({ error: COMPROMISED_MESSAGE, code: 'compromised_password' })
+      expect(mocks.verifyOtp).not.toHaveBeenCalled()
+      expect(mocks.updateUser).not.toHaveBeenCalled()
+      expect(mocks.signOut).not.toHaveBeenCalled()
+      expect(mocks.cookieSet).not.toHaveBeenCalled()
+    })
+
+    it('lets the person try again with the same link', async () => {
+      pwnedFetch.mockImplementationOnce(async () => breachedRange())
+      const refused = await POST(post(form()))
+      expect((await refused.json()).code).toBe('compromised_password')
+
+      const other = 'another password, never leaked'
+      const accepted = await POST(post(form({ password: other, confirmation: other })))
+
+      expect(accepted.status).toBe(200)
+      expect(mocks.verifyOtp).toHaveBeenCalledTimes(1)
+      expect(mocks.verifyOtp).toHaveBeenCalledWith({ token_hash: TOKEN, type: 'recovery' })
+      expect(mocks.updateUser).toHaveBeenCalledWith({ password: other })
+    })
+
+    it('is looked up before the token is verified, with the digest prefix only', async () => {
+      await POST(post(form()))
+
+      expect(pwnedFetch).toHaveBeenCalledTimes(1)
+      expect(pwnedFetch.mock.calls[0][0]).toBe(`https://api.pwnedpasswords.com/range/${DIGEST.slice(0, 5)}`)
+      expect(pwnedFetch.mock.invocationCallOrder[0]).toBeLessThan(mocks.verifyOtp.mock.invocationCallOrder[0])
+      const sent = JSON.stringify(pwnedFetch.mock.calls)
+      expect(sent).not.toContain(PASSWORD)
+      expect(sent).not.toContain(DIGEST.slice(5))
+      expect(sent).not.toContain(TOKEN)
+    })
+
+    it('is not looked up when the form itself is refused', async () => {
+      await POST(post(form({ confirmation: 'another password' })))
+      await POST(post(form({ password: '1234567', confirmation: '1234567' })))
+      await POST(post(form({ tokenHash: '' })))
+      await POST(post(form({ type: 'magiclink' })))
+
+      expect(pwnedFetch).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['the service cannot be reached', async () => { throw new TypeError('fetch failed') }],
+      ['the service answers an error', async () => new Response('Too many requests', { status: 429 })],
+      ['the answer cannot be read', async () => new Response('<html><body>Oops</body></html>', { status: 200 })],
+      ['the answer is empty', async () => new Response('', { status: 200 })],
+    ])('changes nothing when %s', async (_label, answer) => {
+      pwnedFetch.mockImplementation(answer)
+
+      const response = await POST(post(form()))
+
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ success: true })
+      expect(mocks.verifyOtp).toHaveBeenCalledWith({ token_hash: TOKEN, type: 'recovery' })
+      expect(mocks.updateUser).toHaveBeenCalledWith({ password: PASSWORD })
+      expect(mocks.cookieSet).toHaveBeenCalledWith('sb-project-auth-token', 'session', { path: '/' })
+    })
+
+    it('changes nothing when the service is too slow', async () => {
+      vi.useFakeTimers()
+      pwnedFetch.mockImplementation(() => new Promise(() => {}))
+
+      const pending = POST(post(form()))
+      await vi.advanceTimersByTimeAsync(3000)
+      const response = await pending
+
+      expect(response.status).toBe(200)
+      expect(mocks.updateUser).toHaveBeenCalledWith({ password: PASSWORD })
+    })
+
+    it('keeps the "link spent" answer when Supabase still refuses the password afterwards', async () => {
+      // Not in the range seen by LEON, yet refused by the check Supabase runs itself
+      mocks.updateUser.mockResolvedValueOnce({
+        data: { user: null },
+        error: { code: 'weak_password', status: 422, message: 'Password is known to be weak and easy to guess' },
+      })
+
+      const response = await POST(post(form()))
+      const body = await response.json()
+
+      expect(response.status).toBe(422)
+      expect(body.code).toBe('password_refused')
+      expect(body.error).toMatch(/le lien ne peut plus servir/)
+      expect(mocks.verifyOtp).toHaveBeenCalledTimes(1)
+      expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'local' })
+    })
+
+    it('writes nothing about the password in the logs', async () => {
+      const everyLog = (['log', 'info', 'warn', 'debug'] as const).map((level) =>
+        vi.spyOn(console, level).mockImplementation(() => {})
+      )
+      pwnedFetch.mockImplementationOnce(async () => breachedRange())
+      await POST(post(form()))
+      pwnedFetch.mockImplementationOnce(async () => {
+        throw new Error(`boom ${PASSWORD} ${DIGEST} /range/${DIGEST.slice(0, 5)}`)
+      })
+      await POST(post(form()))
+
+      const logged = JSON.stringify([errorLog.mock.calls, ...everyLog.map((spy) => spy.mock.calls)])
+      everyLog.forEach((spy) => spy.mockRestore())
+      expect(logged).not.toContain(PASSWORD)
+      expect(logged).not.toContain(DIGEST)
+      expect(logged).not.toContain(DIGEST.slice(5))
+      expect(logged).not.toContain(DIGEST.slice(0, 5))
+    })
+
+    it('counts in the limit of attempts like any other answer', async () => {
+      pwnedFetch.mockImplementation(async () => breachedRange())
+      for (let i = 0; i < 10; i++) {
+        expect((await POST(post(form()))).status).toBe(400)
+      }
+
+      expect((await POST(post(form()))).status).toBe(429)
+      expect(pwnedFetch).toHaveBeenCalledTimes(10)
+    })
   })
 
   it('rejects a body that is not JSON', async () => {
