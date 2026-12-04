@@ -93,9 +93,41 @@
   background: var(--admin-signal);
 }
 
-.version {
+/* Bottom of the column: way back to the site, sign-out, version */
+.footer {
   margin-top: auto;
   padding-top: 24px;
+}
+
+.footerList {
+  list-style: none;
+}
+
+.footerLink {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--admin-radius-frame);
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: var(--admin-weight-regular);
+  color: var(--admin-grey);
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.footerLink:hover {
+  color: var(--admin-ink);
+}
+
+.version {
+  padding: 8px 12px 0;
   font-size: 12px;
   line-height: 1.4;
   color: var(--admin-grey);
@@ -157,6 +189,7 @@
 /* Keyboard focus, visible on the dark background */
 .brandName:focus-visible,
 .navLink:focus-visible,
+.footerLink:focus-visible,
 .tabLink:focus-visible {
   outline: 2px solid var(--admin-ink);
   outline-offset: 2px;
@@ -189,9 +222,15 @@
     gap: 4px;
   }
 
-  .version {
+  .footer {
     margin-top: 0;
-    padding-top: 12px;
+    padding-top: 8px;
+  }
+
+  .footerList {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
   }
 
   .content {

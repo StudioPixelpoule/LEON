@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
-import { render, screen, cleanup, within, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react'
+
+// The shell signs out through the same AuthContext function as the site header
+const signOut = vi.fn(() => Promise.resolve())
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ signOut }),
+}))
+
 import { AdminShell } from '@/components/admin/shell/AdminShell'
 import { ADMIN_SECTIONS, DASHBOARD_LOCATION } from '@/lib/admin-navigation'
 
@@ -21,6 +28,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  signOut.mockClear()
 })
 
 describe('admin shell', () => {
@@ -83,5 +91,41 @@ describe('admin shell', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     await Promise.resolve()
     expect(screen.queryByText(/^Version/)).toBeNull()
+  })
+
+  it('offers the way back to the site and the sign-out at the bottom of the column', () => {
+    mockHealth(() => Promise.reject(new Error('offline')))
+    render(<AdminShell location={DASHBOARD_LOCATION}><p /></AdminShell>)
+
+    const back = screen.getByRole('link', { name: 'Retour à LEON' })
+    expect(back.getAttribute('href')).toBe('/films')
+    // The wordmark at the top keeps its link to the site too
+    expect(screen.getByRole('link', { name: 'LEON' }).getAttribute('href')).toBe('/films')
+
+    const signOutButton = screen.getByRole('button', { name: 'Se déconnecter' })
+    expect(signOutButton.getAttribute('type')).toBe('button')
+    // Both sit in the column, outside the menu of entries
+    const menu = screen.getByRole('navigation', { name: 'Administration' })
+    expect(menu.contains(back)).toBe(false)
+    expect(menu.contains(signOutButton)).toBe(false)
+  })
+
+  it('signs out through AuthContext, once per click', () => {
+    mockHealth(() => Promise.reject(new Error('offline')))
+    render(<AdminShell location={DASHBOARD_LOCATION}><p /></AdminShell>)
+
+    expect(signOut).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Se déconnecter' }))
+    expect(signOut).toHaveBeenCalledTimes(1)
+    expect(signOut).toHaveBeenCalledWith()
+  })
+
+  it('shows the version below the two links', async () => {
+    mockHealth(() => Promise.resolve(new Response(JSON.stringify({ version: 'a1b2c3d' }))))
+    render(<AdminShell location={DASHBOARD_LOCATION}><p /></AdminShell>)
+
+    const version = await screen.findByText('Version a1b2c3d')
+    const signOutButton = screen.getByRole('button', { name: 'Se déconnecter' })
+    expect(signOutButton.compareDocumentPosition(version) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })

@@ -3,6 +3,10 @@
  *
  * Only reads: every screen is opened, nothing is clicked inside the views
  * apart from the dashboard links that open another screen.
+ *
+ * « Se déconnecter » is never clicked here: a real sign-out invalidates the
+ * Supabase sessions every admin test shares (see auth-logout in
+ * playwright.config.ts). The shell unit test checks it calls AuthContext.
  */
 
 import { test, expect, type Page } from '@playwright/test'
@@ -155,6 +159,20 @@ test.describe('Navigation admin', () => {
     await expectScreen(page, { tab: null, url: /\/admin\?vue=transcodage$/, heading: 'Pré-transcodage' })
   })
 
+  test('« Retour à LEON » ramene au site', async ({ page }) => {
+    await openAdmin(page, '/admin?vue=transcodage')
+
+    const back = page.getByRole('complementary').getByRole('link', { name: 'Retour à LEON', exact: true })
+    await expect(back).toBeVisible()
+    await expect(page.getByRole('complementary').getByRole('button', { name: 'Se déconnecter', exact: true })).toBeVisible()
+
+    await back.click()
+    await page.waitForURL('**/films', { timeout: 15_000 })
+    await expect(page).toHaveURL(/\/films$/)
+    // Still signed in: the site does not send the admin to the login page
+    await expect(page).not.toHaveURL(/\/login/)
+  })
+
   test.describe('a 390 px de large', () => {
     test.use({ viewport: { width: 390, height: 844 } })
 
@@ -175,6 +193,14 @@ test.describe('Navigation admin', () => {
         ...(await page.getByRole('navigation', { name: 'Sections de Médiathèque' }).getByRole('link').all()),
       ]
       expect(links).toHaveLength(9)
+
+      // The way back to the site and the sign-out stay reachable (not clicked)
+      const column = page.getByRole('complementary')
+      links.push(
+        column.getByRole('link', { name: 'Retour à LEON', exact: true }),
+        column.getByRole('button', { name: 'Se déconnecter', exact: true }),
+      )
+      for (const action of links.slice(-2)) await expect(action).toBeVisible()
       for (const link of links) {
         const box = await link.boundingBox()
         expect(box).not.toBeNull()
@@ -183,7 +209,6 @@ test.describe('Navigation admin', () => {
       }
 
       // The shell itself adds no horizontal overflow
-      const column = menu(page).locator('xpath=..')
       const pageHeader = page.getByRole('main').locator('header').first()
       for (const part of [column, pageHeader]) {
         const overflow = await part.evaluate((element) => element.scrollWidth - element.clientWidth)

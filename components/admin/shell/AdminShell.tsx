@@ -8,6 +8,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
+import { useAuth } from '@/contexts/AuthContext'
 import {
   ADMIN_SECTIONS,
   adminHref,
@@ -52,7 +53,14 @@ function useBuildVersion(): string | null {
 
 export function AdminShell({ location, children }: AdminShellProps) {
   const version = useBuildVersion()
+  const { signOut } = useAuth()
   const { section, tab: activeTab } = location
+
+  // Same sign-out as the site header: AuthContext handles the session refresh
+  // and the arrival on the login page, without a return address
+  const handleSignOut = async () => {
+    await signOut()
+  }
 
   return (
     <div className={styles.shell}>
@@ -84,7 +92,21 @@ export function AdminShell({ location, children }: AdminShellProps) {
           </ul>
         </nav>
 
-        {version && <p className={styles.version}>Version {version}</p>}
+        <div className={styles.footer}>
+          <ul className={styles.footerList}>
+            <li>
+              <Link href="/films" className={styles.footerLink}>
+                Retour à LEON
+              </Link>
+            </li>
+            <li>
+              <button type="button" className={styles.footerLink} onClick={handleSignOut}>
+                Se déconnecter
+              </button>
+            </li>
+          </ul>
+          {version && <p className={styles.version}>Version {version}</p>}
+        </div>
       </aside>
 
       <main className={styles.content}>
