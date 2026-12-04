@@ -21,8 +21,9 @@ export const dynamic = 'force-dynamic'
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
-import { getScanState, resetScanState, failScan } from '@/lib/scan/scan-state'
+import { getScanState } from '@/lib/scan/scan-state'
 import { runScan } from '@/lib/scan/series-scanner'
+import { beginScan, launchBackgroundScan } from '@/lib/scan/scan-runner'
 
 /**
  * GET: Récupérer le statut du scan en cours
@@ -45,13 +46,12 @@ export async function POST(request: NextRequest) {
   const { error: authError } = await requireAdmin(request)
   if (authError) return authErrorResponse(authError, 403)
 
-  // Vérifier si un scan est déjà en cours
-  const currentState = getScanState()
-  if (currentState.isRunning) {
+  // Claim the scan slot (refused if a scan is already running), shared with server-side triggers
+  if (!beginScan()) {
     return NextResponse.json({
       success: false,
       error: 'Un scan est déjà en cours',
-      scan: currentState
+      scan: getScanState()
     }, { status: 409 })
   }
 
@@ -59,16 +59,9 @@ export async function POST(request: NextRequest) {
   const url = new URL(request.url)
   const backgroundMode = url.searchParams.get('background') === 'true'
 
-  // Réinitialiser l'état pour le nouveau scan
-  resetScanState()
-
   // Si mode background, lancer le scan et retourner immédiatement
   if (backgroundMode) {
-    // Lancer le scan en arrière-plan (sans await)
-    runScan().catch(err => {
-      console.error('[SCAN] Erreur scan background:', err)
-      failScan(err instanceof Error ? err.message : 'Erreur inconnue')
-    })
+    launchBackgroundScan()
 
     return NextResponse.json({
       success: true,
