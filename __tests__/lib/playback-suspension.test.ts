@@ -410,6 +410,95 @@ describe('PlaybackSuspensionController', () => {
   })
 })
 
+describe('PlaybackSuspensionController: manual pause', () => {
+  it('freezes a running conversion at once and releases it when lifted', () => {
+    const h = createHarness()
+    const ffmpeg = new FakeProcess()
+    h.controller.track('job', ffmpeg)
+
+    h.controller.setManualHold(true)
+    expect(ffmpeg.signals()).toEqual(['SIGSTOP'])
+    expect(h.controller.isManuallyHeld()).toBe(true)
+    expect(h.controller.isSuspended('job')).toBe(true)
+    expect(h.logs).toContain('[TRANSCODE] Conversion frozen: manual pause')
+
+    h.controller.setManualHold(false)
+    expect(ffmpeg.signals()).toEqual(['SIGSTOP', 'SIGCONT'])
+    expect(h.controller.isSuspended('job')).toBe(false)
+  })
+
+  it('is never released by the end of a playback', () => {
+    const h = createHarness()
+    const ffmpeg = new FakeProcess()
+    h.controller.track('job', ffmpeg)
+    h.controller.setManualHold(true)
+
+    h.setBusy(true)
+    h.tick()
+    h.setBusy(false)
+    h.tick()
+    h.tick()
+
+    expect(ffmpeg.signals()).toEqual(['SIGSTOP'])
+    expect(h.controller.isSuspended('job')).toBe(true)
+  })
+
+  it('lifted while somebody is watching: stays frozen until the playback ends', () => {
+    const h = createHarness()
+    const ffmpeg = new FakeProcess()
+    h.controller.track('job', ffmpeg)
+    h.setBusy(true)
+    h.tick()
+    h.controller.setManualHold(true)
+    h.controller.setManualHold(false)
+    expect(ffmpeg.signals()).toEqual(['SIGSTOP'])
+    expect(h.controller.isHoldingForPlayback()).toBe(true)
+
+    h.setBusy(false)
+    h.tick()
+    expect(ffmpeg.signals()).toEqual(['SIGSTOP', 'SIGCONT'])
+  })
+
+  it('freezes at once an FFmpeg that starts during the pause', () => {
+    const h = createHarness()
+    h.controller.setManualHold(true)
+    const ffmpeg = new FakeProcess()
+    h.controller.track('job', ffmpeg)
+    expect(ffmpeg.signals()).toEqual(['SIGSTOP'])
+  })
+
+  it('is reported as a manual pause, not as somebody watching', () => {
+    const h = createHarness()
+    const ffmpeg = new FakeProcess()
+    h.controller.track('job', ffmpeg)
+    h.setBusy(true)
+    h.tick()
+    expect(h.controller.isHoldingForPlayback()).toBe(true)
+
+    h.controller.setManualHold(true)
+    expect(h.controller.isHoldingForPlayback()).toBe(false)
+  })
+
+  it('counts the time frozen by the manual pause', () => {
+    const h = createHarness()
+    const ffmpeg = new FakeProcess()
+    h.controller.track('job', ffmpeg)
+    h.controller.setManualHold(true)
+    h.advance(45_000)
+    h.controller.setManualHold(false)
+    expect(h.controller.getSuspendedMs('job')).toBe(45_000)
+  })
+
+  it('a frozen conversion is released before being terminated', () => {
+    const h = createHarness()
+    const ffmpeg = new FakeProcess()
+    h.controller.track('job', ffmpeg)
+    h.controller.setManualHold(true)
+    h.controller.terminate('job', 'SIGKILL')
+    expect(ffmpeg.signals()).toEqual(['SIGSTOP', 'SIGCONT', 'SIGKILL'])
+  })
+})
+
 describe('speedExcludingSuspension', () => {
   it('keeps the reported speed when the conversion was never frozen', () => {
     expect(speedExcludingSuspension(1.2, 600_000, 0)).toBe(1.2)
