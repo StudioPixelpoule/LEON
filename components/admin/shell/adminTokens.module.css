@@ -1,0 +1,38 @@
+/*
+ * Admin design tokens (Pixel Poule identity, dark version).
+ * Carried by the admin root (app/admin/layout.tsx): every admin style reads
+ * these variables instead of repeating values.
+ *
+ * Rules:
+ * - 0.5px rules, two radii only (pill for buttons and labels, frame for frames)
+ * - no shadow, no gradient, no weight above 510, no spaced capitals
+ * - the faint grey is never used for text (contrast too low)
+ * - the signal colour only marks the active entry or what awaits an action
+ */
+
+.root {
+  /* Colours */
+  --admin-bg: #08090a;
+  --admin-surface: #0f1011;
+  --admin-ink: #f7f8f8;
+  --admin-grey: #8a8f98;
+  --admin-grey-faint: #62666d;
+  --admin-rule: rgba(255, 255, 255, 0.08);
+  --admin-rule-strong: rgba(255, 255, 255, 0.12);
+  --admin-stroke: rgba(255, 255, 255, 0.26);
+  --admin-signal: #ec4624;
+
+  /* Lines and shapes */
+  --admin-hairline: 0.5px;
+  --admin-radius-pill: 9999px;
+  --admin-radius-frame: 10px;
+
+  /* Weights (Geist variable font) */
+  --admin-weight-regular: 400;
+  --admin-weight-medium: 510;
+
+  min-height: 100vh;
+  background: var(--admin-bg);
+  color: var(--admin-ink);
+  font-weight: var(--admin-weight-regular);
+}

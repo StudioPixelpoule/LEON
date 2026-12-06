@@ -85,7 +85,10 @@ async function openUsersView(
   if (!page.url().includes('/admin')) {
     throw new Error('Admin redirected: TEST_ADMIN_EMAIL must be listed in ADMIN_EMAILS of the server')
   }
-  await page.getByRole('button', { name: 'Utilisateurs' }).click()
+  await page.getByRole('navigation', { name: 'Administration' })
+    .getByRole('link', { name: 'Personnes', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Sections de Personnes' })
+    .getByRole('link', { name: 'Utilisateurs', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Utilisateurs (2)' })).toBeVisible({ timeout: 15_000 })
 
   return captured

@@ -48,11 +48,23 @@ test.describe('Acces admin - administrateur', () => {
       )
     }
 
-    // Onglets du sidebar admin
-    const tabs = ['Dashboard', 'Scanner', 'Bibliothèque', 'Transcodage', 'Statistiques']
+    // The four entries of the admin menu
+    const menu = page.getByRole('navigation', { name: 'Administration' })
+    const entries = ['Tableau de bord', 'Médiathèque', 'Transcodage', 'Personnes']
 
-    for (const tabName of tabs) {
-      const tab = page.getByText(tabName, { exact: false }).first()
+    for (const entryName of entries) {
+      const entry = menu.getByRole('link', { name: entryName, exact: true })
+      await expect(entry).toBeVisible({ timeout: 10_000 })
+    }
+
+    // The statistics screen was removed from the menu
+    await expect(menu.getByText('Statistiques', { exact: false })).toHaveCount(0)
+
+    // Scanner and Bibliotheque are sub-tabs of Mediatheque
+    await menu.getByRole('link', { name: 'Médiathèque', exact: true }).click()
+    const subTabs = page.getByRole('navigation', { name: 'Sections de Médiathèque' })
+    for (const tabName of ['Scanner', 'Bibliothèque']) {
+      const tab = subTabs.getByRole('link', { name: tabName, exact: true })
       await expect(tab).toBeVisible({ timeout: 10_000 })
     }
   })
@@ -67,12 +79,15 @@ test.describe('Acces admin - administrateur', () => {
       )
     }
 
-    // Cliquer sur Scanner
-    await page.getByText('Scanner').first().click()
+    // Open Mediatheque, then its Scanner sub-tab
+    await page.getByRole('navigation', { name: 'Administration' })
+      .getByRole('link', { name: 'Médiathèque', exact: true }).click()
+    const subTabs = page.getByRole('navigation', { name: 'Sections de Médiathèque' })
+    await subTabs.getByRole('link', { name: 'Scanner', exact: true }).click()
     await page.waitForTimeout(500)
 
-    // Cliquer sur Bibliotheque
-    await page.getByText('Bibliothèque').first().click()
+    // Then Bibliotheque
+    await subTabs.getByRole('link', { name: 'Bibliothèque', exact: true }).click()
     await page.waitForTimeout(500)
 
     // Pas de crash
