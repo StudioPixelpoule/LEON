@@ -1,5 +1,5 @@
 /**
- * POST /api/admin/transcode-queue (ADMIN-3A): dismissing failures, the reason
+ * /api/admin/transcode-queue (ADMIN-3A): dismissing and retrying failures, the reason
  * of a pause in the state, and "start" / "resume" answering at once. The
  * service is simulated: its own behaviour is covered by
  * transcoding-manual-pause.test.ts.
@@ -31,6 +31,13 @@ vi.mock('@/lib/transcoding-service', () => ({
       state.failed = jobId === undefined ? [] : state.failed.filter(id => id !== jobId)
       return before - state.failed.length
     },
+    retryFailed: async (jobId: string) => {
+      state.calls.push(`retry:${jobId}`)
+      if (!state.failed.includes(jobId)) return { found: false, job: null }
+      state.failed = state.failed.filter(id => id !== jobId)
+      return { found: true, job: { id: 'new-job' } }
+    },
+    getFailedJobs: () => state.failed.map(id => ({ id })),
     start: async () => { state.calls.push('start') },
     resume: async () => { state.calls.push('resume') },
     getQueue: () => [],
@@ -99,6 +106,27 @@ describe('POST /api/admin/transcode-queue', () => {
     const { status } = await call({ action: 'dismiss-failed' })
     expect(status).toBe(403)
     expect(state.dismissCalls).toEqual([])
+  })
+
+  it('retries a failure by its id', async () => {
+    const { status, json } = await call({ action: 'retry-failed', jobId: 'f2' })
+    expect(status).toBe(200)
+    expect(state.calls).toEqual(['retry:f2'])
+    expect(json.success).toBe(true)
+    expect(json.stats.failedFiles).toBe(1)
+  })
+
+  it('reports an unknown failure to retry, and requires an id', async () => {
+    expect((await call({ action: 'retry-failed', jobId: 'nope' })).json.success).toBe(false)
+    expect((await call({ action: 'retry-failed' })).status).toBe(400)
+    expect(state.calls).toEqual(['retry:nope'])
+  })
+
+  it('lists the failures', async () => {
+    const { GET } = await import('@/app/api/admin/transcode-queue/route')
+    const response = await GET(new NextRequest('http://localhost/api/admin/transcode-queue'))
+    const json = await response.json()
+    expect(json.failedJobs).toEqual([{ id: 'f1' }, { id: 'f2' }])
   })
 
   it('gives the reason of the pause in the state', async () => {

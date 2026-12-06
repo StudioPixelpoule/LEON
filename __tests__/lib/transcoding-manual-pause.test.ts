@@ -1,7 +1,7 @@
 /**
  * Service controls (ADMIN-3A): the manual pause freezes the conversion instead
  * of killing it, "start" and "resume" answer without waiting for the queue, and
- * failed jobs can be dismissed.
+ * definitive failures are kept apart, counted, dismissed or retried.
  *
  * Everything around the service is simulated: no file, no database, no real
  * FFmpeg. The simulated executor behaves like the real one around the pause:
@@ -11,7 +11,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { EventEmitter } from 'events'
-import type { TranscodeJob } from '@/lib/transcoding/types'
+import type { FailedJob, TranscodeJob } from '@/lib/transcoding/types'
 import type { TranscodeCallbacks } from '@/lib/transcoding/ffmpeg-executor'
 
 // ─── Simulated FFmpeg process ──────────────────────────────────────────────
@@ -58,6 +58,7 @@ interface SavedState {
   active: string[]
   isRunning: boolean
   isPaused: boolean
+  failedJobs: FailedJob[]
 }
 
 const env = vi.hoisted(() => ({
@@ -66,7 +67,9 @@ const env = vi.hoisted(() => ({
   saves: [] as unknown[],
   saveCalls: 0,
   failSaveFromCall: Infinity,
-  loaded: null as null | { queue: unknown[]; completedJobs: unknown[]; isPaused: boolean },
+  loaded: null as null | { queue: unknown[]; completedJobs: unknown[]; failedJobs: unknown[]; isPaused: boolean },
+  /** What FFmpeg printed last, when a simulated run fails. */
+  stderr: '',
 }))
 
 const runs = (): SimulatedRun[] => env.runs as SimulatedRun[]
@@ -86,7 +89,8 @@ vi.mock('@/lib/transcoding/state-manager', () => ({
     _completed: TranscodeJob[],
     active: Map<string, TranscodeJob>,
     isRunning: boolean,
-    isPaused: boolean
+    isPaused: boolean,
+    failedJobs: FailedJob[]
   ) => {
     env.saveCalls++
     if (env.saveCalls >= env.failSaveFromCall) throw new Error('disk full')
@@ -95,6 +99,7 @@ vi.mock('@/lib/transcoding/state-manager', () => ({
       active: [...active.keys()],
       isRunning,
       isPaused,
+      failedJobs: failedJobs.map(entry => ({ ...entry })),
     })
   },
 }))
@@ -149,10 +154,11 @@ vi.mock('@/lib/transcoding/ffmpeg-executor', () => ({
     const process = new FakeProcess()
     run.process = process
     callbacks.setActiveProcess(job.id, process as never)
+    const { FFmpegExitError } = await import('@/lib/transcoding/errors')
     await new Promise<void>((resolve, reject) => {
       process.once('close', (code: number | null) => {
         if (code === 0) resolve()
-        else reject(new Error(`FFmpeg exited with code ${code}`))
+        else reject(new FFmpegExitError('Single-pass multi-output', code, env.stderr))
       })
     })
   },
@@ -227,6 +233,7 @@ describe('TranscodingService controls (ADMIN-3A)', () => {
     env.saveCalls = 0
     env.failSaveFromCall = Infinity
     env.loaded = null
+    env.stderr = ''
   })
 
   afterEach(() => {
@@ -395,7 +402,7 @@ describe('TranscodingService controls (ADMIN-3A)', () => {
     })
 
     it('after a restart while paused: stays paused, then restarts the job on resume', async () => {
-      env.loaded = { queue: [job('film-a')], completedJobs: [], isPaused: true }
+      env.loaded = { queue: [job('film-a')], completedJobs: [], failedJobs: [], isPaused: true }
       const service = await createService()
       await vi.advanceTimersByTimeAsync(15_000)
       await settle()
@@ -482,41 +489,157 @@ describe('TranscodingService controls (ADMIN-3A)', () => {
     })
   })
 
-  describe('dismissing failures', () => {
-    const failed = (id: string) => job(id, { status: 'failed', error: 'Invalid data' })
+  describe('definitive failures', () => {
+    const entry = (id: string, name = id): FailedJob => ({
+      id,
+      filepath: `/films/${name}.mkv`,
+      filename: `${name}.mkv`,
+      title: name,
+      failedAt: '2026-12-06T10:00:00.000Z',
+      reason: 'Invalid data found when processing input',
+    })
     const done = (id: string) => job(id, { status: 'completed', progress: 100 })
+
+    /** Fails the latest run (analysis, then FFmpeg exits with code 1). */
+    async function failLatestRun(): Promise<void> {
+      const run = runs()[runs().length - 1]
+      run.finishAnalysis()
+      await settle()
+      run.process?.close(1)
+      await settle()
+    }
+
+    it('a job that fails for good enters the list, counts and is saved', async () => {
+      env.stderr = 'frame= 120 fps=30\n\n[matroska] EBML header parsing failed\nsrc.mkv: Invalid data found when processing input\nConversion failed!\n'
+      const service = await serviceWithQueue('Film.Name.2025')
+      await service.start()
+      await settle()
+      // Three attempts before giving up.
+      await failLatestRun()
+      await failLatestRun()
+      expect((await service.getStats()).failedFiles).toBe(0)
+      await failLatestRun()
+
+      expect(runs()).toHaveLength(3)
+      const stats = await service.getStats()
+      expect(stats.failedFiles).toBe(1)
+      const [failure] = service.getFailedJobs()
+      expect(failure).toMatchObject({
+        filepath: '/films/Film.Name.2025.mkv',
+        filename: 'Film.Name.2025.mkv',
+        title: 'Film.Name.2025',
+        reason: '[matroska] EBML header parsing failed\nsrc.mkv: Invalid data found when processing input\nConversion failed!',
+      })
+      expect(Date.parse(failure.failedAt)).not.toBeNaN()
+      expect(lastSave().failedJobs).toEqual([failure])
+      // Not a finished job.
+      expect(service.getCompletedJobs()).toEqual([])
+    })
+
+    it('survives a restart through the state file', async () => {
+      env.stderr = 'Conversion failed!'
+      const first = await serviceWithQueue('film-a')
+      await first.start()
+      await settle()
+      await failLatestRun()
+      await failLatestRun()
+      await failLatestRun()
+      const saved = lastSave().failedJobs
+      expect(saved).toHaveLength(1)
+
+      env.loaded = { queue: [], completedJobs: [], failedJobs: saved, isPaused: false }
+      const restarted = await createService()
+      expect((await restarted.getStats()).failedFiles).toBe(1)
+      expect(restarted.getFailedJobs()).toEqual(saved)
+    })
+
+    it('a later success of the same file takes it off the list', async () => {
+      env.loaded = { queue: [job('film-a')], completedJobs: [], failedJobs: [entry('old', 'film-a'), entry('other')], isPaused: false }
+      const service = await createService()
+      expect((await service.getStats()).failedFiles).toBe(2)
+
+      const run = await startAndRun(service)
+      run.process?.close(0)
+      await settle()
+
+      expect(service.getFailedJobs().map(f => f.id)).toEqual(['other'])
+      expect((await service.getStats()).failedFiles).toBe(1)
+      expect(lastSave().failedJobs.map(f => f.id)).toEqual(['other'])
+    })
+
+    it('a failed file can still be queued by an add, as before', async () => {
+      env.loaded = { queue: [], completedJobs: [], failedJobs: [entry('f1', 'film-a')], isPaused: false }
+      const service = await createService()
+
+      const queued = await service.addToQueue('/films/film-a.mkv')
+      expect(queued).not.toBeNull()
+      expect(service.getQueue().map(j => j.filepath)).toEqual(['/films/film-a.mkv'])
+      // Queuing it again does not clear the failure: only a success, dismiss or retry does.
+      expect((await service.getStats()).failedFiles).toBe(1)
+    })
 
     it('dismisses one failure, then all the others, and nothing else', async () => {
       env.loaded = {
         queue: [job('queued')],
-        completedJobs: [failed('f1'), done('ok'), failed('f2'), failed('f3')],
+        completedJobs: [done('ok')],
+        failedJobs: [entry('f1'), entry('f2'), entry('f3')],
         isPaused: true,
       }
       const service = await createService()
       expect((await service.getStats()).failedFiles).toBe(3)
 
       expect(await service.dismissFailed('f2')).toBe(1)
-      let stats = await service.getStats()
-      expect(stats.failedFiles).toBe(2)
-      expect(service.getCompletedJobs().map(j => j.id)).toEqual(['f1', 'ok', 'f3'])
+      expect((await service.getStats()).failedFiles).toBe(2)
+      expect(service.getFailedJobs().map(f => f.id)).toEqual(['f1', 'f3'])
 
       expect(await service.dismissFailed()).toBe(2)
-      stats = await service.getStats()
-      expect(stats.failedFiles).toBe(0)
+      expect((await service.getStats()).failedFiles).toBe(0)
       expect(service.getCompletedJobs().map(j => j.id)).toEqual(['ok'])
       expect(service.getQueue().map(j => j.id)).toEqual(['queued'])
-      expect(lastSave().queue).toEqual(['queued'])
+      expect(lastSave().failedJobs).toEqual([])
     })
 
-    it('an unknown or non-failed id dismisses nothing and saves nothing', async () => {
-      env.loaded = { queue: [], completedJobs: [failed('f1'), done('ok')], isPaused: true }
+    it('an unknown id dismisses nothing and saves nothing', async () => {
+      env.loaded = { queue: [], completedJobs: [], failedJobs: [entry('f1')], isPaused: true }
       const service = await createService()
       const savesBefore = env.saves.length
 
       expect(await service.dismissFailed('unknown')).toBe(0)
-      expect(await service.dismissFailed('ok')).toBe(0)
       expect(env.saves.length).toBe(savesBefore)
       expect((await service.getStats()).failedFiles).toBe(1)
+    })
+
+    it('retry queues the file again through the usual add and takes it off the list', async () => {
+      env.loaded = { queue: [job('queued')], completedJobs: [], failedJobs: [entry('f1', 'film-x'), entry('f2')], isPaused: true }
+      const service = await createService()
+
+      const result = await service.retryFailed('f1')
+      expect(result.found).toBe(true)
+      expect(result.job?.filepath).toBe('/films/film-x.mkv')
+      expect(service.getQueue().map(j => j.filepath)).toEqual(['/films/queued.mkv', '/films/film-x.mkv'])
+      expect(service.getFailedJobs().map(f => f.id)).toEqual(['f2'])
+      expect(lastSave().failedJobs.map(f => f.id)).toEqual(['f2'])
+      // Paused: nothing starts.
+      expect(runs()).toHaveLength(0)
+
+      expect(await service.retryFailed('unknown')).toEqual({ found: false, job: null })
+    })
+
+    it('a retried file that fails again goes back on the list', async () => {
+      env.loaded = { queue: [], completedJobs: [], failedJobs: [entry('f1', 'film-x')], isPaused: false }
+      env.stderr = 'still broken'
+      const service = await createService()
+      await service.retryFailed('f1')
+      expect((await service.getStats()).failedFiles).toBe(0)
+
+      await service.start()
+      await settle()
+      await failLatestRun()
+      await failLatestRun()
+      await failLatestRun()
+      const failures = service.getFailedJobs()
+      expect(failures).toHaveLength(1)
+      expect(failures[0]).toMatchObject({ filepath: '/films/film-x.mkv', reason: 'still broken' })
     })
   })
 })
