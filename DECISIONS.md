@@ -515,3 +515,19 @@
 - Décision : ADMIN-1 socle (coquille à 4 entrées, identité Pixel Poule en sombre, Geist servie par LEON, écrans actuels rangés dedans), ADMIN-2 Tableau de bord, ADMIN-3 Transcodage, ADMIN-4 Médiathèque, ADMIN-5 Personnes, ADMIN-6 retrait des anciens écrans et de l'ancienne feuille de style. Maquette des quatre écrans validée par Lionel avant tout code (https://claude.ai/artifact/QJgNqjt3pvXR8yDFSoLYy1).
 - Pourquoi : l'admin reste utilisable après chaque tâche, et chaque écran s'essaie seul. Geist est fournie par LEON pour ne plus dépendre de Google Fonts à la fabrication.
 - Prise par : Lionel (maquette et découpage), sur proposition de l'orchestration.
+
+## 2026-12-04 : l'admin a sa propre coquille, sans l'en-tête du site (ADMIN-1)
+- Décision : l'admin n'affiche plus l'en-tête du site. Sa colonne de gauche porte, en bas, « Retour à LEON » et « Se déconnecter » (même mécanisme de déconnexion que le site). L'écran affiché est donné par l'adresse (`/admin?vue=…&onglet=…`) ; une adresse inconnue retombe sur le Tableau de bord. Le contour de focus au clavier fait 2 px, par exception à la règle des filets fins.
+- Pourquoi : conforme à la maquette validée ; un rechargement ou un lien revient au même écran ; sans ces deux liens, plus aucun moyen visible de quitter l'admin ou de se déconnecter.
+- Prise par : session AI, complément demandé et accepté par l'orchestration.
+
+## 2026-12-04 : FRONT applique la nouvelle charte sans changer l'expérience
+- Décision : sur les pages vues par les utilisateurs, la navigation, les cartes et la structure restent celles d'aujourd'hui. FRONT ne change que l'habillage : police, couleurs, filets, rayons, boutons.
+- Pourquoi : les utilisateurs connaissent LEON tel qu'il est ; seule l'identité doit rejoindre celle de Pixel Poule.
+- Écartée : une nouvelle mise en page (film à la une en deux colonnes, en-tête en mots, fiche en page entière).
+- Prise par : Lionel.
+
+## 2026-12-06 : suppression des anciennes versions des treize films 4K
+- Décision : le dossier `/volume1/docker/leon/ancien-4k` (treize anciennes versions en 4K, 47 Go) est supprimé du NAS.
+- Pourquoi : les treize reconversions ont réussi par la puce sans repli (journal), chaque nouveau dossier a sa marque de fin, et Lionel a regardé les films choisis sans défaut (un premier démarrage lent, réussi au second essai). Gain net de la reconversion : environ 8 Go ; deux films (les Hobbit) ont grossi, la qualité constante suivant une image désormais plus riche.
+- Prise par : Lionel, sur la liste présentée par l'orchestration.
