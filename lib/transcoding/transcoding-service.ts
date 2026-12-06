@@ -19,8 +19,12 @@ import crypto from 'crypto'
 import {
   TRANSCODED_DIR, MEDIA_DIR, STATE_FILE,
   MAX_CONCURRENT_TRANSCODES, AUTO_SAVE_INTERVAL,
-  type TranscodeJob, type TranscodeStats
+  type TranscodeJob, type TranscodeStats, type FailedJob
 } from './types'
+import {
+  recordFailure, removeFailures, removeFailuresForFile,
+  shortFailureReason, toFailedJob
+} from './failed-jobs'
 import { loadQueueState, saveQueueState } from './state-manager'
 import {
   scanMediaDirectory, getOutputDir, isAlreadyTranscoded,
@@ -60,6 +64,8 @@ interface TranscodeRun {
 class TranscodingService {
   private queue: TranscodeJob[] = []
   private completedJobs: TranscodeJob[] = []
+  // Definitive failures, see failed-jobs.ts. Never read when a file is queued.
+  private failedJobs: FailedJob[] = []
   private activeJobs: Map<string, TranscodeJob> = new Map()
   private activeProcesses: Map<string, ReturnType<typeof spawn>> = new Map()
   private isRunning: boolean = false
@@ -210,6 +216,7 @@ class TranscodingService {
     if (loaded) {
       this.queue = loaded.queue
       this.completedJobs = loaded.completedJobs
+      this.failedJobs = loaded.failedJobs
       // Still paused after a restart; the interrupted job restarts from zero on resume.
       this.setPaused(loaded.isPaused)
     }
@@ -218,7 +225,7 @@ class TranscodingService {
   async saveState(): Promise<void> {
     await saveQueueState(
       STATE_FILE, this.queue, this.completedJobs,
-      this.activeJobs, this.isRunning, this.isPaused
+      this.activeJobs, this.isRunning, this.isPaused, this.failedJobs
     )
   }
 
@@ -455,6 +462,8 @@ class TranscodingService {
             if (this.completedJobs.length > 200) {
               this.completedJobs = this.completedJobs.slice(-100)
             }
+            // A file that failed earlier and now converts is no longer a failure.
+            removeFailuresForFile(this.failedJobs, job.filepath)
             console.log(`[TRANSCODE] [Worker ${workerId}] Terminé: ${job.filename}`)
           }
         } catch (error) {
@@ -482,6 +491,7 @@ class TranscodingService {
           } else {
             const reason = isFatalError ? 'erreur fatale' : `${MAX_RETRIES} tentatives échouées`
             console.log(`[TRANSCODE] [Worker ${workerId}] Fichier ignoré définitivement (${reason}): ${job.filename}`)
+            recordFailure(this.failedJobs, toFailedJob(job, shortFailureReason(error), job.completedAt ?? new Date().toISOString()))
           }
 
           console.error(`[TRANSCODE] [Worker ${workerId}] Échec: ${job.filename}`, error)
@@ -557,25 +567,34 @@ class TranscodingService {
   }
 
   /**
-   * Remove one failed job (by id), or every failed job (no id), from the list
-   * of finished jobs. Files and queue are left untouched. Returns how many
-   * jobs were removed.
+   * Remove one failure (by id), or every failure (no id), from the list of
+   * failures. Files and queue are left untouched. Returns how many entries
+   * were removed.
    */
   async dismissFailed(jobId?: string): Promise<number> {
-    let removed = 0
-    // In place: a queue operation in progress may hold this very array.
-    for (let i = this.completedJobs.length - 1; i >= 0; i--) {
-      const job = this.completedJobs[i]
-      if (job.status !== 'failed') continue
-      if (jobId !== undefined && job.id !== jobId) continue
-      this.completedJobs.splice(i, 1)
-      removed++
-    }
+    const removed = removeFailures(this.failedJobs, jobId)
     if (removed > 0) {
       console.log(`[TRANSCODE] ${removed} failed job(s) dismissed`)
       await this.saveState()
     }
     return removed
+  }
+
+  /**
+   * Queue a failed file again, through the usual add, and take it off the list
+   * of failures (a new failure puts it back). Returns false for an unknown id.
+   */
+  async retryFailed(jobId: string): Promise<{ found: boolean; job: TranscodeJob | null }> {
+    const entry = this.failedJobs.find(failed => failed.id === jobId)
+    if (!entry) return { found: false, job: null }
+
+    const job = await this.addToQueue(entry.filepath)
+    removeFailures(this.failedJobs, jobId)
+    console.log(`[TRANSCODE] Failed job queued again: ${entry.filename}`)
+    await this.saveState()
+    // A running service picks it up; a stopped or paused one is left as it is.
+    if (this.isRunning && !this.isPaused) this.ensureQueueProcessing()
+    return { found: true, job }
   }
 
   // ─── Stats ──────────────────────────────────────────────────────────────
@@ -621,7 +640,7 @@ class TranscodingService {
       totalFiles: this.queue.length + this.completedJobs.length + this.activeJobs.size,
       completedFiles: this.completedJobs.length,
       pendingFiles: this.queue.length,
-      failedFiles: this.completedJobs.filter(j => j.status === 'failed').length,
+      failedFiles: this.failedJobs.length,
       currentJob: firstActiveJob || undefined,
       activeJobs: activeJobsArray,
       activeCount: this.activeJobs.size,
@@ -639,6 +658,8 @@ class TranscodingService {
 
   getQueue(): TranscodeJob[] { return [...this.queue] }
   getCompletedJobs(): TranscodeJob[] { return [...this.completedJobs] }
+  /** Definitive failures, oldest first. */
+  getFailedJobs(): FailedJob[] { return this.failedJobs.map(entry => ({ ...entry })) }
 
   // ─── Nettoyage fichiers transcodés ──────────────────────────────────────
 

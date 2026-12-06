@@ -37,6 +37,7 @@ export async function GET(request: NextRequest) {
       stats,
       queue: queue.slice(0, 50), // Limiter à 50 pour la performance
       completed: completed.slice(-20), // 20 derniers terminés
+      failed: transcodingService.getFailedJobs(),
       watcher: watcherStats
     }
 

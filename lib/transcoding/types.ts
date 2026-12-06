@@ -72,9 +72,25 @@ export interface TranscodeStats {
   watcherActive: boolean
 }
 
+/** A conversion that failed for good, kept for the admin to see, dismiss or retry. */
+export interface FailedJob {
+  id: string
+  /** Original file. */
+  filepath: string
+  filename: string
+  /** Readable name, for display. */
+  title: string
+  /** ISO date of the failure. */
+  failedAt: string
+  /** Short reason: the last lines FFmpeg printed, or the error message. */
+  reason: string
+}
+
 export interface QueueState {
   queue: TranscodeJob[]
   completedJobs: TranscodeJob[]
+  /** Absent from state files written before this list existed. */
+  failedJobs?: FailedJob[]
   interruptedJob?: TranscodeJob
   isRunning: boolean
   isPaused: boolean

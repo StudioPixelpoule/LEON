@@ -5,9 +5,9 @@
  * POST /api/admin/transcode-queue - Actions sur la queue
  *   - action: 'move-up' | 'move-down' | 'move-to-top' | 'remove' | 'reorder'
  *             | 'start' | 'pause' | 'resume' | 'stop' | 'remove-duplicates'
- *             | 'dismiss-failed'
- *   - jobId: string (pour move-up, move-down, move-to-top, remove ; facultatif
- *            pour dismiss-failed : sans jobId, tous les échecs sont effacés)
+ *             | 'dismiss-failed' | 'retry-failed'
+ *   - jobId: string (pour move-up, move-down, move-to-top, remove, retry-failed ;
+ *            facultatif pour dismiss-failed : sans jobId, tous les échecs sont effacés)
  *   - jobIds: string[] (pour reorder, remove multiple)
  *
  * 'start' and 'resume' answer as soon as the service has taken the order:
@@ -35,6 +35,7 @@ export async function GET(request: NextRequest) {
     
     return NextResponse.json({
       success: true,
+      failedJobs: transcodingService.getFailedJobs(),
       queue: queue.map(job => ({
         id: job.id,
         filename: job.filename,
@@ -169,6 +170,16 @@ export async function POST(request: NextRequest) {
         message = jobId === undefined
           ? `${dismissed} échec(s) effacé(s)`
           : success ? 'Échec effacé' : 'Échec non trouvé'
+        break
+      }
+
+      case 'retry-failed': {
+        if (typeof jobId !== 'string' || !jobId) {
+          return NextResponse.json({ error: 'jobId requis' }, { status: 400 })
+        }
+        const retried = await transcodingService.retryFailed(jobId)
+        success = retried.found
+        message = retried.found ? 'Fichier remis en file' : 'Échec non trouvé'
         break
       }
 
