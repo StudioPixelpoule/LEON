@@ -1,8 +1,8 @@
 /**
  * E2E: the admin shell navigation (four entries, temporary sub-tabs, address).
  *
- * Only reads: every screen is opened, nothing is clicked inside the views
- * apart from the dashboard links that open another screen.
+ * Only reads: every screen is opened, nothing is clicked inside the views.
+ * The dashboard links (« À suivre ») are checked in dashboard.spec.ts.
  *
  * « Se déconnecter » is never clicked here: a real sign-out invalidates the
  * Supabase sessions every admin test shares (see auth-logout in
@@ -128,18 +128,6 @@ test.describe('Navigation admin', () => {
       await expectScreen(page, { tab: null, url: /\/admin$/, heading: 'Tableau de bord' })
       await expect(menuEntry(page, 'Tableau de bord')).toHaveAttribute('aria-current', 'page')
     }
-  })
-
-  test('les actions du tableau de bord ouvrent l\'ecran voulu', async ({ page }) => {
-    await openAdmin(page)
-
-    await page.getByRole('button', { name: /Valider les affiches/ }).click({ timeout: 15_000 })
-    await expectScreen(page, { tab: 'Affiches', url: /\/admin\?vue=mediatheque&onglet=affiches$/, heading: 'Gestion des affiches' })
-    await expect(subTab(page, 'Médiathèque', 'Affiches')).toHaveAttribute('aria-current', 'page')
-
-    await menuEntry(page, 'Tableau de bord').click()
-    await page.getByRole('button', { name: /^Activité/ }).click({ timeout: 15_000 })
-    await expectScreen(page, { tab: 'Activité', url: /\/admin\?vue=personnes&onglet=activite$/, heading: 'Activité' })
   })
 
   test('le menu est utilisable au clavier, avec un focus visible', async ({ page }) => {

@@ -42,6 +42,7 @@ const ADMIN_ROUTES: ProtectedRoute[] = [
   { method: 'DELETE', url: `/api/hls?path=${SAMPLE_PATH}` },
   // Under /api/admin the middleware answers first: a refusal, never a redirect to /login
   { method: 'GET', url: '/api/admin/invitations' },
+  { method: 'GET', url: '/api/admin/overview' },
 ]
 
 function send(context: APIRequestContext, route: ProtectedRoute) {
@@ -114,7 +115,7 @@ test.describe('API with the test user', () => {
 test.describe('API with the test admin', () => {
   test.use({ storageState: ADMIN_STATE })
 
-  for (const url of ['/api/transcode?quick=true', '/api/media/list']) {
+  for (const url of ['/api/transcode?quick=true', '/api/media/list', '/api/admin/overview']) {
     test(`GET ${url} answers 200 to an admin`, async ({ page }) => {
       await page.goto('/films')
       const response = await page.request.get(`${BASE_URL}${url}`)

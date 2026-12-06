@@ -531,3 +531,8 @@
 - Décision : le dossier `/volume1/docker/leon/ancien-4k` (treize anciennes versions en 4K, 47 Go) est supprimé du NAS.
 - Pourquoi : les treize reconversions ont réussi par la puce sans repli (journal), chaque nouveau dossier a sa marque de fin, et Lionel a regardé les films choisis sans défaut (un premier démarrage lent, réussi au second essai). Gain net de la reconversion : environ 8 Go ; deux films (les Hobbit) ont grossi, la qualité constante suivant une image désormais plus riche.
 - Prise par : Lionel, sur la liste présentée par l'orchestration.
+
+## 2026-12-06 : sources des chiffres du Tableau de bord (ADMIN-2)
+- Décision : une seule route d'administration en lecture seule fournit tout le Tableau de bord. Place sur le NAS lue directement sur le volume (aucun calcul de taille de dossiers) ; lectures en cours = positions de lecture mises à jour depuis moins de 5 minutes, comme l'écran Activité ; comptes de test `e2e-*` exclus de tous les chiffres ; signal Rouille réservé aux demandes de films en attente, aux conversions en échec et à un volume plein à 90 % ou plus. La ligne « vérification des disques » de la maquette est retirée.
+- Pourquoi : les chiffres contradictoires de l'ancien tableau de bord venaient de sources multiples et de calculs lourds sur des millions de fichiers. LEON ne peut pas lire la planification des vérifications dans DSM.
+- Prise par : orchestration, dans le cadre de la maquette validée par Lionel.

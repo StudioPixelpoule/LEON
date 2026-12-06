@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
-import { render, screen, cleanup, within, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, cleanup, within, fireEvent } from '@testing-library/react'
 
 // The shell signs out through the same AuthContext function as the site header
 const signOut = vi.fn(() => Promise.resolve())
@@ -13,27 +13,13 @@ import { ADMIN_SECTIONS, DASHBOARD_LOCATION } from '@/lib/admin-navigation'
 
 const [, mediatheque, transcodage] = ADMIN_SECTIONS
 
-function mockHealth(answer: () => Promise<Response>) {
-  const fetchMock = vi.fn(answer)
-  vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
-}
-
-beforeEach(() => {
-  // The shell logs a warning when the version cannot be read: keep the output quiet
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
-})
-
 afterEach(() => {
   cleanup()
-  vi.unstubAllGlobals()
-  vi.restoreAllMocks()
   signOut.mockClear()
 })
 
 describe('admin shell', () => {
   it('lists the four entries as links in a navigation landmark', () => {
-    mockHealth(() => Promise.reject(new Error('offline')))
     render(<AdminShell location={DASHBOARD_LOCATION}><p>contenu</p></AdminShell>)
 
     const nav = screen.getByRole('navigation', { name: 'Administration' })
@@ -49,7 +35,6 @@ describe('admin shell', () => {
   })
 
   it('announces the active entry, and only that one', () => {
-    mockHealth(() => Promise.reject(new Error('offline')))
     render(<AdminShell location={{ section: transcodage, tab: null }}><p /></AdminShell>)
 
     const nav = screen.getByRole('navigation', { name: 'Administration' })
@@ -58,7 +43,6 @@ describe('admin shell', () => {
   })
 
   it('shows no title or sub-tabs for an entry without sub-tabs', () => {
-    mockHealth(() => Promise.reject(new Error('offline')))
     render(<AdminShell location={DASHBOARD_LOCATION}><p /></AdminShell>)
 
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
@@ -66,7 +50,6 @@ describe('admin shell', () => {
   })
 
   it('shows the page title and the sub-tabs, with the active one announced', () => {
-    mockHealth(() => Promise.reject(new Error('offline')))
     render(<AdminShell location={{ section: mediatheque, tab: mediatheque.tabs[1] }}><p /></AdminShell>)
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Médiathèque')
@@ -76,25 +59,55 @@ describe('admin shell', () => {
     expect(tabs[1].getAttribute('href')).toBe('/admin?vue=mediatheque&onglet=affiches')
   })
 
-  it('shows the version read on /api/health', async () => {
-    const fetchMock = mockHealth(() => Promise.resolve(new Response(JSON.stringify({ status: 'ok', version: 'a1b2c3d' }))))
+  it('makes no request of its own (its figures come from the admin page)', () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
     render(<AdminShell location={DASHBOARD_LOCATION}><p /></AdminShell>)
-
-    await waitFor(() => expect(screen.getByText('Version a1b2c3d')).toBeTruthy())
-    expect(fetchMock).toHaveBeenCalledWith('/api/health', expect.objectContaining({ cache: 'no-store' }))
+    expect(fetchMock).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 
-  it('shows nothing when the version cannot be read', async () => {
-    const fetchMock = mockHealth(() => Promise.resolve(new Response('error', { status: 500 })))
+  it('shows nothing about the version while it is unknown', () => {
     render(<AdminShell location={DASHBOARD_LOCATION}><p /></AdminShell>)
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    await Promise.resolve()
     expect(screen.queryByText(/^Version/)).toBeNull()
+    expect(screen.queryByText(/en ligne depuis/)).toBeNull()
+  })
+
+  it('shows the short version and the start date', () => {
+    render(
+      <AdminShell location={DASHBOARD_LOCATION} build={{ version: '2df8bd3a91c4e5f6', startedAt: '2026-12-06T13:40:00Z' }}>
+        <p />
+      </AdminShell>
+    )
+    expect(screen.getByText('Version 2df8bd3')).toBeTruthy()
+    expect(screen.getByText(/^en ligne depuis le 6 décembre à \d{1,2} h \d{2}$/)).toBeTruthy()
+  })
+
+  it('shows the conversion queue at the right of « Transcodage », without changing its name', () => {
+    render(<AdminShell location={DASHBOARD_LOCATION} queueSize={13}><p /></AdminShell>)
+
+    const nav = screen.getByRole('navigation', { name: 'Administration' })
+    const transcode = within(nav).getByRole('link', { name: 'Transcodage' })
+    expect(transcode.textContent).toBe('Transcodage13')
+    expect(transcode.getAttribute('aria-describedby')).toBe('admin-transcode-queue')
+    expect(document.getElementById('admin-transcode-queue')?.textContent).toBe('13 conversions dans la file')
+    // No other entry carries a count
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Tableau de bord', 'Médiathèque', 'Transcodage13', 'Personnes',
+    ])
+  })
+
+  it('hides the counter when the queue is empty or unknown', () => {
+    const { rerender } = render(<AdminShell location={DASHBOARD_LOCATION} queueSize={0}><p /></AdminShell>)
+    const nav = screen.getByRole('navigation', { name: 'Administration' })
+    expect(within(nav).getByRole('link', { name: 'Transcodage' }).textContent).toBe('Transcodage')
+
+    rerender(<AdminShell location={DASHBOARD_LOCATION} queueSize={null}><p /></AdminShell>)
+    expect(within(nav).getByRole('link', { name: 'Transcodage' }).textContent).toBe('Transcodage')
+    expect(within(nav).getByRole('link', { name: 'Transcodage' }).hasAttribute('aria-describedby')).toBe(false)
   })
 
   it('offers the way back to the site and the sign-out at the bottom of the column', () => {
-    mockHealth(() => Promise.reject(new Error('offline')))
     render(<AdminShell location={DASHBOARD_LOCATION}><p /></AdminShell>)
 
     const back = screen.getByRole('link', { name: 'Retour à LEON' })
@@ -111,7 +124,6 @@ describe('admin shell', () => {
   })
 
   it('signs out through AuthContext, once per click', () => {
-    mockHealth(() => Promise.reject(new Error('offline')))
     render(<AdminShell location={DASHBOARD_LOCATION}><p /></AdminShell>)
 
     expect(signOut).not.toHaveBeenCalled()
@@ -120,11 +132,14 @@ describe('admin shell', () => {
     expect(signOut).toHaveBeenCalledWith()
   })
 
-  it('shows the version below the two links', async () => {
-    mockHealth(() => Promise.resolve(new Response(JSON.stringify({ version: 'a1b2c3d' }))))
-    render(<AdminShell location={DASHBOARD_LOCATION}><p /></AdminShell>)
+  it('shows the version below the two links', () => {
+    render(
+      <AdminShell location={DASHBOARD_LOCATION} build={{ version: 'a1b2c3d', startedAt: '2026-12-06T13:40:00Z' }}>
+        <p />
+      </AdminShell>
+    )
 
-    const version = await screen.findByText('Version a1b2c3d')
+    const version = screen.getByText('Version a1b2c3d')
     const signOutButton = screen.getByRole('button', { name: 'Se déconnecter' })
     expect(signOutButton.compareDocumentPosition(version) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
