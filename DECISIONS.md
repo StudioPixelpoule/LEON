@@ -536,3 +536,13 @@
 - Décision : une seule route d'administration en lecture seule fournit tout le Tableau de bord. Place sur le NAS lue directement sur le volume (aucun calcul de taille de dossiers) ; lectures en cours = positions de lecture mises à jour depuis moins de 5 minutes, comme l'écran Activité ; comptes de test `e2e-*` exclus de tous les chiffres ; signal Rouille réservé aux demandes de films en attente, aux conversions en échec et à un volume plein à 90 % ou plus. La ligne « vérification des disques » de la maquette est retirée.
 - Pourquoi : les chiffres contradictoires de l'ancien tableau de bord venaient de sources multiples et de calculs lourds sur des millions de fichiers. LEON ne peut pas lire la planification des vérifications dans DSM.
 - Prise par : orchestration, dans le cadre de la maquette validée par Lionel.
+
+## 2026-12-06 : détails retenus pour le Tableau de bord (ADMIN-2)
+- Décision : « en attente de conversion » compte films et épisodes non convertis ; le titre-phrase ne compte que les lignes Rouille (une conversion en cours n'en est pas une) ; la phrase grise donne un nombre de personnes, jamais de noms ; une source indisponible s'affiche « Indisponible pour le moment » plutôt qu'un zéro ; le menu de l'admin lit son compteur et la version dans la même route que le tableau de bord, interrogée toutes les 30 secondes quand l'onglet est visible.
+- Pourquoi : un chiffre faux est pire qu'un chiffre absent, et une seule source évite les contradictions de l'ancien écran.
+- Prise par : session AK, acceptée par l'orchestration.
+
+## 2026-12-06 : ADMIN-3 découpée en deux, le service avant l'écran
+- Décision : ADMIN-3A corrige le service de conversion pour que les boutons de l'écran soient sûrs : la pause manuelle gèle FFmpeg comme pendant une lecture et la conversion reprend où elle en était ; « Démarrer » et « Reprendre » répondent tout de suite au lieu d'attendre la fin de la file ; un échec peut être effacé de la liste. ADMIN-3B fait ensuite l'écran Transcodage de la maquette avec ces actions.
+- Pourquoi : aujourd'hui la pause tue la conversion et la recommence de zéro (des heures perdues sur un film 4K), et l'écran attendrait indéfiniment la réponse de « Démarrer ». Un bouton « Mettre en pause » qui fait perdre le travail serait un piège. Deux livrables distincts, l'un sensible (conversion), l'autre visuel.
+- Prise par : orchestration.
