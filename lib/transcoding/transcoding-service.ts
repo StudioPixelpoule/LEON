@@ -78,6 +78,11 @@ class TranscodingService {
   })
   private readonly activeRuns: Map<string, TranscodeRun> = new Map()
 
+  // The one queue loop, run in the background; null when none is running.
+  private queueLoop: Promise<void> | null = null
+  // Jobs waiting for the manual pause to end before their next FFmpeg pass.
+  private readonly pauseWaiters: Set<() => void> = new Set()
+
   constructor() {
     console.log('[TRANSCODE] Initialisation TranscodingService')
     this.registerExitHook()
@@ -102,6 +107,51 @@ class TranscodingService {
     const run = this.activeRuns.get(jobId)
     if (run) run.aborted = true
     this.activeRuns.delete(jobId)
+    // A job waiting for the end of a manual pause must notice it was aborted.
+    this.wakePauseWaiters()
+  }
+
+  /**
+   * The manual pause is kept in one place for the service and the freeze: a
+   * paused conversion stays frozen until the pause is lifted.
+   */
+  private setPaused(paused: boolean): void {
+    this.isPaused = paused
+    this.suspension.setManualHold(paused)
+    if (!paused) this.wakePauseWaiters()
+  }
+
+  private wakePauseWaiters(): void {
+    const waiters = [...this.pauseWaiters]
+    this.pauseWaiters.clear()
+    for (const wake of waiters) wake()
+  }
+
+  /** Resolves once the manual pause is lifted, or once this run is aborted. */
+  private async waitWhilePaused(run: TranscodeRun): Promise<void> {
+    while (this.isPaused && !run.aborted) {
+      await new Promise<void>(resolve => this.pauseWaiters.add(resolve))
+    }
+  }
+
+  /**
+   * Make sure the queue is being processed, without waiting for it. Only one
+   * loop ever runs: a second one could start two conversions at once.
+   */
+  private ensureQueueProcessing(): void {
+    if (this.queueLoop) return
+    this.queueLoop = this.processQueue()
+      .then(
+        () => {
+          this.queueLoop = null
+          // Resumed while the previous loop was ending: it would not see the order.
+          if (this.isRunning && !this.isPaused && this.queue.length > 0) this.ensureQueueProcessing()
+        },
+        (error: unknown) => {
+          this.queueLoop = null
+          console.error('[TRANSCODE] Queue processing failed:', error)
+        }
+      )
   }
 
   // ─── Initialisation ─────────────────────────────────────────────────────
@@ -160,7 +210,8 @@ class TranscodingService {
     if (loaded) {
       this.queue = loaded.queue
       this.completedJobs = loaded.completedJobs
-      this.isPaused = loaded.isPaused
+      // Still paused after a restart; the interrupted job restarts from zero on resume.
+      this.setPaused(loaded.isPaused)
     }
   }
 
@@ -283,54 +334,54 @@ class TranscodingService {
 
   // ─── Contrôle du service ────────────────────────────────────────────────
 
+  /**
+   * Start processing the queue. Returns once the order is taken into account:
+   * the queue keeps being processed in the background. Lifts a manual pause.
+   */
   async start(): Promise<void> {
     if (this.isRunning && !this.isPaused) {
       console.log('[TRANSCODE] Service déjà en cours')
       return
     }
     this.isRunning = true
-    this.isPaused = false
+    this.setPaused(false)
     console.log('[TRANSCODE] Démarrage du service de transcodage')
     await this.saveState()
-    await this.processQueue()
+    this.ensureQueueProcessing()
   }
 
+  /**
+   * Manual pause: the running conversion is frozen where it is (neither killed
+   * nor queued again), a job still being analysed starts no FFmpeg, and no new
+   * conversion starts. Only resume() or start() lifts it.
+   */
   async pause(): Promise<void> {
-    this.isPaused = true
+    this.setPaused(true)
     console.log('[TRANSCODE] Transcodage en pause')
-
-    for (const [jobId, job] of this.activeJobs) {
-      const transcodingLockPath = path.join(job.outputDir, '.transcoding')
-      try { await rm(transcodingLockPath, { force: true }) } catch (error) {
-        console.warn('[TRANSCODE] Erreur suppression lock:', error instanceof Error ? error.message : error)
-      }
-      // Also covers a job still being analysed, before its FFmpeg has started.
-      this.abortRun(jobId)
-      const process = this.activeProcesses.get(jobId)
-      if (process) {
-        // A frozen process ignores SIGTERM: it is released first.
-        this.suspension.release(jobId)
-        process.kill('SIGTERM')
-      }
-      job.status = 'pending'
-      this.queue.unshift(job)
-    }
-    this.activeJobs.clear()
-    this.activeProcesses.clear()
     await this.saveState()
   }
 
+  /**
+   * Lift the manual pause: the frozen conversion carries on exactly where it
+   * was, unless somebody is watching, in which case it stays frozen until the
+   * playback ends. Returns without waiting for the queue.
+   */
   async resume(): Promise<void> {
     if (!this.isPaused) return
-    this.isPaused = false
-    console.log('[TRANSCODE] Reprise du transcodage')
+    this.setPaused(false)
+    // After a restart the service is not running yet: resuming means running.
+    this.isRunning = true
+    if (this.suspension.isHoldingForPlayback()) {
+      console.log('[TRANSCODE] Reprise du transcodage: conversion still suspended, playback in progress')
+    } else {
+      console.log('[TRANSCODE] Reprise du transcodage')
+    }
     await this.saveState()
-    if (this.isRunning) await this.processQueue()
+    this.ensureQueueProcessing()
   }
 
   async stop(): Promise<void> {
     this.isRunning = false
-    this.isPaused = false
 
     for (const [jobId, job] of this.activeJobs) {
       const transcodingLockPath = path.join(job.outputDir, '.transcoding')
@@ -340,6 +391,7 @@ class TranscodingService {
       this.abortRun(jobId)
       const process = this.activeProcesses.get(jobId)
       if (process) {
+        // Released first, so that no frozen process is left behind.
         this.suspension.release(jobId)
         process.kill('SIGKILL')
       }
@@ -349,6 +401,8 @@ class TranscodingService {
 
     this.activeJobs.clear()
     this.activeProcesses.clear()
+    // Lifted only once every process is killed: nothing is released for nothing.
+    this.setPaused(false)
     await this.saveState()
     console.log('[TRANSCODE] Service de transcodage arrêté')
   }
@@ -388,7 +442,8 @@ class TranscodingService {
               this.suspension.track(jobId, process)
             },
             isAborted: () => run.aborted,
-            getSuspendedMs: () => this.suspension.getSuspendedMs(job.id)
+            getSuspendedMs: () => this.suspension.getSuspendedMs(job.id),
+            waitWhilePaused: () => this.waitWhilePaused(run)
           })
 
           if (!run.aborted) {
@@ -501,6 +556,28 @@ class TranscodingService {
     return removeJobsService(this.queueContext, jobIds)
   }
 
+  /**
+   * Remove one failed job (by id), or every failed job (no id), from the list
+   * of finished jobs. Files and queue are left untouched. Returns how many
+   * jobs were removed.
+   */
+  async dismissFailed(jobId?: string): Promise<number> {
+    let removed = 0
+    // In place: a queue operation in progress may hold this very array.
+    for (let i = this.completedJobs.length - 1; i >= 0; i--) {
+      const job = this.completedJobs[i]
+      if (job.status !== 'failed') continue
+      if (jobId !== undefined && job.id !== jobId) continue
+      this.completedJobs.splice(i, 1)
+      removed++
+    }
+    if (removed > 0) {
+      console.log(`[TRANSCODE] ${removed} failed job(s) dismissed`)
+      await this.saveState()
+    }
+    return removed
+  }
+
   // ─── Stats ──────────────────────────────────────────────────────────────
 
   async getStats(): Promise<TranscodeStats> {
@@ -538,6 +615,8 @@ class TranscodingService {
       console.warn('[TRANSCODE] Erreur vérification watcher:', error instanceof Error ? error.message : error)
     }
 
+    const suspendedForPlayback = !this.isPaused && this.suspension.isHoldingForPlayback()
+
     return {
       totalFiles: this.queue.length + this.completedJobs.length + this.activeJobs.size,
       completedFiles: this.completedJobs.length,
@@ -549,7 +628,8 @@ class TranscodingService {
       maxConcurrent: MAX_CONCURRENT_TRANSCODES,
       isRunning: this.isRunning,
       isPaused: this.isPaused,
-      suspendedForPlayback: this.suspension.isHoldingForPlayback(),
+      suspendedForPlayback,
+      pauseReason: this.isPaused ? 'manual' : suspendedForPlayback ? 'playback' : null,
       estimatedTimeRemaining,
       diskUsage,
       autoStartEnabled: this.autoStartEnabled,

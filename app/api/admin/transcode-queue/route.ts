@@ -4,8 +4,14 @@
  * GET  /api/admin/transcode-queue - Liste la queue
  * POST /api/admin/transcode-queue - Actions sur la queue
  *   - action: 'move-up' | 'move-down' | 'move-to-top' | 'remove' | 'reorder'
- *   - jobId: string (pour move-up, move-down, move-to-top, remove)
+ *             | 'start' | 'pause' | 'resume' | 'stop' | 'remove-duplicates'
+ *             | 'dismiss-failed'
+ *   - jobId: string (pour move-up, move-down, move-to-top, remove ; facultatif
+ *            pour dismiss-failed : sans jobId, tous les échecs sont effacés)
  *   - jobIds: string[] (pour reorder, remove multiple)
+ *
+ * 'start' and 'resume' answer as soon as the service has taken the order:
+ * the queue keeps being processed in the background.
  */
 
 import { NextRequest, NextResponse } from 'next/server'
@@ -53,6 +59,7 @@ export async function GET(request: NextRequest) {
         isRunning: stats.isRunning,
         isPaused: stats.isPaused,
         suspendedForPlayback: stats.suspendedForPlayback,
+        pauseReason: stats.pauseReason,
         estimatedTimeRemaining: stats.estimatedTimeRemaining
       }
     })
@@ -152,6 +159,19 @@ export async function POST(request: NextRequest) {
         message = 'Transcodage arrêté'
         break
         
+      case 'dismiss-failed': {
+        if (jobId !== undefined && typeof jobId !== 'string') {
+          return NextResponse.json({ error: 'jobId doit être une chaîne' }, { status: 400 })
+        }
+        const dismissed = await transcodingService.dismissFailed(jobId)
+        // Without an id, an empty list of failures is not an error.
+        success = jobId === undefined || dismissed > 0
+        message = jobId === undefined
+          ? `${dismissed} échec(s) effacé(s)`
+          : success ? 'Échec effacé' : 'Échec non trouvé'
+        break
+      }
+
       case 'remove-duplicates':
         const removedCount = await transcodingService.removeDuplicates()
         success = true
@@ -182,7 +202,9 @@ export async function POST(request: NextRequest) {
         totalPending: queue.length,
         isRunning: stats.isRunning,
         isPaused: stats.isPaused,
-        suspendedForPlayback: stats.suspendedForPlayback
+        suspendedForPlayback: stats.suspendedForPlayback,
+        pauseReason: stats.pauseReason,
+        failedFiles: stats.failedFiles
       }
     })
     

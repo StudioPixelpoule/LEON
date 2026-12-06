@@ -3,6 +3,8 @@
  * 
  * GET /api/transcode - Obtenir les statistiques et la queue
  * POST /api/transcode - Actions: start, pause, resume, stop, scan
+ *   'start' and 'resume' answer as soon as the service has taken the order:
+ *   the queue keeps being processed in the background.
  * DELETE /api/transcode?jobId=xxx - Annuler un job
  * ⚠️ Route admin - Authentification requise pour POST et DELETE
  */

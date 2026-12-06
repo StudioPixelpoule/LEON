@@ -57,9 +57,15 @@ export interface TranscodeStats {
   activeCount?: number
   maxConcurrent?: number
   isRunning: boolean
+  /** Manual pause by an administrator: the conversion is frozen until resumed. */
   isPaused: boolean
-  /** A conversion is frozen, or held back before its start, because somebody is watching. */
+  /**
+   * A conversion is frozen, or held back before its start, because somebody is
+   * watching. False during a manual pause, which then takes precedence.
+   */
   suspendedForPlayback: boolean
+  /** Why the conversion is paused: by an administrator, because somebody is watching, or not at all. */
+  pauseReason: 'manual' | 'playback' | null
   estimatedTimeRemaining?: number
   diskUsage?: string
   autoStartEnabled: boolean
