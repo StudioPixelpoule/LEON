@@ -1,0 +1,230 @@
+/*
+ * Admin dashboard (ADMIN-2). Reads the tokens of
+ * components/admin/shell/adminTokens.module.css: thin rules, no card, no
+ * shadow; the signal colour only marks what awaits an action.
+ */
+
+.overview {
+  max-width: 1040px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.placeholder {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+/* Title-sentence */
+
+.headline {
+  max-width: 760px;
+  margin-bottom: 40px;
+  font-size: 26px;
+  line-height: 1.3;
+  font-weight: var(--admin-weight-medium);
+}
+
+.headlineStrong {
+  color: var(--admin-ink);
+}
+
+.headlineSoft {
+  color: var(--admin-grey);
+}
+
+.stale {
+  margin: -24px 0 32px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--admin-grey);
+}
+
+/* Four columns separated by thin rules */
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: var(--admin-hairline) solid var(--admin-rule-strong);
+  border-bottom: var(--admin-hairline) solid var(--admin-rule-strong);
+}
+
+.column {
+  min-width: 0;
+  padding: 24px 24px 28px;
+}
+
+.column:first-child {
+  padding-left: 0;
+}
+
+.column + .column {
+  border-left: var(--admin-hairline) solid var(--admin-rule);
+}
+
+.label {
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: var(--admin-weight-regular);
+  color: var(--admin-grey);
+}
+
+.value {
+  margin-bottom: 8px;
+  font-size: 32px;
+  line-height: 1.15;
+  font-weight: var(--admin-weight-medium);
+  color: var(--admin-ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.detail {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+  font-variant-numeric: tabular-nums;
+}
+
+.meter {
+  height: 2px;
+  margin-top: 14px;
+  background: var(--admin-rule-strong);
+  overflow: hidden;
+}
+
+.meterFill {
+  display: block;
+  height: 100%;
+  background: var(--admin-grey);
+}
+
+.meterAlert {
+  background: var(--admin-signal);
+}
+
+/* "À suivre" */
+
+.followUps {
+  margin-top: 40px;
+}
+
+.followUpList {
+  list-style: none;
+  border-top: var(--admin-hairline) solid var(--admin-rule);
+}
+
+.followUp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 52px;
+  padding: 4px 0;
+  border-bottom: var(--admin-hairline) solid var(--admin-rule);
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--admin-ink);
+}
+
+.followUpEmpty {
+  color: var(--admin-grey);
+}
+
+.pixel {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  background: var(--admin-grey);
+}
+
+.pixelSignal {
+  background: var(--admin-signal);
+}
+
+.followUpText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.followUpLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border-radius: var(--admin-radius-frame);
+  font-size: 13px;
+  color: var(--admin-grey);
+  text-decoration: underline;
+  text-decoration-thickness: var(--admin-hairline);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.followUpLink:hover {
+  color: var(--admin-ink);
+}
+
+.followUpLink:focus-visible {
+  outline: 2px solid var(--admin-ink);
+  outline-offset: 2px;
+}
+
+/* Two columns per row when the content area narrows */
+@media (max-width: 1099px) {
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .column:nth-child(odd) {
+    padding-left: 0;
+    border-left: none;
+  }
+
+  .column:nth-child(n + 3) {
+    border-top: var(--admin-hairline) solid var(--admin-rule);
+  }
+}
+
+/* Phones: the columns go one under the other */
+@media (max-width: 599px) {
+  .headline {
+    margin-bottom: 32px;
+    font-size: 22px;
+  }
+
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .column,
+  .column:first-child {
+    padding: 20px 0;
+  }
+
+  .column + .column {
+    border-left: none;
+    border-top: var(--admin-hairline) solid var(--admin-rule);
+  }
+
+  .followUpText {
+    flex-basis: calc(100% - 18px);
+  }
+
+  .followUpLink {
+    margin-left: 18px;
+  }
+}

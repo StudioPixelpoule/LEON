@@ -126,11 +126,21 @@
   color: var(--admin-ink);
 }
 
-.version {
+.build {
   padding: 8px 12px 0;
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.5;
   color: var(--admin-grey);
+}
+
+/* Conversion queue counter, at the right of « Transcodage » */
+.navCount {
+  margin-left: auto;
+  padding-left: 12px;
+  font-size: 13px;
+  font-weight: var(--admin-weight-regular);
+  color: var(--admin-grey);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Content area */

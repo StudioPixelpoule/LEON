@@ -6,7 +6,7 @@
  * Navigation is plain links: the chosen entry and sub-tab live in the address.
  */
 
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { useAuth } from '@/contexts/AuthContext'
 import {
@@ -15,46 +15,26 @@ import {
   sectionLocation,
   type AdminLocation,
 } from '@/lib/admin-navigation'
+import { formatCount, onlineSince, shortVersion } from '@/lib/admin-overview-text'
 import styles from './AdminShell.module.css'
+
+/** Slug of the entry that shows the conversion queue counter */
+const TRANSCODE_SECTION_SLUG = 'transcodage'
+const QUEUE_DESCRIPTION_ID = 'admin-transcode-queue'
 
 interface AdminShellProps {
   location: AdminLocation
+  /** Conversions in progress plus waiting (from /api/admin/overview); hidden at 0 or unknown */
+  queueSize?: number | null
+  /** Build version and process start (from /api/admin/overview); nothing shown while unknown */
+  build?: { version: string; startedAt: string } | null
   children: ReactNode
 }
 
-/** Build version read on /api/health; null while unknown or when the call fails */
-function useBuildVersion(): string | null {
-  const [version, setVersion] = useState<string | null>(null)
-
-  useEffect(() => {
-    const controller = new AbortController()
-
-    async function load() {
-      try {
-        const response = await fetch('/api/health', { cache: 'no-store', signal: controller.signal })
-        if (!response.ok) return
-        const data: unknown = await response.json()
-        const value = (data as { version?: unknown } | null)?.version
-        if (typeof value === 'string' && value.trim() !== '') setVersion(value)
-      } catch (error) {
-        // The version is a courtesy: the shell shows nothing when it cannot be read
-        if ((error as Error).name !== 'AbortError') {
-          console.warn('[ADMIN] Version unavailable:', error)
-        }
-      }
-    }
-
-    load()
-    return () => controller.abort()
-  }, [])
-
-  return version
-}
-
-export function AdminShell({ location, children }: AdminShellProps) {
-  const version = useBuildVersion()
+export function AdminShell({ location, queueSize = null, build = null, children }: AdminShellProps) {
   const { signOut } = useAuth()
   const { section, tab: activeTab } = location
+  const since = build ? onlineSince(build.startedAt) : null
 
   // Same sign-out as the site header: AuthContext handles the session refresh
   // and the arrival on the login page, without a return address
@@ -76,16 +56,25 @@ export function AdminShell({ location, children }: AdminShellProps) {
           <ul className={styles.navList}>
             {ADMIN_SECTIONS.map((entry) => {
               const active = entry === section
+              const count = entry.slug === TRANSCODE_SECTION_SLUG && queueSize && queueSize > 0 ? queueSize : null
               return (
                 <li key={entry.slug}>
                   <Link
                     href={adminHref(sectionLocation(entry))}
                     className={styles.navLink}
                     aria-current={active ? 'page' : undefined}
+                    aria-describedby={count !== null ? QUEUE_DESCRIPTION_ID : undefined}
                   >
                     <span className={styles.marker} aria-hidden="true" />
                     {entry.label}
+                    {/* The label keeps its accessible name; the count is given as a description */}
+                    {count !== null && <span className={styles.navCount} aria-hidden="true">{formatCount(count)}</span>}
                   </Link>
+                  {count !== null && (
+                    <span id={QUEUE_DESCRIPTION_ID} hidden>
+                      {count === 1 ? '1 conversion dans la file' : `${formatCount(count)} conversions dans la file`}
+                    </span>
+                  )}
                 </li>
               )
             })}
@@ -105,7 +94,12 @@ export function AdminShell({ location, children }: AdminShellProps) {
               </button>
             </li>
           </ul>
-          {version && <p className={styles.version}>Version {version}</p>}
+          {build && (
+            <div className={styles.build}>
+              <p>Version {shortVersion(build.version)}</p>
+              {since && <p>{since}</p>}
+            </div>
+          )}
         </div>
       </aside>
 
