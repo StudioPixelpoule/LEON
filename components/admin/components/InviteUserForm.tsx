@@ -2,13 +2,13 @@
 
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { AlertCircle, RefreshCw, Send } from 'lucide-react'
-import type { InvitationResult } from '@/components/admin/hooks/useUsers'
+import type { ActionResult } from '@/components/admin/hooks/usePeople'
 import styles from '@/app/admin/admin.module.css'
 
 const FIRST_NAME_MAX_LENGTH = 50
 
 interface InviteUserFormProps {
-  onSubmit: (email: string, firstName: string) => Promise<InvitationResult>
+  onSubmit: (email: string, firstName: string) => Promise<ActionResult>
   onCancel: () => void
 }
 

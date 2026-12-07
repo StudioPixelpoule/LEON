@@ -161,21 +161,8 @@ describe('admin navigation: in-view links', () => {
   it('sends the dashboard quick actions to the entry holding the view', () => {
     expect(adminHref(adminLocationForView('library'))).toBe('/admin?vue=mediatheque')
     expect(adminHref(adminLocationForView('people'))).toBe('/admin?vue=personnes')
-    // The views of the former Personnes sub-tabs open the Personnes screen
-    expect(adminHref(adminLocationForView('activity'))).toBe('/admin?vue=personnes')
-    expect(adminHref(adminLocationForView('users'))).toBe('/admin?vue=personnes')
     expect(adminHref(adminLocationForView('transcode'))).toBe('/admin?vue=transcodage')
     expect(adminHref(adminLocationForView('dashboard'))).toBe('/admin')
-  })
-
-  it('sends the removed statistics view to the dashboard', () => {
-    expect(adminHref(adminLocationForView('stats'))).toBe('/admin')
-  })
-
-  it('sends the views of the former Médiathèque sub-tabs to the Médiathèque', () => {
-    for (const view of ['posters', 'credits', 'requests', 'scan'] as const) {
-      expect(adminHref(adminLocationForView(view))).toBe('/admin?vue=mediatheque')
-    }
   })
 
   it('finds a location for every view an entry shows', () => {

@@ -19,8 +19,6 @@
  *   the person; one at a time.
  * - "Lectures en cours (N)": the positions of a person, each removable after
  *   a confirmation (DELETE /api/users, kept from the former Utilisateurs).
- *
- * The former UsersView and ActivityView stay in the repository until ADMIN-6.
  */
 
 import { Fragment, useEffect, useRef, useState } from 'react'

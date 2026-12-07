@@ -28,11 +28,8 @@ import { useAdminOverview } from '@/components/admin/hooks/useAdminOverview'
 // Toasts
 import { useToast, ToastContainer, ToastContext } from '@/components/admin/Toast/Toast'
 
-// Admin views. No longer reachable, removed by ADMIN-6: the former DashboardView,
-// StatsView, TranscodeView and LibraryView, and the former Médiathèque sub-tabs
-// (ScanView, PostersView, CreditsSettingsView, RequestsView), whose functions
-// are now in LibraryScreen and its detail window (ADMIN-4C), and the former
-// Personnes sub-tabs (UsersView, ActivityView), replaced by PeopleScreen (ADMIN-5).
+// Admin views: one screen per entry. The former screens and sub-tabs were
+// removed by ADMIN-6A; their functions are in these four screens.
 import { OverviewView } from '@/components/admin/views/OverviewView'
 import { LibraryScreen } from '@/components/admin/views/LibraryScreen'
 import { TranscodeScreen } from '@/components/admin/views/TranscodeScreen'

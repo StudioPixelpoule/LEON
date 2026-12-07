@@ -10,8 +10,7 @@
  * existing routes, POST /api/transcode (start, pause, resume, stop, scan,
  * cleanup-incomplete, start-watcher, stop-watcher) and POST
  * /api/admin/transcode-queue (move-to-top, remove, retry-failed,
- * dismiss-failed). The former TranscodeView stays in the repository until
- * ADMIN-6.
+ * dismiss-failed).
  */
 
 import { useEffect, useRef, useState } from 'react'

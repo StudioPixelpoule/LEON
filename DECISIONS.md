@@ -593,3 +593,13 @@
 - Pourquoi : la base refuse aujourd'hui de supprimer un compte qui a fait une demande ; ses demandes n'ont plus de sens sans lui, comme ses favoris. Aucune migration nécessaire.
 - Écartées : garder les demandes marquées « compte supprimé » (migration) ; refuser la suppression tant qu'il reste des demandes.
 - Prise par : Lionel (option A) pour les demandes, orchestration pour les garde-fous.
+
+## 2026-12-07 : écran Personnes (ADMIN-5)
+- Décision : un seul écran sans sous-onglets ; un compte est « activé » dès que son adresse est confirmée ou qu'il s'est connecté une fois ; la suppression d'une position de lecture par l'admin est gardée (« Lectures en cours ») ; l'historique filtrable et les statistiques par personne ne sont pas repris ; les journaux de la route des comptes n'écrivent plus d'adresse.
+- Pourquoi : une ligne par personne suffit pour l'usage de Lionel ; une page d'historique à part avait été écartée le 2026-12-04.
+- Prise par : session AQ, acceptée par l'orchestration.
+
+## 2026-12-07 : ADMIN-6 découpée en trois tâches
+- Décision : ADMIN-6A retire les anciens écrans de l'admin et les routes qui ne servent plus qu'à eux ; ADMIN-6B passe aux couleurs de l'admin les fenêtres restées à l'ancienne allure, puis retire l'ancienne feuille de style ; ADMIN-6C gère la connexion expirée dans l'admin, limite le retrait des films disparus aux films de l'aperçu et affiche les vrais titres dans « Terminés récemment ».
+- Pourquoi : retirer d'abord ce qui n'est plus atteignable rend la suite plus sûre ; la feuille de style ne peut partir qu'une fois les fenêtres qui l'utilisent refaites.
+- Prise par : orchestration, découpage accepté par Lionel.

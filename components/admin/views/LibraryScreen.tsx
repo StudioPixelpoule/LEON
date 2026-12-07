@@ -19,7 +19,6 @@
  * - "Scanner les dossiers": POST /api/scan and POST /api/scan-series, the
  *   two scans of the former Scanner sub-tab;
  * - "Ajouter un film": the existing ImportSection, in a panel of the page.
- * The former LibraryView stays in the repository until ADMIN-6.
  *
  * Between the title-sentence and the list, the "Demandes" section (ADMIN-4B,
  * LibraryRequests): the pending film requests and their actions, on the

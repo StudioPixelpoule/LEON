@@ -6,25 +6,8 @@
 // VUES ET SYSTEME
 // ============================================
 
-export type AdminView = 'dashboard' | 'scan' | 'library' | 'posters' | 'credits' | 'transcode' | 'stats' | 'activity' | 'users' | 'requests' | 'people'
-
-export interface SystemStatus {
-  transcodingActive: boolean
-  watcherActive: boolean
-  autoStartEnabled: boolean
-}
-
-export interface DashboardStats {
-  films: number
-  series: number
-  transcoded: number
-  transcodedPercent: number
-  postersToValidate: number
-  storageGB: number
-  queueSize: number
-  activeViewers: number
-  pendingRequests: number
-}
+/** View shown by each of the four entries of the admin */
+export type AdminView = 'dashboard' | 'library' | 'transcode' | 'people'
 
 // ============================================
 // TOAST
@@ -38,88 +21,6 @@ export interface Toast {
   title: string
   message?: string
   leaving?: boolean
-}
-
-// ============================================
-// ACTIVITE — SESSIONS EN DIRECT
-// ============================================
-
-export interface ActiveSession {
-  id: string
-  userId: string | null
-  userName: string
-  userEmail: string | null
-  mediaId: string
-  mediaType: 'movie' | 'episode'
-  title: string
-  posterUrl: string | null
-  year: number | null
-  position: number
-  duration: number | null
-  progress: number
-  updatedAt: string
-  isActive: boolean
-  seriesTitle?: string
-  seasonNumber?: number
-  episodeNumber?: number
-}
-
-export interface ActivityStats {
-  totalWatches: number
-  uniqueViewers: number
-  totalWatchTimeMinutes: number
-  mostWatchedToday: Array<{
-    mediaId: string
-    title: string
-    posterUrl: string | null
-    watchCount: number
-  }>
-}
-
-export interface ActivityLiveData {
-  activeSessions: ActiveSession[]
-  recentHistory: ActiveSession[]
-  stats: ActivityStats
-}
-
-// ============================================
-// ACTIVITE — HISTORIQUE
-// ============================================
-
-export interface HistoryEntry {
-  id: string
-  userId: string | null
-  userName: string
-  userEmail: string | null
-  mediaId: string
-  mediaType: 'movie' | 'episode'
-  title: string
-  posterUrl: string | null
-  year: number | null
-  watchedAt: string
-  watchDuration: number | null
-  progress: number
-  completed: boolean
-  seriesTitle?: string
-  seasonNumber?: number
-  episodeNumber?: number
-}
-
-export interface UserActivityStats {
-  userId: string
-  userName: string
-  userEmail: string | null
-  totalWatches: number
-  totalWatchTimeMinutes: number
-  completedCount: number
-  lastActivity: string
-}
-
-export interface HistoryData {
-  history: HistoryEntry[]
-  userStats: UserActivityStats[]
-  users: Array<{ id: string; name: string; email: string }>
-  pagination: { page: number; limit: number; total: number; totalPages: number }
 }
 
 // ============================================

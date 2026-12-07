@@ -19,10 +19,21 @@ import {
 import styles from '@/app/admin/admin.module.css'
 import { BackdropEditModal } from './BackdropEditModal'
 import type { MediaItem } from '../hooks/useLibrarySearch'
-import type { DeletePreview } from '../hooks/useMediaDelete'
 import type { ModalMode } from '../hooks/useMediaEdit'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
+
+/** What deleting the media would remove (preview read before any deletion) */
+export interface DeletePreview {
+  media: MediaItem | null
+  episodes?: number
+  favorites: number
+  playbackPositions: number
+  hasTranscoded: boolean
+  hasSourceFiles: boolean
+  sourceFilesCount: number
+  filepath?: string
+}
 
 interface MediaDetailModalProps {
   selectedMedia: MediaItem
