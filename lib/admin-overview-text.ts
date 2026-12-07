@@ -172,7 +172,11 @@ export interface FollowUpLine {
   action: { label: string; href: string } | null
 }
 
-const REQUESTS_HREF = adminHref(adminLocationForView('requests'))
+/** Id of the "Demandes" section of the Médiathèque list (ADMIN-4B) */
+export const REQUESTS_ANCHOR = 'demandes'
+
+/** The pending requests are handled at the top of the Médiathèque list, no longer in the former sub-tab */
+const REQUESTS_HREF = `${adminHref(adminLocationForView('library'))}#${REQUESTS_ANCHOR}`
 const TRANSCODE_HREF = adminHref(adminLocationForView('transcode'))
 
 export function followUpLine(followUp: FollowUp): FollowUpLine {
