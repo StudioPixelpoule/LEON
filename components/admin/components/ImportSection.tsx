@@ -8,11 +8,9 @@ import {
   Search,
   RefreshCw,
   Upload,
-  Check,
-  AlertCircle,
   FileVideo
 } from 'lucide-react'
-import styles from '@/app/admin/admin.module.css'
+import styles from './ImportSection.module.css'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -41,11 +39,11 @@ interface ImportResult {
 
 // ─── Composant ───────────────────────────────────────────────────────────────
 
-/**
- * Section d'import manuel : import par chemin, recherche TMDB,
- * et liste des fichiers non importés.
- * Gère son propre état interne (auto-contenu).
- */
+/** Shown, in place of a browser dialog, while TMDB matches wait for a path */
+export const PATH_FIRST_MESSAGE = 'Entrez d\'abord le chemin du fichier pour associer un film.'
+
+const ratingFormat = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
 interface ImportSectionProps {
   /** Opens the form at once (the Médiathèque screen shows it in its own panel) */
   defaultOpen?: boolean
@@ -53,6 +51,11 @@ interface ImportSectionProps {
   onImported?: () => void
 }
 
+/**
+ * Section d'import manuel : import par chemin, recherche TMDB,
+ * et liste des fichiers non importés.
+ * Gère son propre état interne (auto-contenu).
+ */
 export function ImportSection({ defaultOpen = false, onImported }: ImportSectionProps = {}) {
   const [showImport, setShowImport] = useState(defaultOpen)
   const [importPath, setImportPath] = useState('')
@@ -158,236 +161,209 @@ export function ImportSection({ defaultOpen = false, onImported }: ImportSection
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  return (
-    <div className={styles.card}>
-      <div className={styles.cardHeader}>
-        <div className={styles.cardIcon}>
-          <Upload size={20} />
-        </div>
-        <h3 className={styles.cardTitle}>Import manuel</h3>
-        {/* Opened from the start, the panel that holds the form closes it */}
-        {!defaultOpen && (
-          <button 
-            className={styles.btnSecondary}
-            onClick={() => {
-              setShowImport(!showImport)
-              if (!showImport) loadUnimportedFiles()
-            }}
-            style={{ marginLeft: 'auto' }}
-          >
-            {showImport ? 'Fermer' : 'Ouvrir'}
-          </button>
-        )}
-      </div>
-      
-      {showImport && (
-        <div style={{ marginTop: 16 }}>
-          {/* Message résultat */}
-          {importResult && (
-            <div style={{
-              padding: '12px 16px',
-              borderRadius: 8,
-              marginBottom: 16,
-              background: importResult.success ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-              border: `1px solid ${importResult.success ? 'rgba(16, 185, 129, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12
-            }}>
-              {importResult.success ? (
-                <Check size={18} style={{ color: '#10b981' }} />
-              ) : (
-                <AlertCircle size={18} style={{ color: '#ef4444' }} />
-              )}
-              <span style={{ fontSize: 14 }}>
-                {importResult.success 
-                  ? `✅ ${importResult.film?.title} importé avec succès`
-                  : importResult.error
-                }
-              </span>
-            </div>
-          )}
+  const pathMissing = !importPath.trim()
 
-          {/* Import par chemin */}
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: 13, color: 'rgba(255,255,255,0.6)', marginBottom: 8 }}>
-              Chemin du fichier (relatif ou absolu)
-            </label>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input
-                type="text"
-                value={importPath}
-                onChange={(e) => setImportPath(e.target.value)}
-                placeholder="/leon/media/films/MonFilm.mkv"
-                className={styles.input}
-                style={{ flex: 1 }}
-              />
-              <button
-                className={styles.btnPrimary}
-                onClick={handleImportByPath}
-                disabled={importing || !importPath.trim()}
-              >
-                {importing ? <RefreshCw size={16} className={styles.spin} /> : <Upload size={16} />}
-                Importer
-              </button>
-            </div>
-          </div>
-
-          {/* Recherche TMDB pour association manuelle */}
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: 13, color: 'rgba(255,255,255,0.6)', marginBottom: 8 }}>
-              Rechercher sur TMDB (pour forcer une correspondance)
-            </label>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input
-                type="text"
-                value={importQuery}
-                onChange={(e) => setImportQuery(e.target.value)}
-                placeholder="Nom du film..."
-                className={styles.input}
-                style={{ flex: 1 }}
-                onKeyDown={(e) => e.key === 'Enter' && searchTMDB(importQuery)}
-              />
-              <button
-                className={styles.btnSecondary}
-                onClick={() => searchTMDB(importQuery)}
-                disabled={searchingTMDB || !importQuery.trim()}
-              >
-                {searchingTMDB ? <RefreshCw size={16} className={styles.spin} /> : <Search size={16} />}
-                Rechercher
-              </button>
-            </div>
-          </div>
-
-          {/* Résultats TMDB */}
-          {tmdbResults.length > 0 && (
-            <div style={{ marginBottom: 20 }}>
-              <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)', marginBottom: 12 }}>
-                Sélectionnez un film puis cliquez sur &quot;Associer&quot; :
-              </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 300, overflowY: 'auto' }}>
-                {tmdbResults.map((movie) => (
-                  <div 
-                    key={movie.id}
-                    style={{
-                      display: 'flex',
-                      gap: 12,
-                      padding: 12,
-                      background: '#1a1a1a',
-                      borderRadius: 8,
-                      alignItems: 'center'
-                    }}
-                  >
-                    {movie.poster_url ? (
-                      <TmdbImage
-                        src={movie.poster_url}
-                        kind="poster"
-                        sizes={IMAGE_SIZES.adminThumb40}
-                        alt={movie.title}
-                        width={40}
-                        height={60}
-                        style={{ borderRadius: 4, objectFit: 'cover' }}
-                      />
-                    ) : (
-                      <div style={{ width: 40, height: 60, background: '#2a2a2a', borderRadius: 4, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <Film size={16} style={{ opacity: 0.3 }} />
-                      </div>
-                    )}
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <p style={{ fontWeight: 500, fontSize: 14 }}>{movie.title}</p>
-                      <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>
-                        {movie.year || 'Date inconnue'} • ⭐ {movie.vote_average?.toFixed(1)}
-                      </p>
-                    </div>
-                    <button
-                      className={styles.btnPrimary}
-                      onClick={() => {
-                        if (importPath.trim()) {
-                          handleImportWithTMDB(importPath, movie.id)
-                        } else {
-                          alert('Entrez d\'abord le chemin du fichier')
-                        }
-                      }}
-                      disabled={importing || !importPath.trim()}
-                      style={{ whiteSpace: 'nowrap' }}
-                    >
-                      Associer
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Fichiers non importés */}
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)' }}>
-                Fichiers non importés ({unimportedFiles.length})
-              </p>
-              <button
-                className={styles.btnSecondary}
-                onClick={loadUnimportedFiles}
-                disabled={loadingUnimported}
-                style={{ padding: '6px 12px', fontSize: 12 }}
-              >
-                {loadingUnimported ? <RefreshCw size={14} className={styles.spin} /> : <RefreshCw size={14} />}
-                Rafraîchir
-              </button>
-            </div>
-            
-            {unimportedFiles.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto' }}>
-                {unimportedFiles.map((file, idx) => (
-                  <div 
-                    key={idx}
-                    style={{
-                      display: 'flex',
-                      gap: 12,
-                      padding: '10px 12px',
-                      background: '#141414',
-                      borderRadius: 6,
-                      alignItems: 'center',
-                      cursor: 'pointer'
-                    }}
-                    onClick={() => setImportPath(file.filepath)}
-                  >
-                    <FileVideo size={16} style={{ color: 'rgba(255,255,255,0.4)', flexShrink: 0 }} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <p style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {file.cleanName}
-                        {file.year && <span style={{ color: 'rgba(255,255,255,0.5)' }}> ({file.year})</span>}
-                      </p>
-                      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {file.filename}
-                      </p>
-                    </div>
-                    <button
-                      className={styles.btnSecondary}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setImportPath(file.filepath)
-                        handleImportByPath()
-                      }}
-                      style={{ padding: '4px 10px', fontSize: 12 }}
-                    >
-                      Import auto
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : loadingUnimported ? (
-              <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)', textAlign: 'center', padding: 20 }}>
-                Chargement...
-              </p>
-            ) : (
-              <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)', textAlign: 'center', padding: 20 }}>
-                ✅ Tous les fichiers sont importés
-              </p>
-            )}
-          </div>
+  const form = (
+    <div className={styles.body}>
+      {/* Message résultat */}
+      {importResult && (
+        <div className={styles.result} role={importResult.success ? 'status' : 'alert'}>
+          <span className={`${styles.pixel} ${importResult.success ? '' : styles.pixelSignal}`} aria-hidden="true" />
+          <span>
+            {importResult.success
+              ? `${importResult.film?.title} importé avec succès.`
+              : importResult.error
+            }
+          </span>
         </div>
       )}
+
+      {/* Import par chemin */}
+      <div className={styles.field}>
+        <label htmlFor="import-path" className={styles.label}>
+          Chemin du fichier (relatif ou absolu)
+        </label>
+        <div className={styles.inline}>
+          <input
+            id="import-path"
+            type="text"
+            value={importPath}
+            onChange={(e) => setImportPath(e.target.value)}
+            placeholder="/leon/media/films/MonFilm.mkv"
+            className={styles.input}
+          />
+          <button
+            type="button"
+            className={`${styles.button} ${styles.buttonFilled}`}
+            onClick={handleImportByPath}
+            disabled={importing || pathMissing}
+          >
+            {importing ? <RefreshCw size={16} className={styles.spin} aria-hidden="true" /> : <Upload size={16} aria-hidden="true" />}
+            Importer
+          </button>
+        </div>
+      </div>
+
+      {/* Recherche TMDB pour association manuelle */}
+      <div className={styles.field}>
+        <label htmlFor="import-tmdb-query" className={styles.label}>
+          Rechercher sur TMDB (pour forcer une correspondance)
+        </label>
+        <div className={styles.inline}>
+          <input
+            id="import-tmdb-query"
+            type="text"
+            value={importQuery}
+            onChange={(e) => setImportQuery(e.target.value)}
+            placeholder="Nom du film..."
+            className={styles.input}
+            onKeyDown={(e) => e.key === 'Enter' && searchTMDB(importQuery)}
+          />
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => searchTMDB(importQuery)}
+            disabled={searchingTMDB || !importQuery.trim()}
+          >
+            {searchingTMDB ? <RefreshCw size={16} className={styles.spin} aria-hidden="true" /> : <Search size={16} aria-hidden="true" />}
+            Rechercher
+          </button>
+        </div>
+      </div>
+
+      {/* Résultats TMDB */}
+      {tmdbResults.length > 0 && (
+        <div className={styles.section}>
+          <p className={styles.text}>Sélectionnez un film puis cliquez sur « Associer » :</p>
+          {/* No path yet: said here, never in a browser dialog */}
+          {pathMissing && (
+            <p id="import-path-first" className={styles.notice} role="status">
+              <span className={`${styles.pixel} ${styles.pixelSignal}`} aria-hidden="true" />
+              <span>{PATH_FIRST_MESSAGE}</span>
+            </p>
+          )}
+          <ul className={styles.list}>
+            {tmdbResults.map((movie) => (
+              <li key={movie.id} className={styles.item}>
+                <span className={styles.thumb}>
+                  {movie.poster_url ? (
+                    <TmdbImage
+                      src={movie.poster_url}
+                      kind="poster"
+                      sizes={IMAGE_SIZES.adminThumb40}
+                      alt=""
+                      width={40}
+                      height={60}
+                      className={styles.thumbImage}
+                    />
+                  ) : (
+                    <span className={styles.thumbEmpty}>
+                      <Film size={16} aria-hidden="true" />
+                    </span>
+                  )}
+                </span>
+                <span className={styles.itemText}>
+                  <span className={styles.itemTitle}>{movie.title}</span>
+                  <span className={styles.itemMeta}>
+                    {movie.year || 'Date inconnue'}
+                    {typeof movie.vote_average === 'number' && ` · note ${ratingFormat.format(movie.vote_average)}`}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className={`${styles.button} ${styles.buttonFilled}`}
+                  onClick={() => {
+                    if (!pathMissing) handleImportWithTMDB(importPath, movie.id)
+                  }}
+                  disabled={importing || pathMissing}
+                  aria-describedby={pathMissing ? 'import-path-first' : undefined}
+                >
+                  Associer
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Fichiers non importés */}
+      <div className={styles.section}>
+        <div className={styles.sectionHead}>
+          <p className={styles.text}>
+            Fichiers non importés ({unimportedFiles.length})
+          </p>
+          <button
+            type="button"
+            className={styles.button}
+            onClick={loadUnimportedFiles}
+            disabled={loadingUnimported}
+          >
+            <RefreshCw size={14} className={loadingUnimported ? styles.spin : undefined} aria-hidden="true" />
+            Rafraîchir
+          </button>
+        </div>
+
+        {unimportedFiles.length > 0 ? (
+          <ul className={styles.list}>
+            {unimportedFiles.map((file, idx) => (
+              <li key={idx} className={styles.item}>
+                <button
+                  type="button"
+                  className={styles.fileChoice}
+                  onClick={() => setImportPath(file.filepath)}
+                  title="Mettre ce chemin dans le champ"
+                >
+                  <FileVideo size={16} className={styles.fileIcon} aria-hidden="true" />
+                  <span className={styles.itemText}>
+                    <span className={styles.fileName}>
+                      {file.cleanName}
+                      {file.year && <span className={styles.fileYear}> ({file.year})</span>}
+                    </span>
+                    <span className={styles.filePath}>{file.filename}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.button}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setImportPath(file.filepath)
+                    handleImportByPath()
+                  }}
+                >
+                  Import auto
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : loadingUnimported ? (
+          <p className={styles.empty} role="status">Chargement...</p>
+        ) : (
+          <p className={styles.empty}>Tous les fichiers sont importés.</p>
+        )}
+      </div>
+    </div>
+  )
+
+  // Opened from the start, the page's panel frames and names the form
+  if (defaultOpen) return form
+
+  return (
+    <div className={styles.card}>
+      <div className={styles.cardHead}>
+        <h3 className={styles.cardTitle}>Import manuel</h3>
+        <button
+          type="button"
+          className={styles.button}
+          onClick={() => {
+            setShowImport(!showImport)
+            if (!showImport) loadUnimportedFiles()
+          }}
+        >
+          {showImport ? 'Fermer' : 'Ouvrir'}
+        </button>
+      </div>
+      {showImport && form}
     </div>
   )
 }

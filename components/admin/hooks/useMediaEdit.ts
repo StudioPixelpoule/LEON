@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useAdminToast } from '@/components/admin/Toast/Toast'
-import type { MediaItem } from './useLibrarySearch'
+import type { MediaItem } from '@/types/admin'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 

@@ -1,9 +1,9 @@
 'use client'
 
 import { useState, useCallback, memo, createContext, useContext } from 'react'
-import { CheckCircle, XCircle, AlertTriangle, Info, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import type { Toast, ToastType } from '@/types/admin'
-import styles from '@/app/admin/admin.module.css'
+import styles from './Toast.module.css'
 
 export function useToast() {
   const [toasts, setToasts] = useState<Toast[]>([])
@@ -33,13 +33,12 @@ export function useToast() {
   return { toasts, addToast, removeToast }
 }
 
-const ToastIcon = ({ type }: { type: ToastType }) => {
-  switch (type) {
-    case 'success': return <CheckCircle size={18} />
-    case 'error': return <XCircle size={18} />
-    case 'warning': return <AlertTriangle size={18} />
-    default: return <Info size={18} />
-  }
+/** Tone of the pixel in front of the title: Rouille only for an error or a warning */
+const TONE: Record<ToastType, string> = {
+  error: styles.signal,
+  warning: styles.signal,
+  success: '',
+  info: styles.info,
 }
 
 export const ToastContainer = memo(function ToastContainer({ 
@@ -49,24 +48,21 @@ export const ToastContainer = memo(function ToastContainer({
   toasts: Toast[]
   removeToast: (id: string) => void 
 }) {
-  if (toasts.length === 0) return null
-  
+  // Always rendered, so that screen readers announce each new message
   return (
-    <div className={styles.toastContainer}>
+    <div className={styles.container} role="status" aria-live="polite">
       {toasts.map(toast => (
-        <div 
-          key={toast.id} 
-          className={`${styles.toast} ${styles[toast.type]} ${toast.leaving ? styles.leaving : ''}`}
+        <div
+          key={toast.id}
+          className={`${styles.toast} ${TONE[toast.type]} ${toast.leaving ? styles.leaving : ''}`}
         >
-          <div className={styles.toastIcon}>
-            <ToastIcon type={toast.type} />
+          <span className={styles.pixel} aria-hidden="true" />
+          <div className={styles.content}>
+            <p className={styles.title}>{toast.title}</p>
+            {toast.message && <p className={styles.message}>{toast.message}</p>}
           </div>
-          <div className={styles.toastContent}>
-            <p className={styles.toastTitle}>{toast.title}</p>
-            {toast.message && <p className={styles.toastMessage}>{toast.message}</p>}
-          </div>
-          <button className={styles.toastClose} onClick={() => removeToast(toast.id)}>
-            <X size={14} />
+          <button type="button" className={styles.close} onClick={() => removeToast(toast.id)} aria-label="Fermer le message">
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
       ))}

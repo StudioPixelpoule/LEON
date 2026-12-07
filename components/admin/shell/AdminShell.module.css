@@ -1,6 +1,6 @@
 /*
  * Admin shell. Reads the tokens of adminTokens.module.css (carried by the
- * admin root). The views inside keep their own styles (admin.module.css).
+ * admin root). The screens and windows inside keep their own CSS modules.
  */
 
 .shell {

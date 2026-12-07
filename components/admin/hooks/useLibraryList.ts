@@ -28,7 +28,7 @@ import {
   type LibraryListAnswer,
   type LibraryRow,
 } from '@/lib/admin-library'
-import type { MediaItem } from './useLibrarySearch'
+import type { MediaItem } from '@/types/admin'
 
 export const LIBRARY_LIST_URL = '/api/admin/library-search'
 export const SEARCH_DELAY_MS = 300

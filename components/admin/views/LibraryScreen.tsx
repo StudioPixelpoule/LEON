@@ -48,8 +48,7 @@ import { SeriesCredits } from '@/components/admin/components/SeriesCredits'
 import { useLibraryList } from '@/components/admin/hooks/useLibraryList'
 import { useMediaEdit } from '@/components/admin/hooks/useMediaEdit'
 import { useSeriesScanProgress } from '@/components/admin/hooks/useSeriesScanProgress'
-import type { MediaItem } from '@/components/admin/hooks/useLibrarySearch'
-import type { TMDBResult } from '@/components/admin/hooks/usePosterUpdate'
+import type { MediaItem, TMDBResult } from '@/types/admin'
 import type { CatalogReading } from '@/lib/admin-overview'
 import {
   CREDITS_HINT,
@@ -699,7 +698,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
       {selectedMedia && (
         <MediaDetailModal
           selectedMedia={selectedMedia}
-          deletePreview={detailPreview ? { media: selectedMedia, ...detailPreview } : null}
+          deletePreview={detailPreview}
           modalMode={edit.modalMode}
           setModalMode={edit.setModalMode}
           editTitle={edit.editTitle}
@@ -715,7 +714,6 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
           editTrailerUrl={edit.editTrailerUrl}
           setEditTrailerUrl={edit.setEditTrailerUrl}
           saving={edit.saving}
-          deleting={false}
           deleteSourceFiles={detailDeleteSource}
           setDeleteSourceFiles={setDetailDeleteSource}
           handleSaveEdit={edit.handleSaveEdit}

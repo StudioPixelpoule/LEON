@@ -98,8 +98,8 @@
   outline-offset: 2px;
 }
 
-/* Panel of the existing invitation form (the form draws its own frame,
-   restyled with the rest of the former stylesheet by ADMIN-6) */
+/* Panel of the invitation form (the form draws its own frame,
+   InviteUserForm.module.css) */
 
 .panel {
   max-width: 760px;

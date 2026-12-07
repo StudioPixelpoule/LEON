@@ -1,9 +1,9 @@
 'use client'
 
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
-import { AlertCircle, RefreshCw, Send } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import type { ActionResult } from '@/components/admin/hooks/usePeople'
-import styles from '@/app/admin/admin.module.css'
+import styles from './InviteUserForm.module.css'
 
 const FIRST_NAME_MAX_LENGTH = 50
 
@@ -13,7 +13,7 @@ interface InviteUserFormProps {
 }
 
 /**
- * Small form of the users view: invite a person by email.
+ * Invitation form of the Personnes screen: invite a person by email.
  * The parent closes it on success; a refusal is shown here.
  */
 export function InviteUserForm({ onSubmit, onCancel }: InviteUserFormProps) {
@@ -46,19 +46,19 @@ export function InviteUserForm({ onSubmit, onCancel }: InviteUserFormProps) {
   return (
     <form
       id="invite-user-form"
-      className={styles.inviteForm}
+      className={styles.form}
       onSubmit={handleSubmit}
       onKeyDown={handleKeyDown}
       aria-labelledby="invite-user-title"
     >
-      <h3 id="invite-user-title" className={styles.inviteFormTitle}>Inviter une personne</h3>
-      <p className={styles.inviteFormHint}>
+      <h3 id="invite-user-title" className={styles.title}>Inviter une personne</h3>
+      <p className={styles.hint}>
         Elle reçoit un courriel avec un lien pour choisir son mot de passe.
       </p>
 
-      <div className={styles.inviteFields}>
-        <div className={styles.inviteField}>
-          <label htmlFor="invite-email" className={styles.inviteLabel}>Adresse courriel</label>
+      <div className={styles.fields}>
+        <div className={styles.field}>
+          <label htmlFor="invite-email" className={styles.label}>Adresse courriel</label>
           <input
             id="invite-email"
             type="email"
@@ -70,12 +70,13 @@ export function InviteUserForm({ onSubmit, onCancel }: InviteUserFormProps) {
             autoComplete="off"
             autoFocus
             disabled={sending}
+            aria-invalid={error ? true : undefined}
             aria-describedby={error ? 'invite-user-error' : undefined}
           />
         </div>
-        <div className={styles.inviteField}>
-          <label htmlFor="invite-first-name" className={styles.inviteLabel}>
-            Prénom <span className={styles.inviteOptional}>(facultatif)</span>
+        <div className={styles.field}>
+          <label htmlFor="invite-first-name" className={styles.label}>
+            Prénom <span className={styles.optional}>(facultatif)</span>
           </label>
           <input
             id="invite-first-name"
@@ -91,22 +92,18 @@ export function InviteUserForm({ onSubmit, onCancel }: InviteUserFormProps) {
       </div>
 
       {error && (
-        <div id="invite-user-error" className={styles.inviteError} role="alert">
-          <AlertCircle size={16} aria-hidden="true" />
+        <div id="invite-user-error" className={styles.error} role="alert">
+          <span className={styles.pixel} aria-hidden="true" />
           <span>{error}</span>
         </div>
       )}
 
-      <div className={styles.inviteActions}>
-        <button type="submit" className={`${styles.btnPrimary} ${styles.btnSmall}`} disabled={sending}>
-          {sending ? (
-            <RefreshCw size={14} className={styles.spin} aria-hidden="true" />
-          ) : (
-            <Send size={14} aria-hidden="true" />
-          )}
+      <div className={styles.actions}>
+        <button type="submit" className={`${styles.button} ${styles.buttonFilled}`} disabled={sending}>
+          {sending && <RefreshCw size={14} className={styles.spin} aria-hidden="true" />}
           {sending ? 'Envoi en cours' : 'Envoyer l\'invitation'}
         </button>
-        <button type="button" className={`${styles.btnSecondary} ${styles.btnSmall}`} onClick={onCancel} disabled={sending}>
+        <button type="button" className={styles.button} onClick={onCancel} disabled={sending}>
           Annuler
         </button>
       </div>

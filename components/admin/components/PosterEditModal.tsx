@@ -8,8 +8,8 @@ import {
   X,
   Image as ImageIcon
 } from 'lucide-react'
-import styles from '@/app/admin/admin.module.css'
-import type { TMDBResult } from '../hooks/usePosterUpdate'
+import styles from './PosterEditModal.module.css'
+import type { TMDBResult } from '@/types/admin'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -30,6 +30,10 @@ interface PosterEditModalProps {
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
+/**
+ * "Affiche" window of the Médiathèque: the current poster, a TMDB search and
+ * its suggestions; choosing one hands its TMDB id to the screen.
+ */
 export function PosterEditModal({
   type,
   title,
@@ -51,17 +55,24 @@ export function PosterEditModal({
     : 'Recherchez la série pour voir les suggestions'
 
   return (
-    <div className={styles.modal} onClick={onClose}>
-      <div className={styles.modalContent} onClick={(e) => e.stopPropagation()}>
-        <button className={styles.modalClose} onClick={onClose}>
-          <X size={20} />
+    <div className={styles.overlay} onClick={onClose}>
+      <div
+        className={styles.window}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="poster-window-search"
+        aria-busy={saving || undefined}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button type="button" className={styles.close} onClick={onClose} aria-label="Fermer la fenêtre">
+          <X size={18} aria-hidden="true" />
         </button>
 
-        <div className={styles.modalGrid}>
+        <div className={styles.grid}>
           {/* Affiche actuelle */}
-          <div>
-            <h3 style={{ margin: '0 0 16px', fontSize: 16 }}>Affiche actuelle</h3>
-            <div style={{ borderRadius: 8, overflow: 'hidden', background: 'rgba(255,255,255,0.05)' }}>
+          <div className={styles.currentBlock}>
+            <h3 className={styles.heading}>Affiche actuelle</h3>
+            <div className={styles.current}>
               {hasPoster ? (
                 <TmdbImage
                   src={posterUrl!}
@@ -70,46 +81,47 @@ export function PosterEditModal({
                   alt={title}
                   width={280}
                   height={420}
-                  style={{ width: '100%', height: 'auto' }}
+                  className={styles.currentImage}
                 />
               ) : (
-                <div style={{ aspectRatio: '2/3', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.3)' }}>
-                  <ImageIcon size={48} />
+                <div className={styles.empty}>
+                  <ImageIcon size={40} aria-hidden="true" />
                 </div>
               )}
             </div>
-            <div style={{ marginTop: 16, padding: 16, background: 'rgba(255,255,255,0.03)', borderRadius: 8 }}>
-              <h4 style={{ margin: '0 0 8px', fontSize: 15 }}>{title}</h4>
-              {year && <p style={{ margin: 0, fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>{year}</p>}
+            <div>
+              <h4 className={styles.mediaTitle}>{title}</h4>
+              {year && <p className={styles.mediaYear}>{year}</p>}
             </div>
           </div>
 
           {/* Recherche TMDB */}
           <div>
-            <h3 style={{ margin: '0 0 16px', fontSize: 16 }}>Rechercher sur TMDB</h3>
-            <div style={{ display: 'flex', gap: 12, marginBottom: 20 }}>
+            <h3 id="poster-window-search" className={styles.heading}>Rechercher sur TMDB</h3>
+            <div className={styles.searchRow}>
               <input
                 type="text"
                 placeholder={placeholder}
+                aria-label={type === 'movie' ? 'Titre du film' : 'Titre de la série'}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyPress={(e) => e.key === 'Enter' && onSearch()}
-                className={styles.searchInput}
-                style={{ flex: 1 }}
+                className={styles.input}
               />
               <button
-                className={styles.btnPrimary}
+                type="button"
+                className={styles.button}
                 onClick={onSearch}
                 disabled={searching || !searchQuery}
               >
-                {searching ? <RefreshCw size={16} className={styles.spin} /> : <Search size={16} />}
+                {searching ? <RefreshCw size={16} className={styles.spin} aria-hidden="true" /> : <Search size={16} aria-hidden="true" />}
                 Rechercher
               </button>
             </div>
 
             {/* Résultats TMDB */}
             {suggestions.length > 0 && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, maxHeight: 400, overflowY: 'auto' }}>
+              <ul className={styles.choices}>
                 {suggestions.map((result) => {
                   const displayTitle = type === 'series'
                     ? (result.name || result.title)
@@ -119,41 +131,39 @@ export function PosterEditModal({
                     : new Date(result.release_date).getFullYear()
 
                   return (
-                    <div
-                      key={result.id}
-                      onClick={() => onSelect(result.id)}
-                      style={{ cursor: 'pointer', background: 'rgba(255,255,255,0.03)', borderRadius: 8, padding: 8, transition: 'all 0.2s' }}
-                      onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,0.08)')}
-                      onMouseLeave={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,0.03)')}
-                    >
-                      {result.poster_path ? (
-                        <TmdbImage
-                          src={`https://image.tmdb.org/t/p/w300${result.poster_path}`}
-                          kind="poster"
-                          sizes={IMAGE_SIZES.adminPosterChoice}
-                          alt={displayTitle}
-                          width={120}
-                          height={180}
-                          style={{ width: '100%', height: 'auto', borderRadius: 4 }}
-                        />
-                      ) : (
-                        <div style={{ aspectRatio: '2/3', background: 'rgba(255,255,255,0.05)', borderRadius: 4, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <X size={24} color="rgba(255,255,255,0.3)" />
-                        </div>
-                      )}
-                      <p style={{ margin: '8px 0 4px', fontSize: 12, fontWeight: 500 }}>{displayTitle}</p>
-                      <p style={{ margin: 0, fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>{displayDate}</p>
-                    </div>
+                    <li key={result.id}>
+                      <button type="button" className={styles.choice} onClick={() => onSelect(result.id)}>
+                        <span className={styles.choicePoster}>
+                          {result.poster_path ? (
+                            <TmdbImage
+                              src={`https://image.tmdb.org/t/p/w300${result.poster_path}`}
+                              kind="poster"
+                              sizes={IMAGE_SIZES.adminPosterChoice}
+                              alt=""
+                              width={120}
+                              height={180}
+                              className={styles.choiceImage}
+                            />
+                          ) : (
+                            <span className={styles.empty}>
+                              <ImageIcon size={24} aria-hidden="true" />
+                            </span>
+                          )}
+                        </span>
+                        <span className={styles.choiceTitle}>{displayTitle}</span>
+                        <span className={styles.choiceYear}>{displayDate}</span>
+                      </button>
+                    </li>
                   )
                 })}
-              </div>
+              </ul>
             )}
 
             {/* État vide */}
             {suggestions.length === 0 && !searching && (
-              <div className={styles.empty}>
-                <Search size={32} />
-                <p className={styles.emptyText}>{emptyLabel}</p>
+              <div className={styles.placeholder}>
+                <Search size={28} aria-hidden="true" />
+                <p>{emptyLabel}</p>
               </div>
             )}
           </div>
@@ -161,9 +171,9 @@ export function PosterEditModal({
 
         {/* Overlay de sauvegarde */}
         {saving && (
-          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 16, borderRadius: 16 }}>
-            <RefreshCw size={32} className={styles.spin} />
-            <p style={{ margin: 0 }}>Validation en cours...</p>
+          <div className={styles.saving} role="status">
+            <RefreshCw size={28} className={styles.spin} aria-hidden="true" />
+            <p>Validation en cours...</p>
           </div>
         )}
       </div>
