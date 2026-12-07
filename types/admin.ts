@@ -6,25 +6,8 @@
 // VUES ET SYSTEME
 // ============================================
 
-export type AdminView = 'dashboard' | 'scan' | 'library' | 'posters' | 'credits' | 'transcode' | 'stats' | 'activity' | 'users' | 'requests' | 'people'
-
-export interface SystemStatus {
-  transcodingActive: boolean
-  watcherActive: boolean
-  autoStartEnabled: boolean
-}
-
-export interface DashboardStats {
-  films: number
-  series: number
-  transcoded: number
-  transcodedPercent: number
-  postersToValidate: number
-  storageGB: number
-  queueSize: number
-  activeViewers: number
-  pendingRequests: number
-}
+/** View shown by each of the four entries of the admin */
+export type AdminView = 'dashboard' | 'library' | 'transcode' | 'people'
 
 // ============================================
 // TOAST

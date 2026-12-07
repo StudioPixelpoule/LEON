@@ -74,8 +74,8 @@ describe('admin shell', () => {
       label: 'Exemple',
       view: null,
       tabs: [
-        { slug: 'un', label: 'Un', view: 'users' as const },
-        { slug: 'deux', label: 'Deux', view: 'activity' as const },
+        { slug: 'un', label: 'Un', view: 'people' as const },
+        { slug: 'deux', label: 'Deux', view: 'library' as const },
       ],
     }
     render(<AdminShell location={{ section: withTabs, tab: withTabs.tabs[1] }}><p /></AdminShell>)

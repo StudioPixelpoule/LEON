@@ -31,8 +31,6 @@ export interface AdminTabDef {
 /** A sub-tab an entry no longer has: its address still opens the entry */
 export interface LegacyTabDef {
   slug: string
-  /** View the sub-tab used to show (now part of the entry's screen) */
-  view: AdminView
   /** Anchor of the part of the screen that took the sub-tab over, if any */
   anchor?: string
 }
@@ -59,11 +57,11 @@ export const ADMIN_SECTIONS: readonly AdminSectionDef[] = [
     view: 'library',
     tabs: [],
     legacyTabs: [
-      { slug: 'bibliotheque', view: 'library' },
-      { slug: 'affiches', view: 'posters' },
-      { slug: 'generiques', view: 'credits' },
-      { slug: 'demandes', view: 'requests', anchor: REQUESTS_ANCHOR },
-      { slug: 'scanner', view: 'scan' },
+      { slug: 'bibliotheque' },
+      { slug: 'affiches' },
+      { slug: 'generiques' },
+      { slug: 'demandes', anchor: REQUESTS_ANCHOR },
+      { slug: 'scanner' },
     ],
   },
   { slug: 'transcodage', label: 'Transcodage', view: 'transcode', tabs: [] },
@@ -73,8 +71,8 @@ export const ADMIN_SECTIONS: readonly AdminSectionDef[] = [
     view: 'people',
     tabs: [],
     legacyTabs: [
-      { slug: 'utilisateurs', view: 'users' },
-      { slug: 'activite', view: 'activity' },
+      { slug: 'utilisateurs' },
+      { slug: 'activite' },
     ],
   },
 ]
@@ -153,17 +151,13 @@ export function adminViewFor(location: AdminLocation): AdminView {
 
 /**
  * Location that shows a given view (used by the in-view links, such as the
- * dashboard quick actions). A view no entry shows any more opens the dashboard.
+ * dashboard lines).
  */
 export function adminLocationForView(view: AdminView): AdminLocation {
   for (const section of ADMIN_SECTIONS) {
     if (section.view === view) return { section, tab: null }
     const tab = section.tabs.find((candidate) => candidate.view === view)
     if (tab) return { section, tab }
-  }
-  // A view a former sub-tab showed is now part of its entry's screen
-  for (const section of ADMIN_SECTIONS) {
-    if (section.legacyTabs?.some((legacy) => legacy.view === view)) return sectionLocation(section)
   }
   return DASHBOARD_LOCATION
 }
