@@ -1,6 +1,7 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
+import { loginUrlFor } from '@/lib/safe-redirect'
 
 // Public pages (no session required), matched exactly
 const publicRoutes = new Set([
@@ -100,9 +101,9 @@ export async function middleware(req: NextRequest) {
     if (isApiRoute) {
       return NextResponse.json({ error: 'Non authentifié', authenticated: false }, { status: 401 })
     }
-    const loginUrl = new URL('/login', req.url)
-    loginUrl.searchParams.set('redirect', pathname)
-    return NextResponse.redirect(loginUrl)
+    // The way back keeps the query string (/admin?vue=transcodage), checked
+    // by lib/safe-redirect.ts: a path inside LEON only, of reasonable length
+    return NextResponse.redirect(new URL(loginUrlFor(pathname, req.nextUrl.search), req.url))
   }
 
   if (adminRoutes.some(route => pathname.startsWith(route))) {

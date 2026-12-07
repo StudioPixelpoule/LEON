@@ -344,6 +344,15 @@ describe('middleware', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1)
     })
 
+    it('keeps the parameters of the page in the way back', async () => {
+      supabaseRefusesTheRenewal()
+
+      const target = redirectTarget(await middleware(request('/admin?vue=transcodage', expired())))
+
+      expect(target?.pathname).toBe('/login')
+      expect(target?.searchParams.get('redirect')).toBe('/admin?vue=transcodage')
+    })
+
     it('answers 401 to an admin API route', async () => {
       supabaseRefusesTheRenewal()
 
@@ -380,6 +389,30 @@ describe('middleware', () => {
       const response = await middleware(request('/admin'))
 
       expect(redirectTarget(response)?.pathname).toBe('/login')
+    })
+
+    it('keeps the parameters of the page asked for in the way back', async () => {
+      const admin = redirectTarget(await middleware(request('/admin?vue=transcodage')))
+      const films = redirectTarget(await middleware(request('/films?genre=drame&tri=annee')))
+
+      expect(admin?.pathname).toBe('/login')
+      expect(admin?.searchParams.get('redirect')).toBe('/admin?vue=transcodage')
+      expect(films?.searchParams.get('redirect')).toBe('/films?genre=drame&tri=annee')
+    })
+
+    it('keeps the path alone when the parameters are too long', async () => {
+      const target = redirectTarget(await middleware(request(`/admin?vue=transcodage&q=${'x'.repeat(2000)}`)))
+
+      expect(target?.pathname).toBe('/login')
+      expect(target?.searchParams.get('redirect')).toBe('/admin')
+    })
+
+    it('gives no way back for a path that would lead to another site', async () => {
+      const target = redirectTarget(await middleware(request('//evil.example?vue=transcodage')))
+
+      expect(target?.origin).toBe(ORIGIN)
+      expect(target?.pathname).toBe('/login')
+      expect(target?.searchParams.has('redirect')).toBe(false)
     })
 
     it('answers 401 in JSON to an admin API route, without redirecting', async () => {
