@@ -8,7 +8,6 @@
  * - remove a playback position: DELETE /api/users?userId&mediaId (unchanged);
  * - preview, then delete an account or cancel an invitation:
  *   GET and DELETE /api/admin/users/[id] (new).
- * The former useUsers stays for the former UsersView until ADMIN-6.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
