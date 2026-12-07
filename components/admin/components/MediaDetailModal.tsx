@@ -7,37 +7,23 @@ import {
   Tv,
   Film,
   X,
-  Eye,
-  Edit3,
-  AlertCircle,
-  Trash2,
   RefreshCw,
   RotateCcw,
-  Check,
   ImageIcon
 } from 'lucide-react'
-import styles from '@/app/admin/admin.module.css'
+import styles from './MediaDetailModal.module.css'
 import { BackdropEditModal } from './BackdropEditModal'
-import type { MediaItem } from '../hooks/useLibrarySearch'
+import type { MediaItem } from '@/types/admin'
 import type { ModalMode } from '../hooks/useMediaEdit'
+import { sourceFilesLabel, type DeletePreviewReading } from '@/lib/admin-library'
+import { countLabel } from '@/lib/admin-overview-text'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-/** What deleting the media would remove (preview read before any deletion) */
-export interface DeletePreview {
-  media: MediaItem | null
-  episodes?: number
-  favorites: number
-  playbackPositions: number
-  hasTranscoded: boolean
-  hasSourceFiles: boolean
-  sourceFilesCount: number
-  filepath?: string
-}
-
 interface MediaDetailModalProps {
   selectedMedia: MediaItem
-  deletePreview: DeletePreview | null
+  /** What deleting the media would remove, read before any deletion (null while it loads) */
+  deletePreview: DeletePreviewReading | null
   modalMode: ModalMode
   setModalMode: (mode: ModalMode) => void
   editTitle: string
@@ -53,11 +39,11 @@ interface MediaDetailModalProps {
   editTrailerUrl: string
   setEditTrailerUrl: (value: string) => void
   saving: boolean
-  deleting: boolean
   deleteSourceFiles: boolean
   setDeleteSourceFiles: (value: boolean) => void
   handleSaveEdit: () => Promise<void>
   handleRefreshFromTmdb: () => Promise<void>
+  /** "Supprimer": the screen closes the window and asks inside the page */
   handleDelete: () => void
   closeModal: () => void
   /** Extra section of the details tab, above the deletion zone (the "Générique" of a series, ADMIN-4C) */
@@ -66,6 +52,10 @@ interface MediaDetailModalProps {
 
 // ─── Composant ───────────────────────────────────────────────────────────────
 
+/**
+ * "Fiche" window of the Médiathèque: the details of a film or a series and
+ * what deleting it would remove ("Détails"), its correction ("Modifier").
+ */
 export function MediaDetailModal({
   selectedMedia,
   deletePreview,
@@ -84,7 +74,6 @@ export function MediaDetailModal({
   editTrailerUrl,
   setEditTrailerUrl,
   saving,
-  deleting,
   deleteSourceFiles,
   setDeleteSourceFiles,
   handleSaveEdit,
@@ -94,34 +83,34 @@ export function MediaDetailModal({
   detailsExtra
 }: MediaDetailModalProps) {
   return (
-    <div className={styles.modal} onClick={closeModal}>
-      <div className={styles.modalContent} onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
-        <button className={styles.modalClose} onClick={closeModal}><X size={20} /></button>
+    <div className={styles.overlay} onClick={closeModal}>
+      <div
+        className={styles.window}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="media-detail-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button type="button" className={styles.close} onClick={closeModal} aria-label="Fermer la fiche">
+          <X size={18} aria-hidden="true" />
+        </button>
 
         {/* Tabs */}
-        <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
+        <div className={styles.tabs} role="group" aria-label="Partie de la fiche">
           <button
+            type="button"
+            className={styles.tab}
+            aria-pressed={modalMode === 'view'}
             onClick={() => setModalMode('view')}
-            style={{
-              padding: '8px 16px', borderRadius: 6, border: 'none', cursor: 'pointer',
-              background: modalMode === 'view' ? 'white' : 'rgba(255,255,255,0.1)',
-              color: modalMode === 'view' ? 'black' : 'white',
-              fontWeight: 500, fontSize: 13
-            }}
           >
-            <Eye size={14} style={{ marginRight: 6, verticalAlign: -2 }} />
             Détails
           </button>
           <button
+            type="button"
+            className={styles.tab}
+            aria-pressed={modalMode === 'edit'}
             onClick={() => setModalMode('edit')}
-            style={{
-              padding: '8px 16px', borderRadius: 6, border: 'none', cursor: 'pointer',
-              background: modalMode === 'edit' ? 'white' : 'rgba(255,255,255,0.1)',
-              color: modalMode === 'edit' ? 'black' : 'white',
-              fontWeight: 500, fontSize: 13
-            }}
           >
-            <Edit3 size={14} style={{ marginRight: 6, verticalAlign: -2 }} />
             Modifier
           </button>
         </div>
@@ -130,7 +119,6 @@ export function MediaDetailModal({
           <ViewMode
             selectedMedia={selectedMedia}
             deletePreview={deletePreview}
-            deleting={deleting}
             deleteSourceFiles={deleteSourceFiles}
             setDeleteSourceFiles={setDeleteSourceFiles}
             handleDelete={handleDelete}
@@ -167,8 +155,7 @@ export function MediaDetailModal({
 
 interface ViewModeProps {
   selectedMedia: MediaItem
-  deletePreview: DeletePreview | null
-  deleting: boolean
+  deletePreview: DeletePreviewReading | null
   deleteSourceFiles: boolean
   setDeleteSourceFiles: (value: boolean) => void
   handleDelete: () => void
@@ -179,101 +166,99 @@ interface ViewModeProps {
 function ViewMode({
   selectedMedia,
   deletePreview,
-  deleting,
   deleteSourceFiles,
   setDeleteSourceFiles,
   handleDelete,
   closeModal,
   extra
 }: ViewModeProps) {
+  const isSeries = selectedMedia.type === 'series'
+
   return (
     <>
-      <h3 style={{ margin: '0 0 20px', display: 'flex', alignItems: 'center', gap: 8 }}>
-        {selectedMedia.type === 'series' ? <Tv size={20} /> : <Film size={20} />}
+      <h3 id="media-detail-title" className={styles.title}>
+        {isSeries
+          ? <Tv size={20} className={styles.titleIcon} aria-hidden="true" />
+          : <Film size={20} className={styles.titleIcon} aria-hidden="true" />}
         {selectedMedia.title}
       </h3>
 
-      <div style={{ display: 'flex', gap: 16, marginBottom: 20 }}>
-        <div style={{ width: 100, height: 150, borderRadius: 8, overflow: 'hidden', background: 'rgba(0,0,0,0.3)', flexShrink: 0 }}>
+      <div className={styles.summary}>
+        <div className={styles.poster}>
           {selectedMedia.poster_url && !selectedMedia.poster_url.includes('placeholder') ? (
-            <TmdbImage src={selectedMedia.poster_url} kind="poster" sizes={IMAGE_SIZES.adminDetailPoster} alt={selectedMedia.title} width={100} height={150} style={{ objectFit: 'cover' }} />
+            <TmdbImage src={selectedMedia.poster_url} kind="poster" sizes={IMAGE_SIZES.adminDetailPoster} alt={selectedMedia.title} width={100} height={150} className={styles.posterImage} />
           ) : (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'rgba(255,255,255,0.2)' }}>
-              {selectedMedia.type === 'series' ? <Tv size={32} /> : <Film size={32} />}
+            <div className={styles.posterEmpty}>
+              {isSeries ? <Tv size={28} aria-hidden="true" /> : <Film size={28} aria-hidden="true" />}
             </div>
           )}
         </div>
 
-        <div style={{ fontSize: 13 }}>
-          <p style={{ margin: '0 0 6px', color: 'rgba(255,255,255,0.7)' }}>
-            <strong>Type :</strong> {selectedMedia.type === 'series' ? 'Série TV' : 'Film'}
-          </p>
+        <dl className={styles.facts}>
+          <dt>Type</dt>
+          <dd>{isSeries ? 'Série TV' : 'Film'}</dd>
           {selectedMedia.year && (
-            <p style={{ margin: '0 0 6px', color: 'rgba(255,255,255,0.7)' }}><strong>Année :</strong> {selectedMedia.year}</p>
+            <>
+              <dt>Année</dt>
+              <dd>{selectedMedia.year}</dd>
+            </>
           )}
           {selectedMedia.tmdb_id && (
-            <p style={{ margin: '0 0 6px', color: 'rgba(255,255,255,0.7)' }}><strong>TMDB ID :</strong> {selectedMedia.tmdb_id}</p>
+            <>
+              <dt>TMDB ID</dt>
+              <dd>{selectedMedia.tmdb_id}</dd>
+            </>
           )}
           {selectedMedia.trailer_url && (
-            <p style={{ margin: '0 0 6px', color: 'rgba(255,255,255,0.7)', wordBreak: 'break-all' }}>
-              <strong>Bande-annonce :</strong>{' '}
-              <a href={selectedMedia.trailer_url} target="_blank" rel="noopener noreferrer" style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11 }}>
-                {selectedMedia.trailer_url}
-              </a>
-            </p>
+            <>
+              <dt>Bande-annonce</dt>
+              <dd>
+                <a href={selectedMedia.trailer_url} target="_blank" rel="noopener noreferrer" className={styles.link}>
+                  {selectedMedia.trailer_url}
+                </a>
+              </dd>
+            </>
           )}
-          {selectedMedia.type === 'series' && deletePreview?.episodes !== undefined && (
-            <p style={{ margin: '0 0 6px', color: 'rgba(255,255,255,0.7)' }}><strong>Épisodes :</strong> {deletePreview.episodes}</p>
+          {isSeries && deletePreview?.episodes !== undefined && (
+            <>
+              <dt>Épisodes</dt>
+              <dd>{deletePreview.episodes}</dd>
+            </>
           )}
-        </div>
+        </dl>
       </div>
 
       {extra}
 
       {/* Zone de suppression */}
       {deletePreview && (
-        <div style={{ padding: 16, background: 'rgba(239, 68, 68, 0.1)', borderRadius: 8, border: '1px solid rgba(239, 68, 68, 0.2)', marginBottom: 16 }}>
-          <h4 style={{ margin: '0 0 12px', color: 'rgb(252, 165, 165)', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <AlertCircle size={16} /> Suppression
-          </h4>
-          <ul style={{ margin: '0 0 12px', paddingLeft: 20, color: 'rgba(255,255,255,0.7)', fontSize: 13 }}>
-            <li>{selectedMedia.type === 'series' ? `La série et ses ${deletePreview.episodes || 0} épisodes` : 'Le film'}</li>
-            {deletePreview.favorites > 0 && <li>{deletePreview.favorites} favoris</li>}
-            {deletePreview.playbackPositions > 0 && <li>{deletePreview.playbackPositions} positions de lecture</li>}
+        <section className={styles.deletion} aria-labelledby="media-detail-deletion">
+          <h4 id="media-detail-deletion" className={styles.deletionTitle}>Suppression</h4>
+          <ul className={styles.deletionList}>
+            <li>{isSeries ? `La série et ses ${countLabel(deletePreview.episodes || 0, 'épisode', 'épisodes')}` : 'Le film'}</li>
+            {deletePreview.favorites > 0 && <li>{countLabel(deletePreview.favorites, 'favori', 'favoris')}</li>}
+            {deletePreview.playbackPositions > 0 && (
+              <li>{countLabel(deletePreview.playbackPositions, 'position de lecture', 'positions de lecture')}</li>
+            )}
             {deletePreview.hasTranscoded && <li>Fichiers transcodés</li>}
           </ul>
 
           {deletePreview.hasSourceFiles && (
-            <label style={{
-              display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px',
-              background: deleteSourceFiles ? 'rgba(239, 68, 68, 0.3)' : 'rgba(0,0,0,0.2)',
-              borderRadius: 6, cursor: 'pointer', marginTop: 12,
-              border: deleteSourceFiles ? '1px solid rgba(239, 68, 68, 0.5)' : '1px solid transparent'
-            }}>
+            <label className={styles.check}>
               <input
                 type="checkbox"
                 checked={deleteSourceFiles}
                 onChange={(e) => setDeleteSourceFiles(e.target.checked)}
-                style={{ width: 18, height: 18 }}
               />
-              <div>
-                <span style={{ color: deleteSourceFiles ? '#ef4444' : 'rgba(255,255,255,0.7)', fontWeight: 500, fontSize: 13 }}>
-                  Supprimer aussi {deletePreview.sourceFilesCount} fichier(s) source du NAS
-                </span>
-                <p style={{ margin: '4px 0 0', fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>
-                  ⚠️ Action irréversible !
-                </p>
-              </div>
+              {sourceFilesLabel(deletePreview)}
             </label>
           )}
-        </div>
+        </section>
       )}
 
-      <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
-        <button className={styles.btnSecondary} onClick={closeModal}>Fermer</button>
-        <button className={styles.btnDanger} onClick={handleDelete} disabled={deleting}>
-          {deleting ? <><RefreshCw size={16} className={styles.spin} /> Suppression...</> : <><Trash2 size={16} /> Supprimer</>}
-        </button>
+      <div className={styles.actions}>
+        <button type="button" className={styles.button} onClick={closeModal}>Fermer</button>
+        <button type="button" className={styles.button} onClick={handleDelete}>Supprimer</button>
       </div>
     </>
   )
@@ -324,12 +309,13 @@ function EditMode({
 
   return (
     <>
-      <h3 style={{ margin: '0 0 20px' }}>Modifier les métadonnées</h3>
+      <h3 id="media-detail-title" className={styles.editTitle}>Modifier les métadonnées</h3>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div>
-          <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: 'rgba(255,255,255,0.6)' }}>Titre</label>
+      <div className={styles.form}>
+        <div className={styles.field}>
+          <label htmlFor="media-edit-title" className={styles.label}>Titre</label>
           <input
+            id="media-edit-title"
             type="text"
             value={editTitle}
             onChange={(e) => setEditTitle(e.target.value)}
@@ -338,10 +324,11 @@ function EditMode({
           />
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div>
-            <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: 'rgba(255,255,255,0.6)' }}>Année</label>
+        <div className={styles.pair}>
+          <div className={styles.field}>
+            <label htmlFor="media-edit-year" className={styles.label}>Année</label>
             <input
+              id="media-edit-year"
               type="number"
               value={editYear}
               onChange={(e) => setEditYear(e.target.value)}
@@ -349,33 +336,35 @@ function EditMode({
               placeholder="2024"
             />
           </div>
-          <div>
-            <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: 'rgba(255,255,255,0.6)' }}>TMDB ID</label>
-            <div style={{ display: 'flex', gap: 8 }}>
+          <div className={styles.field}>
+            <label htmlFor="media-edit-tmdb" className={styles.label}>TMDB ID</label>
+            <div className={styles.inline}>
               <input
+                id="media-edit-tmdb"
                 type="number"
                 value={editTmdbId}
                 onChange={(e) => setEditTmdbId(e.target.value)}
                 className={styles.input}
                 placeholder="12345"
-                style={{ flex: 1 }}
               />
               <button
+                type="button"
                 onClick={handleRefreshFromTmdb}
                 disabled={!editTmdbId || saving}
-                className={styles.btnIcon}
+                className={`${styles.button} ${styles.iconButton}`}
                 title="Importer depuis TMDB"
-                style={{ width: 40, height: 40 }}
+                aria-label="Importer depuis TMDB"
               >
-                <RotateCcw size={16} />
+                <RotateCcw size={16} aria-hidden="true" />
               </button>
             </div>
           </div>
         </div>
 
-        <div>
-          <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: 'rgba(255,255,255,0.6)' }}>URL de l&apos;affiche</label>
+        <div className={styles.field}>
+          <label htmlFor="media-edit-poster" className={styles.label}>URL de l&apos;affiche</label>
           <input
+            id="media-edit-poster"
             type="url"
             value={editPosterUrl}
             onChange={(e) => setEditPosterUrl(e.target.value)}
@@ -385,60 +374,40 @@ function EditMode({
         </div>
 
         {editPosterUrl && (
-          <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <div style={{ width: 100, height: 150, borderRadius: 8, overflow: 'hidden', background: 'rgba(0,0,0,0.3)' }}>
-              <TmdbImage src={editPosterUrl} kind="poster" sizes={IMAGE_SIZES.adminDetailPoster} alt="Aperçu" width={100} height={150} style={{ objectFit: 'cover' }} />
-            </div>
+          <div className={styles.preview}>
+            <TmdbImage src={editPosterUrl} kind="poster" sizes={IMAGE_SIZES.adminDetailPoster} alt="Aperçu" width={100} height={150} className={styles.posterImage} />
           </div>
         )}
 
         {/* Backdrop */}
-        <div>
-          <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: 'rgba(255,255,255,0.6)' }}>
-            Image de fond (backdrop)
-          </label>
+        <div className={styles.field}>
+          <span className={styles.label}>Image de fond</span>
           {editBackdropUrl ? (
-            <div style={{ borderRadius: 8, overflow: 'hidden', background: 'rgba(0,0,0,0.3)', position: 'relative' }}>
+            <div className={styles.backdrop}>
               <TmdbImage
                 src={editBackdropUrl}
                 kind="backdrop"
                 sizes={IMAGE_SIZES.adminBackdropPreview}
-                alt="Backdrop"
+                alt="Image de fond actuelle"
                 width={480}
                 height={270}
-                style={{ width: '100%', height: 'auto', display: 'block' }}
+                className={styles.backdropImage}
               />
-              <div style={{
-                position: 'absolute', bottom: 0, left: 0, right: 0,
-                padding: '8px 12px',
-                background: 'linear-gradient(transparent, rgba(0,0,0,0.8))',
-                display: 'flex', justifyContent: 'flex-end',
-              }}>
-                {editTmdbId && (
-                  <button
-                    onClick={() => setShowBackdropPicker(true)}
-                    className={styles.btnSecondary}
-                    style={{ fontSize: 12, padding: '4px 10px' }}
-                  >
-                    <ImageIcon size={12} style={{ marginRight: 4, verticalAlign: -1 }} />
+              {editTmdbId && (
+                <div className={styles.backdropBar}>
+                  <button type="button" onClick={() => setShowBackdropPicker(true)} className={styles.button}>
+                    <ImageIcon size={14} aria-hidden="true" />
                     Changer
                   </button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           ) : (
-            <div style={{
-              borderRadius: 8, background: 'rgba(255,255,255,0.03)', border: '1px dashed rgba(255,255,255,0.15)',
-              padding: '20px 16px', textAlign: 'center',
-            }}>
-              <ImageIcon size={24} style={{ color: 'rgba(255,255,255,0.2)', marginBottom: 8 }} />
-              <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,0.35)' }}>Aucun backdrop</p>
+            <div className={styles.backdropEmpty}>
+              <ImageIcon size={22} aria-hidden="true" />
+              <p>Aucune image de fond</p>
               {editTmdbId && (
-                <button
-                  onClick={() => setShowBackdropPicker(true)}
-                  className={styles.btnSecondary}
-                  style={{ fontSize: 12, padding: '4px 10px', marginTop: 8 }}
-                >
+                <button type="button" onClick={() => setShowBackdropPicker(true)} className={styles.button}>
                   Choisir sur TMDB
                 </button>
               )}
@@ -446,27 +415,27 @@ function EditMode({
           )}
         </div>
 
-        <div>
-          <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: 'rgba(255,255,255,0.6)' }}>
-            Bande-annonce YouTube
-          </label>
+        <div className={styles.field}>
+          <label htmlFor="media-edit-trailer" className={styles.label}>Bande-annonce YouTube</label>
           <input
+            id="media-edit-trailer"
             type="url"
             value={editTrailerUrl}
             onChange={(e) => setEditTrailerUrl(e.target.value)}
             className={styles.input}
             placeholder="https://www.youtube.com/watch?v=..."
+            aria-describedby="media-edit-trailer-help"
           />
-          <p style={{ margin: '6px 0 0', fontSize: 11, color: 'rgba(255,255,255,0.35)' }}>
+          <p id="media-edit-trailer-help" className={styles.help}>
             Vide = bande-annonce automatique depuis TMDB
           </p>
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 24 }}>
-        <button className={styles.btnSecondary} onClick={() => setModalMode('view')}>Annuler</button>
-        <button className={styles.btnPrimary} onClick={handleSaveEdit} disabled={saving}>
-          {saving ? <><RefreshCw size={16} className={styles.spin} /> Enregistrement...</> : <><Check size={16} /> Enregistrer</>}
+      <div className={styles.actions}>
+        <button type="button" className={styles.button} onClick={() => setModalMode('view')}>Annuler</button>
+        <button type="button" className={`${styles.button} ${styles.buttonFilled}`} onClick={handleSaveEdit} disabled={saving}>
+          {saving ? <><RefreshCw size={16} className={styles.spin} aria-hidden="true" /> Enregistrement...</> : 'Enregistrer'}
         </button>
       </div>
 

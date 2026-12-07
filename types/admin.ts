@@ -73,3 +73,37 @@ export interface LastWatched {
   /** ISO date of the position update or of the history line */
   at: string
 }
+
+// ============================================
+// MEDIATHEQUE
+// ============================================
+
+/**
+ * One catalogue entry as the Médiathèque detail window shows it
+ * (MediaDetailModal, useMediaEdit, useLibraryList).
+ */
+export interface MediaItem {
+  id: string
+  title: string
+  year?: number
+  poster_url?: string
+  backdrop_url?: string
+  filepath?: string
+  type: 'movie' | 'series'
+  episode_count?: number
+  tmdb_id?: number
+  overview?: string
+  trailer_url?: string
+}
+
+/** One TMDB search result as the poster window shows it (PosterEditModal, LibraryScreen) */
+export interface TMDBResult {
+  id: number
+  title: string
+  name?: string
+  release_date: string
+  first_air_date?: string
+  poster_path: string
+  overview: string
+  vote_average: number
+}

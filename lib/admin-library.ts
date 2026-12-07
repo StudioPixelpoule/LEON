@@ -79,7 +79,7 @@ export interface LibraryListAnswer {
 
 /**
  * A line of the list. Carries the fields of the former library item
- * (components/admin/hooks/useLibrarySearch MediaItem), so the existing detail
+ * (MediaItem in types/admin.ts), so the existing detail
  * and poster windows take it as it is.
  */
 export interface LibraryRow {

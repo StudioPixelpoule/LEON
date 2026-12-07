@@ -1,0 +1,169 @@
+/*
+ * Invitation form of the Personnes screen, on the tokens of
+ * components/admin/shell/adminTokens.module.css: a dark frame with a thin
+ * rule, framed fields, pill buttons, a Rouille pixel only in front of a
+ * refusal.
+ */
+
+.form {
+  padding: 20px 24px 24px;
+  background: var(--admin-surface);
+  border: var(--admin-hairline) solid var(--admin-rule-strong);
+  border-radius: var(--admin-radius-frame);
+}
+
+.title {
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: var(--admin-weight-medium);
+  color: var(--admin-ink);
+}
+
+.hint {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  row-gap: 8px;
+  min-width: 0;
+}
+
+.label {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--admin-grey);
+}
+
+.optional {
+  color: var(--admin-grey);
+}
+
+.input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--admin-bg);
+  border: var(--admin-hairline) solid var(--admin-stroke);
+  border-radius: var(--admin-radius-frame);
+  font: inherit;
+  font-size: 15px;
+  color: var(--admin-ink);
+}
+
+.input:disabled {
+  color: var(--admin-grey);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--admin-signal);
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  column-gap: 10px;
+  margin-top: 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-ink);
+}
+
+.pixel {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  margin-top: 7px;
+  background: var(--admin-signal);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  column-gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  background: transparent;
+  border: var(--admin-hairline) solid var(--admin-stroke);
+  border-radius: var(--admin-radius-pill);
+  font: inherit;
+  font-size: 14px;
+  color: var(--admin-ink);
+  text-align: center;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--admin-ink);
+}
+
+.button:disabled {
+  color: var(--admin-grey);
+  cursor: default;
+}
+
+.buttonFilled {
+  background: var(--admin-ink);
+  border-color: var(--admin-ink);
+  color: var(--admin-bg);
+}
+
+.buttonFilled:disabled {
+  background: var(--admin-grey);
+  border-color: var(--admin-grey);
+  color: var(--admin-bg);
+}
+
+.button:focus-visible,
+.input:focus-visible {
+  outline: 2px solid var(--admin-ink);
+  outline-offset: 2px;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+/* Phones: the two fields one above the other, the buttons across */
+@media (max-width: 599px) {
+  .form {
+    padding: 16px;
+  }
+
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .actions .button {
+    flex: 1 1 100%;
+  }
+}

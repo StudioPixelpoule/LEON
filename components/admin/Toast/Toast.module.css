@@ -1,0 +1,123 @@
+/*
+ * Admin messages (toasts), on the tokens of
+ * components/admin/shell/adminTokens.module.css: a dark frame with a thin
+ * rule, no shadow, no colour per type. A Rouille pixel marks only an error or
+ * a warning; a success or an information carries a white or grey one.
+ */
+
+.container {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  column-gap: 12px;
+  padding: 12px 4px 12px 16px;
+  background: var(--admin-surface);
+  border: var(--admin-hairline) solid var(--admin-rule-strong);
+  border-radius: var(--admin-radius-frame);
+  pointer-events: auto;
+  animation: enter 0.2s ease;
+}
+
+.leaving {
+  animation: leave 0.25s ease forwards;
+}
+
+.pixel {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  margin-top: 8px;
+  background: var(--admin-ink);
+}
+
+.signal .pixel {
+  background: var(--admin-signal);
+}
+
+.info .pixel {
+  background: var(--admin-grey);
+}
+
+.content {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.title {
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: var(--admin-weight-medium);
+  color: var(--admin-ink);
+  overflow-wrap: anywhere;
+}
+
+.message {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+  overflow-wrap: anywhere;
+}
+
+.close {
+  display: inline-flex;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px 0 -10px 0;
+  background: none;
+  border: none;
+  border-radius: var(--admin-radius-pill);
+  color: var(--admin-grey);
+  cursor: pointer;
+}
+
+.close:hover {
+  color: var(--admin-ink);
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--admin-ink);
+  outline-offset: -4px;
+}
+
+@keyframes enter {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes leave {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast,
+  .leaving {
+    animation: none;
+  }
+}
+
+/* Phones: across the top of the screen */
+@media (max-width: 599px) {
+  .container {
+    top: 12px;
+    right: 16px;
+    left: 16px;
+    width: auto;
+  }
+}

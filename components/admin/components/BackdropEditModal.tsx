@@ -4,7 +4,7 @@ import { useState, useCallback } from 'react'
 import TmdbImage from '@/components/TmdbImage/TmdbImage'
 import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import { X, RefreshCw, ImageIcon } from 'lucide-react'
-import styles from '@/app/admin/admin.module.css'
+import styles from './BackdropEditModal.module.css'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -27,6 +27,11 @@ interface BackdropEditModalProps {
 }
 
 // ─── Composant ───────────────────────────────────────────────────────────────
+
+/**
+ * Background image choice of the Fiche ("Modifier" tab): the current image
+ * and the TMDB images of the media; choosing one hands its address back.
+ */
 
 export function BackdropEditModal({
   tmdbId,
@@ -64,115 +69,89 @@ export function BackdropEditModal({
   }
 
   const hasCurrentBackdrop = currentBackdropUrl && !currentBackdropUrl.includes('placeholder')
+  const count = `${backdrops.length} image${backdrops.length !== 1 ? 's' : ''} disponible${backdrops.length !== 1 ? 's' : ''} sur TMDB`
 
   return (
-    <div className={styles.modal} onClick={onClose}>
+    <div className={styles.overlay} onClick={onClose}>
       <div
-        className={styles.modalContent}
+        className={styles.window}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="backdrop-window-title"
         onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: 800 }}
       >
-        <button className={styles.modalClose} onClick={onClose}>
-          <X size={20} />
+        <button type="button" className={styles.close} onClick={onClose} aria-label="Fermer le choix d'image">
+          <X size={18} aria-hidden="true" />
         </button>
 
-        <h3 style={{ margin: '0 0 8px', fontSize: 18 }}>Choisir le backdrop</h3>
-        <p style={{ margin: '0 0 20px', fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>
-          {title} — {backdrops.length} image{backdrops.length !== 1 ? 's' : ''} disponible{backdrops.length !== 1 ? 's' : ''} sur TMDB
-        </p>
+        <h3 id="backdrop-window-title" className={styles.title}>Choisir l&apos;image de fond</h3>
+        <p className={styles.subtitle}>{title} — {count}</p>
 
-        {/* Backdrop actuel */}
+        {/* Image actuelle */}
         {hasCurrentBackdrop && (
-          <div style={{ marginBottom: 20 }}>
-            <p style={{ margin: '0 0 8px', fontSize: 12, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: 1 }}>
-              Actuel
-            </p>
-            <div style={{ borderRadius: 8, overflow: 'hidden', border: '2px solid rgba(255,255,255,0.2)', maxWidth: 400 }}>
+          <>
+            <p className={styles.label}>Image actuelle</p>
+            <div className={styles.current}>
               <TmdbImage
                 src={currentBackdropUrl!}
                 kind="backdrop"
                 sizes={IMAGE_SIZES.adminBackdropPreview}
-                alt="Backdrop actuel"
+                alt="Image de fond actuelle"
                 width={400}
                 height={225}
-                style={{ width: '100%', height: 'auto', display: 'block' }}
+                className={styles.image}
               />
             </div>
-          </div>
+          </>
         )}
 
         {/* Grille de sélection */}
         {loading ? (
-          <div style={{ textAlign: 'center', padding: 60 }}>
-            <RefreshCw size={28} className={styles.spin} style={{ color: 'rgba(255,255,255,0.4)' }} />
-            <p style={{ margin: '12px 0 0', fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>
-              Chargement des images TMDB...
-            </p>
+          <div className={styles.placeholder} role="status">
+            <RefreshCw size={24} className={styles.spin} aria-hidden="true" />
+            <p>Chargement des images TMDB...</p>
           </div>
         ) : backdrops.length > 0 ? (
           <>
-            <p style={{ margin: '0 0 12px', fontSize: 12, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: 1 }}>
-              Choisir un nouveau backdrop
-            </p>
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(240, 1fr))',
-              gap: 12,
-              maxHeight: 420,
-              overflowY: 'auto',
-              paddingRight: 4,
-            }}>
+            <p className={styles.label}>Choisir une autre image</p>
+            <ul className={styles.choices}>
               {backdrops.map((backdrop, index) => {
                 const isSelected = backdrop.url === currentBackdropUrl
                 return (
-                  <div
-                    key={index}
-                    onClick={() => {
-                      if (!isSelected) onSelect(backdrop.url)
-                    }}
-                    style={{
-                      cursor: isSelected ? 'default' : 'pointer',
-                      borderRadius: 8,
-                      overflow: 'hidden',
-                      border: isSelected
-                        ? '2px solid white'
-                        : '2px solid transparent',
-                      opacity: isSelected ? 0.5 : 1,
-                      transition: 'all 0.15s',
-                      background: 'rgba(255,255,255,0.03)',
-                    }}
-                    onMouseEnter={(e) => {
-                      if (!isSelected) e.currentTarget.style.border = '2px solid rgba(255,255,255,0.4)'
-                    }}
-                    onMouseLeave={(e) => {
-                      if (!isSelected) e.currentTarget.style.border = '2px solid transparent'
-                    }}
-                  >
-                    <TmdbImage
-                      src={backdrop.thumbnail!}
-                      kind="backdrop"
-                      sizes={IMAGE_SIZES.adminBackdropChoice}
-                      alt={`Backdrop ${index + 1}`}
-                      width={400}
-                      height={225}
-                      style={{ width: '100%', height: 'auto', display: 'block' }}
-                    />
-                    <div style={{ padding: '6px 8px', display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>
-                      <span>{backdrop.width}x{backdrop.height}</span>
-                      {backdrop.language && <span>{backdrop.language.toUpperCase()}</span>}
-                      {isSelected && <span style={{ color: 'white', fontWeight: 600 }}>Actuel</span>}
-                    </div>
-                  </div>
+                  <li key={index}>
+                    <button
+                      type="button"
+                      className={styles.choice}
+                      disabled={isSelected}
+                      aria-label={isSelected ? `Image ${index + 1}, actuelle` : `Image ${index + 1}`}
+                      onClick={() => {
+                        if (!isSelected) onSelect(backdrop.url)
+                      }}
+                    >
+                      <TmdbImage
+                        src={backdrop.thumbnail!}
+                        kind="backdrop"
+                        sizes={IMAGE_SIZES.adminBackdropChoice}
+                        alt=""
+                        width={400}
+                        height={225}
+                        className={styles.image}
+                      />
+                      <span className={styles.choiceMeta}>
+                        <span>{backdrop.width}×{backdrop.height}</span>
+                        {backdrop.language && <span>{backdrop.language.toUpperCase()}</span>}
+                        {isSelected && <span className={styles.choiceCurrent}>Actuelle</span>}
+                      </span>
+                    </button>
+                  </li>
                 )
               })}
-            </div>
+            </ul>
           </>
         ) : (
-          <div style={{ textAlign: 'center', padding: 60 }}>
-            <ImageIcon size={32} style={{ color: 'rgba(255,255,255,0.2)' }} />
-            <p style={{ margin: '12px 0 0', fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>
-              Aucun backdrop disponible sur TMDB
-            </p>
+          <div className={styles.placeholder}>
+            <ImageIcon size={28} aria-hidden="true" />
+            <p>Aucune image de fond disponible sur TMDB</p>
           </div>
         )}
       </div>
