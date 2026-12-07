@@ -1,0 +1,227 @@
+/*
+ * "Générique" section of a series' detail window (ADMIN-4C). Same rules as
+ * the Médiathèque list, on the tokens of
+ * components/admin/shell/adminTokens.module.css: thin rules, pill buttons,
+ * underlined text actions, confirmation inside the window.
+ */
+
+.section {
+  margin: 0 0 20px;
+  padding-top: 16px;
+  border-top: var(--admin-hairline) solid var(--admin-rule-strong);
+}
+
+.title {
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: var(--admin-weight-medium);
+  color: var(--admin-ink);
+}
+
+.help {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+.note {
+  padding: 12px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.lines {
+  margin-top: 8px;
+  list-style: none;
+}
+
+.line {
+  border-bottom: var(--admin-hairline) solid var(--admin-rule);
+}
+
+.lineMain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 48px;
+}
+
+.label {
+  flex: 0 0 120px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--admin-ink);
+}
+
+.value,
+.valueSoft {
+  flex: 1 1 auto;
+  font-size: 14px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.value {
+  color: var(--admin-ink);
+}
+
+.valueSoft {
+  color: var(--admin-grey);
+}
+
+.actions {
+  display: flex;
+  margin-left: auto;
+}
+
+.actions .textButton:last-child {
+  padding-right: 0;
+}
+
+.textButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  background: none;
+  border: none;
+  border-radius: var(--admin-radius-frame);
+  font: inherit;
+  font-size: 13px;
+  color: var(--admin-grey);
+  text-decoration: underline;
+  text-decoration-thickness: var(--admin-hairline);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.textButton:hover:not(:disabled) {
+  color: var(--admin-ink);
+}
+
+.textButton:disabled {
+  text-decoration: none;
+  cursor: default;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  background: transparent;
+  border: var(--admin-hairline) solid var(--admin-stroke);
+  border-radius: var(--admin-radius-pill);
+  font: inherit;
+  font-size: 14px;
+  color: var(--admin-ink);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--admin-ink);
+}
+
+.button:disabled {
+  color: var(--admin-grey);
+  cursor: default;
+}
+
+.button:focus-visible,
+.textButton:focus-visible,
+.input:focus-visible {
+  outline: 2px solid var(--admin-ink);
+  outline-offset: 2px;
+}
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 16px;
+}
+
+.field {
+  display: flex;
+}
+
+.input {
+  width: 96px;
+  min-height: 44px;
+  padding: 0 14px;
+  background: transparent;
+  border: var(--admin-hairline) solid var(--admin-stroke);
+  border-radius: var(--admin-radius-pill);
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--admin-ink);
+  text-align: center;
+}
+
+.input::placeholder {
+  color: var(--admin-grey);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--admin-signal);
+}
+
+.error {
+  flex-basis: 100%;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-ink);
+}
+
+.confirm {
+  padding: 4px 0 16px;
+}
+
+.confirmText {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--admin-ink);
+}
+
+.confirmActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+@media (max-width: 599px) {
+  .label {
+    flex-basis: 100%;
+    padding-top: 12px;
+  }
+
+  .lineMain {
+    min-height: 0;
+  }
+
+  .actions {
+    margin-left: -8px;
+    flex-basis: 100%;
+  }
+}

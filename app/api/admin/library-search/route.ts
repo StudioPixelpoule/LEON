@@ -13,6 +13,10 @@
  * - each row carries its conversion state (database flag, conversion in
  *   progress read from the transcoding service) and, for a film, the date
  *   its conversion ended when the end marker gives it.
+ * Read-only additions of ADMIN-4C: `poster=missing` keeps the rows without a
+ * poster (rule of the former Affiches screen, lib/admin-library.ts), and the
+ * answer carries `missingPosters`, how many films (or series) of the
+ * catalogue have no poster, whatever the search (null when it cannot be read).
  * Without `view=list` the answer is the former one, unchanged.
  * 
  * ⚠️ Route admin - Authentification requise
@@ -25,6 +29,8 @@ import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
 import { createSupabaseAdmin } from '@/lib/supabase'
 import { findTranscodedDir } from '@/lib/transcoded-dir'
 import {
+  MISSING_POSTER_FILTER,
+  MISSING_POSTER_PARAM,
   PEOPLE_CAST_LIMIT,
   PEOPLE_MATCH_LIMIT,
   directorName,
@@ -126,15 +132,38 @@ async function idsByPerson(find: () => Promise<string[]>): Promise<string[] | nu
   }
 }
 
-async function listMovies(supabase: Supabase, query: string, offset: number, limit: number): Promise<LibraryListAnswer> {
+/** What a list request asks for */
+interface ListRequest {
+  query: string
+  offset: number
+  limit: number
+  /** Only the rows without a poster */
+  missingOnly: boolean
+}
+
+/** How many rows of a count reading match, null when it failed */
+function countOf(answer: { count: number | null; error: { message: string } | null }, what: string): number | null {
+  if (answer.error) {
+    console.warn(`[LIBRARY-SEARCH] ${what} unavailable:`, answer.error.message)
+    return null
+  }
+  return answer.count ?? null
+}
+
+async function listMovies(supabase: Supabase, { query, offset, limit, missingOnly }: ListRequest): Promise<LibraryListAnswer> {
   const people = query ? await idsByPerson(() => moviesByPerson(supabase, query)) : []
   let request = supabase
     .from('media')
     .select('id, title, year, poster_url, pcloud_fileid, tmdb_id, created_at, is_transcoded', { count: 'exact' })
+  // Two `or` filters are both applied (PostgREST joins them with AND)
+  if (missingOnly) request = request.or(MISSING_POSTER_FILTER)
   request = query
     ? request.or(searchFilter(query, people ?? [])).order('title').order('id')
     : request.order('created_at', { ascending: false, nullsFirst: false }).order('id')
-  const { data, count, error } = await request.range(offset, offset + limit - 1)
+  const [{ data, count, error }, missing] = await Promise.all([
+    request.range(offset, offset + limit - 1),
+    supabase.from('media').select('id', { count: 'exact', head: true }).or(MISSING_POSTER_FILTER),
+  ])
   if (error) throw new Error(error.message)
 
   const converting = await convertingFilepaths()
@@ -150,18 +179,28 @@ async function listMovies(supabase: Supabase, query: string, offset: number, lim
     }
   }))
 
-  return { success: true, results: { movies, series: [] }, total: count ?? movies.length, peopleSearched: people !== null }
+  return {
+    success: true,
+    results: { movies, series: [] },
+    total: count ?? movies.length,
+    peopleSearched: people !== null,
+    missingPosters: countOf(missing, 'Films without a poster'),
+  }
 }
 
-async function listSeries(supabase: Supabase, query: string, offset: number, limit: number): Promise<LibraryListAnswer> {
+async function listSeries(supabase: Supabase, { query, offset, limit, missingOnly }: ListRequest): Promise<LibraryListAnswer> {
   const people = query ? await idsByPerson(() => seriesByPerson(supabase, query)) : []
   let request = supabase
     .from('series')
     .select('id, title, first_air_date, poster_url, tmdb_id, created_at, episodes(count)', { count: 'exact' })
+  if (missingOnly) request = request.or(MISSING_POSTER_FILTER)
   request = query
     ? request.or(searchFilter(query, people ?? [])).order('title').order('id')
     : request.order('created_at', { ascending: false, nullsFirst: false }).order('id')
-  const { data, count, error } = await request.range(offset, offset + limit - 1)
+  const [{ data, count, error }, missing] = await Promise.all([
+    request.range(offset, offset + limit - 1),
+    supabase.from('series').select('id', { count: 'exact', head: true }).or(MISSING_POSTER_FILTER),
+  ])
   if (error) throw new Error(error.message)
 
   const rows = (data ?? []) as unknown as Array<Omit<LibrarySeriesAnswer, 'episode_count' | 'converted_episodes' | 'conversion'> & { episodes: { count: number }[] | null }>
@@ -198,7 +237,13 @@ async function listSeries(supabase: Supabase, query: string, offset: number, lim
     }
   })
 
-  return { success: true, results: { movies: [], series }, total: count ?? series.length, peopleSearched: people !== null }
+  return {
+    success: true,
+    results: { movies: [], series },
+    total: count ?? series.length,
+    peopleSearched: people !== null,
+    missingPosters: countOf(missing, 'Series without a poster'),
+  }
 }
 
 export async function GET(request: NextRequest) {
@@ -213,11 +258,16 @@ export async function GET(request: NextRequest) {
 
     if (searchParams.get('view') === 'list') {
       const { offset, limit } = parseSlice(searchParams.get('offset'), searchParams.get('limit'))
-      const listQuery = effectiveQuery(searchParams.get('q') ?? '')
+      const listRequest: ListRequest = {
+        query: effectiveQuery(searchParams.get('q') ?? ''),
+        offset,
+        limit,
+        missingOnly: searchParams.get('poster') === MISSING_POSTER_PARAM,
+      }
       const listSupabase = createSupabaseAdmin()
       const answer = searchParams.get('type') === 'series'
-        ? await listSeries(listSupabase, listQuery, offset, limit)
-        : await listMovies(listSupabase, listQuery, offset, limit)
+        ? await listSeries(listSupabase, listRequest)
+        : await listMovies(listSupabase, listRequest)
       return NextResponse.json(answer, { headers: { 'Cache-Control': 'no-store' } })
     }
 

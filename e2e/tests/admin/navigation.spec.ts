@@ -1,5 +1,7 @@
 /**
  * E2E: the admin shell navigation (four entries, temporary sub-tabs, address).
+ * The Médiathèque has no sub-tabs left (ADMIN-4C): its former addresses are
+ * checked in library-finish.spec.ts.
  *
  * Only reads: every screen is opened, nothing is clicked inside the views.
  * The dashboard links (« À suivre ») are checked in dashboard.spec.ts.
@@ -42,14 +44,8 @@ const ENTRIES: { entry: string; screens: ScreenCheck[] }[] = [
   },
   {
     entry: 'Médiathèque',
-    screens: [
-      // The list (ADMIN-4A) opens on its title-sentence: the entry title is kept for screen readers
-      { tab: 'Bibliothèque', url: /\/admin\?vue=mediatheque&onglet=bibliotheque$/, heading: 'Médiathèque', region: 'Liste des films', hiddenTitle: true },
-      { tab: 'Affiches', url: /\/admin\?vue=mediatheque&onglet=affiches$/, heading: 'Gestion des affiches' },
-      { tab: 'Génériques', url: /\/admin\?vue=mediatheque&onglet=generiques$/, heading: 'Paramètres des génériques' },
-      { tab: 'Demandes', url: /\/admin\?vue=mediatheque&onglet=demandes$/, heading: 'Demandes' },
-      { tab: 'Scanner', url: /\/admin\?vue=mediatheque&onglet=scanner$/, heading: 'Scanner les médias' },
-    ],
+    // The list opens on its title-sentence: its own title is for screen readers (ADMIN-4C: no sub-tabs)
+    screens: [{ tab: null, url: /\/admin\?vue=mediatheque$/, heading: 'Médiathèque', region: 'Liste des films', hiddenTitle: true }],
   },
   {
     entry: 'Transcodage',
@@ -107,6 +103,11 @@ test.describe('Navigation admin', () => {
       // Only one entry is announced as the current one
       await expect(menu(page).locator('[aria-current="page"]')).toHaveCount(1)
 
+      // Only an entry with sub-tabs shows them
+      const sections = page.getByRole('navigation', { name: `Sections de ${entry}` })
+      if (screens.some((screen) => screen.tab)) await expect(sections).toBeVisible()
+      else await expect(sections).toHaveCount(0)
+
       for (const screen of screens) {
         if (screen.tab) {
           await subTab(page, entry, screen.tab).click()
@@ -124,25 +125,27 @@ test.describe('Navigation admin', () => {
   })
 
   test('une adresse avec vue et onglet ouvre le bon ecran, y compris apres rechargement', async ({ page }) => {
-    await openAdmin(page, '/admin?vue=mediatheque&onglet=affiches')
-    const affiches: ScreenCheck = { tab: 'Affiches', url: /\/admin\?vue=mediatheque&onglet=affiches$/, heading: 'Gestion des affiches' }
-
-    await expectScreen(page, affiches)
-    await expect(menuEntry(page, 'Médiathèque')).toHaveAttribute('aria-current', 'page')
-    await expect(subTab(page, 'Médiathèque', 'Affiches')).toHaveAttribute('aria-current', 'page')
-
-    await page.reload()
-    await expectScreen(page, affiches)
-    await expect(subTab(page, 'Médiathèque', 'Affiches')).toHaveAttribute('aria-current', 'page')
-
     await openAdmin(page, '/admin?vue=personnes&onglet=activite')
-    await expectScreen(page, { tab: 'Activité', url: /\/admin\?vue=personnes&onglet=activite$/, heading: 'Activité' })
+    const activite: ScreenCheck = { tab: 'Activité', url: /\/admin\?vue=personnes&onglet=activite$/, heading: 'Activité' }
+
+    await expectScreen(page, activite)
     await expect(menuEntry(page, 'Personnes')).toHaveAttribute('aria-current', 'page')
     await expect(subTab(page, 'Personnes', 'Activité')).toHaveAttribute('aria-current', 'page')
+
+    await page.reload()
+    await expectScreen(page, activite)
+    await expect(subTab(page, 'Personnes', 'Activité')).toHaveAttribute('aria-current', 'page')
+
+    const mediatheque: ScreenCheck = { tab: null, url: /\/admin\?vue=mediatheque$/, heading: 'Médiathèque', region: 'Liste des films', hiddenTitle: true }
+    await openAdmin(page, '/admin?vue=mediatheque')
+    await expectScreen(page, mediatheque)
+    await expect(menuEntry(page, 'Médiathèque')).toHaveAttribute('aria-current', 'page')
+    await page.reload()
+    await expectScreen(page, mediatheque)
   })
 
   test('une valeur inconnue retombe sur le Tableau de bord', async ({ page }) => {
-    for (const address of ['/admin?vue=statistiques', '/admin?vue=mediatheque&onglet=inconnu']) {
+    for (const address of ['/admin?vue=statistiques', '/admin?vue=mediatheque&onglet=inconnu', '/admin?vue=transcodage&onglet=affiches']) {
       await openAdmin(page, address)
       await expectScreen(page, { tab: null, url: /\/admin$/, heading: 'Tableau de bord' })
       await expect(menuEntry(page, 'Tableau de bord')).toHaveAttribute('aria-current', 'page')
@@ -184,7 +187,8 @@ test.describe('Navigation admin', () => {
     test.use({ viewport: { width: 390, height: 844 } })
 
     test('le menu passe au-dessus du contenu et ne deborde pas', async ({ page }) => {
-      await openAdmin(page, '/admin?vue=mediatheque&onglet=bibliotheque')
+      // Personnes is the entry that still has sub-tabs (the Médiathèque has none since ADMIN-4C)
+      await openAdmin(page, '/admin?vue=personnes&onglet=utilisateurs')
       await expect(menuEntry(page, 'Personnes')).toBeVisible()
 
       const menuBox = await menu(page).boundingBox()
@@ -197,9 +201,9 @@ test.describe('Navigation admin', () => {
       // Every entry and every sub-tab fits within the screen width
       const links = [
         ...(await menu(page).getByRole('link').all()),
-        ...(await page.getByRole('navigation', { name: 'Sections de Médiathèque' }).getByRole('link').all()),
+        ...(await page.getByRole('navigation', { name: 'Sections de Personnes' }).getByRole('link').all()),
       ]
-      expect(links).toHaveLength(9)
+      expect(links).toHaveLength(6)
 
       // The way back to the site and the sign-out stay reachable (not clicked)
       const column = page.getByRole('complementary')

@@ -2,8 +2,11 @@
 /**
  * Admin Médiathèque list (ADMIN-4A): the list and its figures, slices,
  * search, Films / Séries, the deletion confirmed inside the page, the
- * existing detail and poster windows, scan and import. Every route is
- * answered by a stubbed fetch: no media is ever deleted, imported or scanned.
+ * existing detail and poster windows, scan and import. ADMIN-4C: the
+ * "Sans affiche" filter, the "Rarement utile" line (films whose file
+ * disappeared, confirmed inside the page) and the "Générique" section of a
+ * series' detail window. Every route is answered by a stubbed fetch: no media
+ * is ever deleted, imported or scanned.
  */
 
 import { describe, it, expect, afterEach, vi } from 'vitest'
@@ -30,8 +33,8 @@ function series(id: string, title: string, extra: Partial<LibrarySeriesAnswer> =
   }
 }
 
-function answer(movies: LibraryMovieAnswer[], total: number, seriesRows: LibrarySeriesAnswer[] = []): LibraryListAnswer {
-  return { success: true, results: { movies, series: seriesRows }, total, peopleSearched: true }
+function answer(movies: LibraryMovieAnswer[], total: number, seriesRows: LibrarySeriesAnswer[] = [], missingPosters?: number): LibraryListAnswer {
+  return { success: true, results: { movies, series: seriesRows }, total, peopleSearched: true, ...(missingPosters === undefined ? {} : { missingPosters }) }
 }
 
 const DUNE = movie('m1', 'Dune : Deuxième partie', { converted_at: `${new Date().getFullYear()}-12-04T12:00:00Z` })
@@ -126,8 +129,10 @@ describe('list', () => {
     expect(within(rowOf('Heat')).getByText('En attente de conversion')).toBeTruthy()
 
     expect(within(listRegion()).getByText('3 films affichés sur 522.')).toBeTruthy()
-    // The credits of a series are not set on its detail window yet (ADMIN-4C)
-    expect(screen.queryByText(/générique/i)).toBeNull()
+    // The former Génériques sub-tab is now on the detail window of a series (ADMIN-4C)
+    expect(within(listRegion()).getByText("Le générique d'une série se règle sur sa fiche.")).toBeTruthy()
+    // The screen has its own title for screen readers, the shell no longer gives one
+    expect(screen.getByRole('heading', { level: 1, name: 'Médiathèque' })).toBeTruthy()
 
     // No search typed: the first slice of the most recent films, asked once
     expect(routes.lists()).toHaveLength(1)
@@ -434,5 +439,218 @@ describe('scan and import', () => {
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Fermer' }))
     expect(screen.queryByRole('region', { name: 'Ajouter un film' })).toBeNull()
+  })
+})
+
+describe('Sans affiche (ADMIN-4C)', () => {
+  const WITH_POSTER = movie('m4', 'Le Parrain', { poster_url: '/parrain.jpg', tmdb_id: 238 })
+
+  it('shows how many films have no poster, and keeps only them when pressed', async () => {
+    const routes = stubRoutes((call) => call.url.searchParams.get('poster') === 'missing'
+      ? answer([HEAT, ZOOTOPIE], 12, [], 12)
+      : answer([DUNE, WITH_POSTER], 522, [], 12))
+    renderScreen()
+    await screen.findByText('2 films affichés sur 522.')
+
+    const missing = screen.getByRole('button', { name: 'Sans affiche (12)' })
+    expect(missing.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(missing)
+    expect(missing.getAttribute('aria-pressed')).toBe('true')
+
+    expect(await screen.findByText('2 films affichés sur 12 sans affiche.')).toBeTruthy()
+    expect(screen.getAllByRole('rowheader').map((header) => header.textContent)).toEqual(['Heat', 'Zootopie 2'])
+    expect(Object.fromEntries(routes.lists().at(-1)!.url.searchParams)).toEqual({
+      view: 'list', type: 'movie', offset: '0', limit: '50', poster: 'missing',
+    })
+
+    // Pressed again: the whole list comes back
+    fireEvent.click(missing)
+    expect(await screen.findByText('2 films affichés sur 522.')).toBeTruthy()
+    expect(routes.lists().at(-1)!.url.searchParams.has('poster')).toBe(false)
+    expect(routes.writes()).toHaveLength(0)
+  })
+
+  it('applies to the series too, with their own count, and keeps the search', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const routes = stubRoutes((call) => {
+      const params = call.url.searchParams
+      if (params.get('type') === 'series') return answer([], 1, [series('s1', 'Dark', { poster_url: null })], 3)
+      return answer([HEAT], 12, [], 12)
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 12.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sans affiche (12)' }))
+    await screen.findByText('1 film affiché sur 12 sans affiche.')
+    fireEvent.click(screen.getByRole('button', { name: 'Séries' }))
+    expect(await screen.findByRole('button', { name: 'Sans affiche (3)' })).toBeTruthy()
+    expect(routes.lists().at(-1)!.url.searchParams.get('type')).toBe('series')
+    expect(routes.lists().at(-1)!.url.searchParams.get('poster')).toBe('missing')
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Rechercher' }), { target: { value: 'dark' } })
+    vi.advanceTimersByTime(SEARCH_DELAY_MS)
+    await waitFor(() => expect(routes.lists().at(-1)!.url.searchParams.get('q')).toBe('dark'))
+    expect(routes.lists().at(-1)!.url.searchParams.get('poster')).toBe('missing')
+  })
+
+  it('says when every film has a poster', async () => {
+    stubRoutes((call) => call.url.searchParams.get('poster') === 'missing'
+      ? answer([], 0, [], 0)
+      : answer([WITH_POSTER], 522, [], 0))
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sans affiche (0)' }))
+    expect(await screen.findByText('Tous les films ont une affiche.')).toBeTruthy()
+  })
+
+  it('shows the label without a number while the count is unknown', async () => {
+    stubRoutes(() => answer([DUNE], 522))
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+    expect(screen.getByRole('button', { name: 'Sans affiche' })).toBeTruthy()
+  })
+
+  it('takes a film out of the filtered list once its poster is chosen, and the count follows', async () => {
+    const routes = stubRoutes(() => answer([HEAT, ZOOTOPIE], 12, [], 12), {
+      'GET /api/admin/search-tmdb': () => ({ results: [{ id: 949, title: 'Heat (TMDB)', release_date: '1995-12-15', poster_path: null, overview: '', vote_average: 8 }] }),
+      'PATCH /api/admin/update-media-info': () => ({ success: true, media: { id: 'm3', title: 'Heat', year: 1995, poster_url: '/heat.jpg', tmdb_id: 949 } }),
+    })
+    const { addToast } = renderScreen()
+    await screen.findByText('2 films affichés sur 12.')
+    fireEvent.click(screen.getByRole('button', { name: 'Sans affiche (12)' }))
+    await screen.findByText('2 films affichés sur 12 sans affiche.')
+
+    // The "Affiche" of the line: the same window and the same routes as the former Affiches screen
+    fireEvent.click(within(rowOf('Heat')).getByRole('button', { name: 'Affiche' }))
+    fireEvent.change(screen.getByPlaceholderText('Titre du film...'), { target: { value: 'heat' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Rechercher' }))
+    fireEvent.click(await screen.findByText('Heat (TMDB)'))
+    await waitFor(() => expect(routes.to('PATCH', '/api/admin/update-media-info')).toHaveLength(1))
+    expect(routes.to('PATCH', '/api/admin/update-media-info')[0].body).toEqual({ id: 'm3', type: 'movie', tmdb_id: 949, refreshFromTmdb: true })
+
+    expect(await screen.findByText('1 film affiché sur 11 sans affiche.')).toBeTruthy()
+    expect(screen.queryByRole('rowheader', { name: 'Heat' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Sans affiche (11)' })).toBeTruthy()
+    expect(addToast).toHaveBeenCalledWith('success', 'Affiche mise à jour', 'Les métadonnées ont été synchronisées avec TMDB')
+  })
+})
+
+describe('Rarement utile (ADMIN-4C)', () => {
+  const SIMULATION = {
+    success: true,
+    dryRun: true,
+    result: { checked: 522, missing: 2, deleted: 0, errors: 0, details: [{ title: 'Heat' }, { title: 'Ronin' }] },
+  }
+
+  function rarely() {
+    return screen.getByRole('region', { name: 'Rarement utile' })
+  }
+
+  it('previews the films whose file disappeared, inside the page, and removes nothing when cancelled', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm')
+    const routes = stubRoutes(() => answer([DUNE], 522), {
+      'GET /api/admin/cleanup-missing': () => SIMULATION,
+      'POST /api/admin/cleanup-missing': () => ({ success: true, result: { checked: 522, missing: 2, deleted: 2, errors: 0 } }),
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    const trigger = within(rarely()).getByRole('button', { name: 'Retirer les films disparus' })
+    fireEvent.click(trigger)
+    const question = within(rarely()).getByRole('group', { name: 'Confirmer le retrait des films disparus' })
+    expect(within(question).getByText("Recherche des films dont le fichier n'existe plus…")).toBeTruthy()
+
+    expect(await within(question).findByText("Retirer de LEON les 2 films dont le fichier n'existe plus sur le NAS ?")).toBeTruthy()
+    expect(within(question).getByText("« Heat » et « Ronin ». Leur fiche est retirée du catalogue ; aucun fichier n'est touché.")).toBeTruthy()
+    // The simulation is the GET of the route: nothing removed by reading it
+    expect(routes.to('GET', '/api/admin/cleanup-missing')).toHaveLength(1)
+    expect(within(question).getByRole('button', { name: 'Annuler' })).toBe(document.activeElement)
+
+    fireEvent.click(within(question).getByRole('button', { name: 'Annuler' }))
+    expect(within(rarely()).queryByRole('group')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    expect(routes.to('POST', '/api/admin/cleanup-missing')).toHaveLength(0)
+    expect(confirmSpy).not.toHaveBeenCalled()
+  })
+
+  it('removes them through the existing route once confirmed, then reads the list and the figures again', async () => {
+    const routes = stubRoutes(() => answer([DUNE], 522), {
+      'GET /api/admin/cleanup-missing': () => SIMULATION,
+      'POST /api/admin/cleanup-missing': () => ({ success: true, result: { checked: 522, missing: 2, deleted: 2, errors: 0 } }),
+    })
+    const { onCatalogChange } = renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+    const listsBefore = routes.lists().length
+
+    fireEvent.click(within(rarely()).getByRole('button', { name: 'Retirer les films disparus' }))
+    fireEvent.click(await within(rarely()).findByRole('button', { name: 'Retirer 2 films' }))
+
+    expect(await within(rarely()).findByText('Nettoyage terminé : 2 films retirés.')).toBeTruthy()
+    expect(routes.to('POST', '/api/admin/cleanup-missing')).toHaveLength(1)
+    expect(routes.to('POST', '/api/admin/cleanup-missing')[0].url.search).toBe('')
+    expect(within(rarely()).queryByRole('group')).toBeNull()
+    expect(onCatalogChange).toHaveBeenCalled()
+    await waitFor(() => expect(routes.lists().length).toBe(listsBefore + 1))
+  })
+
+  it('offers nothing to remove when no file disappeared', async () => {
+    const routes = stubRoutes(() => answer([DUNE], 522), {
+      'GET /api/admin/cleanup-missing': () => ({ success: true, dryRun: true, result: { checked: 522, missing: 0, deleted: 0, errors: 0, details: [] } }),
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(within(rarely()).getByRole('button', { name: 'Retirer les films disparus' }))
+    expect(await within(rarely()).findByText('Aucun film disparu : tous les fichiers sont sur le NAS (522 films vérifiés). Rien à retirer.')).toBeTruthy()
+    expect(within(rarely()).queryByRole('button', { name: /^Retirer \d/ })).toBeNull()
+    fireEvent.click(within(rarely()).getByRole('button', { name: 'Fermer' }))
+    expect(routes.to('POST', '/api/admin/cleanup-missing')).toHaveLength(0)
+  })
+
+  it('removes nothing when the preview is unavailable', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const routes = stubRoutes(() => answer([DUNE], 522), {
+      'GET /api/admin/cleanup-missing': () => { throw new Error('down') },
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(within(rarely()).getByRole('button', { name: 'Retirer les films disparus' }))
+    expect(await within(rarely()).findByText('La recherche des films disparus est indisponible : rien ne sera retiré. Réessayez dans un instant.')).toBeTruthy()
+    expect(within(rarely()).queryByRole('button', { name: /^Retirer \d/ })).toBeNull()
+    expect(routes.to('POST', '/api/admin/cleanup-missing')).toHaveLength(0)
+  })
+})
+
+describe('Générique on the detail window (ADMIN-4C)', () => {
+  it('shows the "Générique" section on the detail window of a series, not of a film', async () => {
+    const routes = stubRoutes((call) => call.url.searchParams.get('type') === 'series'
+      ? answer([], 1, [series('s1', 'Dark')])
+      : answer([DUNE], 522), {
+      'GET /api/admin/credits-settings': () => ({ success: true, settings: [{ show_name: 'Dark', season_number: null, credits_duration: 90 }] }),
+      'GET /api/series/s1': () => ({ success: true, serie: { seasons: [{ season: 1 }, { season: 2 }] } }),
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(within(rowOf('Dune : Deuxième partie')).getByRole('button', { name: 'Fiche' }))
+    await screen.findByRole('button', { name: 'Détails' })
+    expect(screen.queryByRole('region', { name: 'Générique' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Séries' }))
+    await screen.findByText('1 série affichée sur 1.')
+    fireEvent.click(within(rowOf('Dark')).getByRole('button', { name: 'Fiche' }))
+
+    const credits = await screen.findByRole('region', { name: 'Générique' })
+    const lines = await within(credits).findAllByRole('listitem')
+    expect(lines.map((line) => line.textContent)).toEqual([
+      'Toute la série1:30ModifierRetirer',
+      'Saison 11:30, comme la sérieRégler',
+      'Saison 21:30, comme la sérieRégler',
+    ])
+    expect(routes.to('GET', '/api/admin/credits-settings')[0].url.searchParams.get('show_name')).toBe('Dark')
+    expect(routes.writes()).toHaveLength(0)
   })
 })

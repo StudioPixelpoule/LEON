@@ -17,7 +17,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAdminToast } from '@/components/admin/Toast/Toast'
 import { useLibraryRequests } from '@/components/admin/hooks/useLibraryRequests'
-import { REQUESTS_ANCHOR } from '@/lib/admin-overview-text'
+import { REQUESTS_ANCHOR } from '@/lib/admin-navigation'
 import {
   NO_PROCESSED,
   REFUSE_DETAIL,
@@ -53,6 +53,11 @@ interface Note {
 
 const PROCESSED_ID = 'library-requests-processed'
 
+/** True when the address asks for the requests section */
+function openedOnRequests(location: Pick<Location, 'hash' | 'search'>): boolean {
+  return location.hash === `#${REQUESTS_ANCHOR}` || new URLSearchParams(location.search).get('onglet') === REQUESTS_ANCHOR
+}
+
 export function LibraryRequests({ onRequestsChange }: LibraryRequestsProps) {
   const { addToast } = useAdminToast()
   const requests = useLibraryRequests()
@@ -67,10 +72,11 @@ export function LibraryRequests({ onRequestsChange }: LibraryRequestsProps) {
   const returnFocusTo = useRef<string | null>(null)
   const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Opened from the dashboard (#demandes): the heading takes the focus, once the address is final
+  // Opened from the dashboard (#demandes) or from the former Demandes sub-tab
+  // (onglet=demandes, rewritten to #demandes): the heading takes the focus
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      if (window.location.hash === `#${REQUESTS_ANCHOR}`) headingRef.current?.focus()
+      if (openedOnRequests(window.location)) headingRef.current?.focus()
     })
     return () => cancelAnimationFrame(frame)
   }, [])

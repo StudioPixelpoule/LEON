@@ -1,11 +1,21 @@
 /**
  * Tests E2E : Scan des medias (admin)
+ *
+ * The former Scanner sub-tab is gone (ADMIN-4C): « Scanner les dossiers » sits
+ * at the top of the Médiathèque, the clean-up of films whose file disappeared
+ * in its « Rarement utile » line. Nothing is ever clicked that would scan or
+ * remove: library.spec.ts and library-finish.spec.ts try those actions with
+ * their requests answered by the test.
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import path from 'path'
 
 const ADMIN_STATE = path.resolve(__dirname, '../../.auth/admin.json')
+
+function main(page: Page) {
+  return page.getByRole('main')
+}
 
 test.describe('Scan admin', () => {
   test.use({ storageState: ADMIN_STATE })
@@ -21,44 +31,24 @@ test.describe('Scan admin', () => {
       )
     }
 
-    // Naviguer vers Mediatheque, sous-onglet Scanner
+    // Naviguer vers Mediatheque : l'ecran s'ouvre directement
     await page.getByRole('navigation', { name: 'Administration' })
       .getByRole('link', { name: 'Médiathèque', exact: true }).click()
-    const scanTab = page.getByRole('navigation', { name: 'Sections de Médiathèque' })
-      .getByRole('link', { name: 'Scanner', exact: true })
-    await scanTab.click()
-    await page.waitForTimeout(1_000)
+    await expect(page).toHaveURL(/\/admin\?vue=mediatheque$/)
   })
 
-  test('bouton scanner les films present', async ({ page }) => {
-    const scanFilmsBtn = page.getByRole('button', { name: /scanner.*film|scan.*movie/i }).first()
-    // Alternative
-    const altBtn = page.locator('button').filter({ hasText: /scanner|scan/i }).first()
-
-    const btn = await scanFilmsBtn.isVisible().catch(() => false) ? scanFilmsBtn : altBtn
-    await expect(btn).toBeVisible({ timeout: 10_000 })
+  test('bouton scanner les dossiers (films et series) present', async ({ page }) => {
+    const scan = main(page).getByRole('button', { name: 'Scanner les dossiers', exact: true })
+    await expect(scan).toBeVisible({ timeout: 10_000 })
+    await expect(scan).toBeEnabled()
   })
 
-  test('bouton scanner les series present', async ({ page }) => {
-    const scanSeriesBtn = page.getByRole('button', { name: /scanner.*séri|scan.*series/i }).first()
-    const altBtn = page.locator('button').filter({ hasText: /série|series/i }).first()
-
-    const btn = await scanSeriesBtn.isVisible().catch(() => false) ? scanSeriesBtn : altBtn
-    if (await btn.isVisible({ timeout: 5_000 }).catch(() => false)) {
-      await expect(btn).toBeVisible()
-    }
-  })
-
-  test('lancement d\'un scan affiche la progression', async ({ page }) => {
-    // On ne lance pas vraiment le scan (action destructive potentielle)
-    // On verifie juste que l'interface est fonctionnelle
-    const scanBtn = page.locator('button').filter({ hasText: /scanner|scan/i }).first()
-
-    if (await scanBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
-      // Verifier que le bouton est cliquable (pas desactive)
-      const isDisabled = await scanBtn.isDisabled()
-      // Le bouton existe et est dans un etat coherent
-      expect(typeof isDisabled).toBe('boolean')
-    }
+  test('le nettoyage des films disparus est dans « Rarement utile »', async ({ page }) => {
+    const rarely = main(page).getByRole('region', { name: 'Rarement utile', exact: true })
+    await expect(rarely).toBeVisible({ timeout: 10_000 })
+    const cleanup = rarely.getByRole('button', { name: 'Retirer les films disparus', exact: true })
+    await expect(cleanup).toBeVisible()
+    // Closed until asked: nothing is previewed or removed by opening the screen
+    await expect(cleanup).toHaveAttribute('aria-expanded', 'false')
   })
 })

@@ -577,3 +577,8 @@
 - Pourquoi : « Ajouter un film » ne fait que rattacher une fiche à un fichier déjà présent ; Lionel veut pouvoir ajouter un film de n'importe où. Un film pèse plusieurs Go et Cloudflare limite chaque envoi à environ 100 Mo : il faut un envoi en morceaux.
 - Écartée : garder seulement la copie par le Finder.
 - Prise par : Lionel (option B).
+
+## 2026-12-07 : demandes de films dans la Médiathèque (ADMIN-4B)
+- Décision : « Refuser » garde la demande avec le statut refusé (jamais supprimée depuis l'écran) et dit que la personne n'est pas prévenue ; « Marquer comme ajouté » se défait pendant 8 secondes ; une demande traitée peut être remise en attente ; la section reste visible sur une ligne grise quand elle est vide ; la route signale les comptes de test sans transmettre les adresses.
+- Pourquoi : aucune action de l'écran n'efface l'historique des demandes, et le lien du tableau de bord doit toujours trouver la section.
+- Prise par : session AO, acceptée par l'orchestration.

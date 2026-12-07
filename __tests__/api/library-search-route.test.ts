@@ -3,7 +3,8 @@
  * but an administrator; lists the most recent titles without a search, the
  * matches by title or by person with one; cuts slices; gives each row its
  * conversion state; writes nothing. Without view=list the former answer is
- * unchanged.
+ * unchanged. ADMIN-4C: counts the rows without a poster and keeps only them
+ * with poster=missing.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -12,6 +13,7 @@ import { NextRequest } from 'next/server'
 interface Recorded {
   table: string
   columns: string
+  /** The `or` filters, joined by " & " when there are several (all applied) */
   or: string | null
   orders: string[]
   range: [number, number] | null
@@ -21,6 +23,9 @@ interface Recorded {
 const state = vi.hoisted(() => ({
   auth: 'admin' as 'admin' | 'anonymous',
   queries: [] as Recorded[],
+  /** Count readings (head: true), kept apart from the readings of rows */
+  counts: [] as Recorded[],
+  countAnswer: (_query: Recorded): { count?: number | null; error?: { message: string } | null } => ({ count: 0 }),
   writes: [] as string[],
   answer: (_query: Recorded): { data?: unknown; count?: number; error?: { message: string } | null } => ({ data: [] }),
   activeJobs: [] as Array<{ filepath: string }>,
@@ -30,9 +35,10 @@ const state = vi.hoisted(() => ({
 
 function query(table: string) {
   const recorded: Recorded = { table, columns: '', or: null, orders: [], range: null, filters: [] }
+  let head = false
   const builder = {
-    select: (columns: string) => { recorded.columns = columns; return builder },
-    or: (filter: string) => { recorded.or = filter; return builder },
+    select: (columns: string, options?: { head?: boolean }) => { recorded.columns = columns; head = options?.head === true; return builder },
+    or: (filter: string) => { recorded.or = recorded.or === null ? filter : `${recorded.or} & ${filter}`; return builder },
     order: (column: string, options?: { ascending?: boolean }) => {
       recorded.orders.push(options?.ascending === false ? `${column} desc` : column)
       return builder
@@ -46,6 +52,11 @@ function query(table: string) {
     upsert: () => { state.writes.push(table); return builder },
     delete: () => { state.writes.push(table); return builder },
     then: <T>(resolve: (value: unknown) => T) => {
+      if (head) {
+        state.counts.push(recorded)
+        const answer = state.countAnswer(recorded)
+        return Promise.resolve({ data: null, count: answer.count ?? null, error: answer.error ?? null }).then(resolve)
+      }
       state.queries.push(recorded)
       const answer = state.answer(recorded)
       return Promise.resolve({ data: answer.data ?? [], count: answer.count ?? null, error: answer.error ?? null }).then(resolve)
@@ -110,6 +121,8 @@ describe('GET /api/admin/library-search', () => {
   beforeEach(() => {
     state.auth = 'admin'
     state.queries = []
+    state.counts = []
+    state.countAnswer = () => ({ count: 0 })
     state.writes = []
     state.answer = () => ({ data: [] })
     state.activeJobs = []
@@ -295,5 +308,59 @@ describe('GET /api/admin/library-search', () => {
     expect(body.results.series[0].conversion).toBe('converting')
     expect(state.queries.find((recorded) => recorded.table === 'series' && !isPeopleQuery(recorded))?.or)
       .toBe(`title.ilike."%erickson%",original_title.ilike."%erickson%",id.in.(${ID_B})`)
+  })
+
+  describe('without a poster (ADMIN-4C)', () => {
+    const MISSING = 'poster_url.is.null,poster_url.eq."",poster_url.like.*placeholder*,tmdb_id.is.null,tmdb_id.eq.0'
+
+    it('counts the films without a poster, whatever the search, and writes nothing', async () => {
+      state.countAnswer = (recorded) => recorded.table === 'media' ? { count: 12 } : { count: 99 }
+      state.answer = () => ({ count: 1, data: [movie(ID_A, 'Dune')] })
+
+      const body = await (await call('view=list&type=movie&q=dune')).json()
+      expect(body.missingPosters).toBe(12)
+      expect(state.counts).toHaveLength(1)
+      expect(state.counts[0]).toMatchObject({ table: 'media', columns: 'id', or: MISSING })
+      // The search does not narrow the count
+      expect(state.counts[0].or).not.toContain('dune')
+      expect(state.writes).toEqual([])
+    })
+
+    it('counts the series without a poster', async () => {
+      state.countAnswer = (recorded) => recorded.table === 'series' ? { count: 3 } : { count: 99 }
+      const body = await (await call('view=list&type=series')).json()
+      expect(body.missingPosters).toBe(3)
+      expect(state.counts[0]).toMatchObject({ table: 'series', or: MISSING })
+    })
+
+    it('answers null when the count cannot be read, and still lists', async () => {
+      state.countAnswer = () => ({ error: { message: 'timeout' } })
+      state.answer = () => ({ count: 1, data: [movie(ID_A, 'Dune')] })
+      const body = await (await call('view=list&type=movie')).json()
+      expect(body.missingPosters).toBeNull()
+      expect(body.results.movies).toHaveLength(1)
+    })
+
+    it('keeps only the rows without a poster with poster=missing', async () => {
+      await call('view=list&type=movie&poster=missing')
+      expect(state.queries[0].or).toBe(MISSING)
+      expect(state.queries[0].orders).toEqual(['created_at desc', 'id'])
+
+      await call('view=list&type=series&poster=missing')
+      expect(state.queries.find((recorded) => recorded.table === 'series')?.or).toBe(MISSING)
+    })
+
+    it('applies both the poster rule and the search', async () => {
+      state.answer = (recorded) => isPeopleQuery(recorded) ? { data: [] } : { count: 0, data: [] }
+      await call('view=list&type=movie&poster=missing&q=dune')
+      const list = state.queries.find((recorded) => !isPeopleQuery(recorded))
+      expect(list?.or).toBe(`${MISSING} & title.ilike."%dune%",original_title.ilike."%dune%"`)
+      expect(list?.orders).toEqual(['title', 'id'])
+    })
+
+    it('ignores any other value of poster', async () => {
+      await call('view=list&type=movie&poster=yes')
+      expect(state.queries[0].or).toBeNull()
+    })
   })
 })

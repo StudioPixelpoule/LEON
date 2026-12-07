@@ -2,7 +2,8 @@
  * LEON admin: the shell with four entries (components/admin/shell) and the
  * views placed inside it. The entry and sub-tab shown are read from the
  * address (/admin?vue=…&onglet=…, see lib/admin-navigation.ts), so a reload or
- * a link comes back to the same screen.
+ * a link comes back to the same screen. The Médiathèque has no sub-tabs any
+ * more: its former addresses are rewritten to /admin?vue=mediatheque.
  *
  * The dashboard (OverviewView) and the shell (queue counter, version) read
  * one route, GET /api/admin/overview, through useAdminOverview. On the
@@ -18,23 +19,22 @@
 import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 
-import { adminHref, adminViewFor, resolveAdminLocation } from '@/lib/admin-navigation'
+import { adminHref, adminViewFor, resolveAdminLocation, rewrittenAddress } from '@/lib/admin-navigation'
 import { AdminShell } from '@/components/admin/shell/AdminShell'
 import { useAdminOverview } from '@/components/admin/hooks/useAdminOverview'
 
 // Toasts
 import { useToast, ToastContainer, ToastContext } from '@/components/admin/Toast/Toast'
 
-// Admin views (the former DashboardView, StatsView, TranscodeView and LibraryView are no longer reachable; removed by ADMIN-6)
+// Admin views. No longer reachable, removed by ADMIN-6: the former DashboardView,
+// StatsView, TranscodeView and LibraryView, and the former Médiathèque sub-tabs
+// (ScanView, PostersView, CreditsSettingsView, RequestsView), whose functions
+// are now in LibraryScreen and its detail window (ADMIN-4C).
 import { OverviewView } from '@/components/admin/views/OverviewView'
-import { ScanView } from '@/components/admin/views/ScanView'
 import { LibraryScreen } from '@/components/admin/views/LibraryScreen'
-import { PostersView } from '@/components/admin/views/PostersView'
-import { CreditsSettingsView } from '@/components/admin/views/CreditsSettingsView'
 import { TranscodeScreen } from '@/components/admin/views/TranscodeScreen'
 import { ActivityView } from '@/components/admin/views/ActivityView'
 import { UsersView } from '@/components/admin/views/UsersView'
-import { RequestsView } from '@/components/admin/views/RequestsView'
 
 export default function AdminPage() {
   // useSearchParams needs a Suspense boundary for the production build
@@ -48,7 +48,7 @@ export default function AdminPage() {
 function AdminPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { location, canonical } = resolveAdminLocation(searchParams)
+  const { location, canonical, anchor } = resolveAdminLocation(searchParams)
   const view = adminViewFor(location)
   const href = adminHref(location)
 
@@ -65,10 +65,11 @@ function AdminPageContent() {
     ? screenQueueSize
     : overview?.transcode?.queueSize ?? null
 
-  // An unknown or incomplete address is rewritten to the screen actually shown
+  // An unknown, incomplete or former address is rewritten to the screen
+  // actually shown, keeping its anchor (#demandes)
   useEffect(() => {
-    if (!canonical) router.replace(href, { scroll: false })
-  }, [canonical, href, router])
+    if (!canonical) router.replace(rewrittenAddress(href, window.location.hash, anchor), { scroll: false })
+  }, [canonical, href, anchor, router])
 
   return (
     <ToastContext.Provider value={{ addToast }}>
@@ -80,14 +81,10 @@ function AdminPageContent() {
         build={overview?.build ?? null}
       >
         {view === 'dashboard' && <OverviewView overview={overview} failed={failed} />}
-        {view === 'scan' && <ScanView />}
         {view === 'library' && <LibraryScreen catalog={overview?.catalog ?? null} onCatalogChange={refreshOverview} onRequestsChange={refreshOverview} />}
-        {view === 'posters' && <PostersView />}
-        {view === 'credits' && <CreditsSettingsView />}
         {view === 'transcode' && <TranscodeScreen onQueueSizeChange={setScreenQueueSize} />}
         {view === 'activity' && <ActivityView />}
         {view === 'users' && <UsersView />}
-        {view === 'requests' && <RequestsView />}
       </AdminShell>
     </ToastContext.Provider>
   )

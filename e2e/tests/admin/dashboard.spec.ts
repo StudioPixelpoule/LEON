@@ -98,7 +98,7 @@ test.describe('Tableau de bord', () => {
     const items = region(page, 'À suivre').getByRole('listitem')
     await expect(items).toHaveCount(3)
     await items.filter({ hasText: '1 demande de film en attente' }).getByRole('link', { name: 'Ouvrir la médiathèque' }).click()
-    await expect(page).toHaveURL(/\/admin\?vue=mediatheque&onglet=bibliotheque#demandes$/)
+    await expect(page).toHaveURL(/\/admin\?vue=mediatheque#demandes$/)
 
     await page.goBack()
     await expect(items).toHaveCount(3)

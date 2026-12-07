@@ -12,7 +12,9 @@
  * - a series is "converting" when one of its episodes is, "converted" when it
  *   has episodes and none awaits its conversion, "pending" otherwise;
  * - the date of a conversion is only shown when it is known (the end marker
- *   the conversion writes); nothing is guessed.
+ *   the conversion writes); nothing is guessed;
+ * - a film or a series is "without a poster" by the rule of the former
+ *   Affiches screen: no poster, a placeholder poster, or no TMDB id (ADMIN-4C).
  */
 
 import { countLabel, formatCount } from '@/lib/admin-overview-text'
@@ -69,6 +71,8 @@ export interface LibraryListAnswer {
   total: number
   /** False when the names of people could not be searched (title only) */
   peopleSearched: boolean
+  /** Films (or series) of the catalogue without a poster, whatever the search; null when unknown (ADMIN-4C) */
+  missingPosters?: number | null
 }
 
 // ─── Row of the screen ──────────────────────────────────────────────────────
@@ -187,22 +191,34 @@ export function catalogSentence(catalog: CatalogReading): string {
   return `${countLabel(catalog.films, 'film', 'films')}, ${countLabel(catalog.series, 'série', 'séries')} et ${countLabel(catalog.episodes, 'épisode', 'épisodes')}.`
 }
 
-/** "6 films affichés sur 522." */
-export function shownSentence(kind: LibraryKind, shown: number, total: number): string {
+/** "6 films affichés sur 522.", "3 films affichés sur 12 sans affiche." */
+export function shownSentence(kind: LibraryKind, shown: number, total: number, missingOnly = false): string {
+  const of = `sur ${formatCount(total)}${missingOnly ? ' sans affiche' : ''}.`
   if (kind === 'movie') {
-    return `${countLabel(shown, 'film affiché', 'films affichés')} sur ${formatCount(total)}.`
+    return `${countLabel(shown, 'film affiché', 'films affichés')} ${of}`
   }
-  return `${countLabel(shown, 'série affichée', 'séries affichées')} sur ${formatCount(total)}.`
+  return `${countLabel(shown, 'série affichée', 'séries affichées')} ${of}`
 }
 
 /** Line shown instead of the list when it is empty */
-export function emptySentence(kind: LibraryKind, query: string): string {
+export function emptySentence(kind: LibraryKind, query: string, missingOnly = false): string {
   const found = query.trim()
+  if (missingOnly) {
+    if (found) {
+      return kind === 'movie'
+        ? `Aucun film sans affiche ne correspond à « ${found} ».`
+        : `Aucune série sans affiche ne correspond à « ${found} ».`
+    }
+    return kind === 'movie' ? 'Tous les films ont une affiche.' : 'Toutes les séries ont une affiche.'
+  }
   if (found) {
     return kind === 'movie' ? `Aucun film ne correspond à « ${found} ».` : `Aucune série ne correspond à « ${found} ».`
   }
   return kind === 'movie' ? 'Aucun film pour le moment.' : 'Aucune série pour le moment.'
 }
+
+/** Line under the list: the former Génériques sub-tab is now in the detail window of a series */
+export const CREDITS_HINT = "Le générique d'une série se règle sur sa fiche."
 
 /** The text typed, as sent to the route: empty under the minimum length */
 export function effectiveQuery(typed: string): string {
@@ -219,6 +235,34 @@ export function hasMore(shown: number, total: number): boolean {
 export function appendRows(shown: LibraryRow[], slice: LibraryRow[]): LibraryRow[] {
   const known = new Set(shown.map((row) => row.id))
   return [...shown, ...slice.filter((row) => !known.has(row.id))]
+}
+
+// ─── Without a poster (ADMIN-4C) ────────────────────────────────────────────
+
+/** Value of the `poster` parameter of the list route that keeps the rows without a poster */
+export const MISSING_POSTER_PARAM = 'missing'
+
+/**
+ * The rule of the former Affiches screen ("À valider", needsPosterValidation
+ * in components/admin/hooks/usePostersData): no poster, a placeholder poster,
+ * or no TMDB id.
+ */
+export function lacksPoster(item: { poster_url?: string | null; tmdb_id?: number | null }): boolean {
+  return !item.poster_url || item.poster_url.includes('placeholder') || !item.tmdb_id
+}
+
+/** The same rule as a PostgREST `or` filter, for the list route */
+export const MISSING_POSTER_FILTER = [
+  'poster_url.is.null',
+  'poster_url.eq.""',
+  'poster_url.like.*placeholder*',
+  'tmdb_id.is.null',
+  'tmdb_id.eq.0',
+].join(',')
+
+/** "Sans affiche (12)", "Sans affiche" while the count is unknown */
+export function missingPostersLabel(count: number | null | undefined): string {
+  return typeof count === 'number' ? `Sans affiche (${formatCount(count)})` : 'Sans affiche'
 }
 
 // ─── Deletion ───────────────────────────────────────────────────────────────
@@ -296,6 +340,81 @@ export function scanSentence(outcome: ScanOutcome): string {
 export function scanProgressSentence(progress: { processedSeries: number; totalSeries: number } | null): string {
   if (!progress || progress.totalSeries <= 0) return 'Scan en cours…'
   return `Scan en cours, séries : ${formatCount(progress.processedSeries)} sur ${formatCount(progress.totalSeries)}.`
+}
+
+// ─── Films whose file disappeared ("Rarement utile", ADMIN-4C) ──────────────
+
+/** What GET (simulation) and POST /api/admin/cleanup-missing answer */
+export interface MissingFilesAnswer {
+  success?: boolean
+  result?: {
+    checked?: number
+    missing?: number
+    deleted?: number
+    errors?: number
+    details?: Array<{ title: string }>
+  }
+}
+
+/** Titles named in the confirmation; the others are counted */
+export const MISSING_TITLES_SHOWN = 5
+
+export const MISSING_FILES_ACTION = 'Retirer les films disparus'
+export const MISSING_FILES_LOOKING = "Recherche des films dont le fichier n'existe plus…"
+export const MISSING_FILES_UNAVAILABLE =
+  'La recherche des films disparus est indisponible : rien ne sera retiré. Réessayez dans un instant.'
+
+/** Number of films the simulation would remove, null when it gave no usable answer */
+export function missingFilesCount(answer: MissingFilesAnswer | null): number | null {
+  if (!answer?.success || typeof answer.result?.missing !== 'number') return null
+  return answer.result.missing
+}
+
+/** "« Dune », « Heat » et 3 autres" */
+export function missingTitles(details: Array<{ title: string }>, shown = MISSING_TITLES_SHOWN): string {
+  const titles = details.slice(0, shown).map((detail) => `« ${detail.title} »`)
+  const others = details.length - titles.length
+  if (others > 0) return `${titles.join(', ')} et ${countLabel(others, 'autre', 'autres')}`
+  return joinList(titles)
+}
+
+/** Question of the confirmation, from the simulation of the existing route */
+export function missingFilesQuestion(answer: MissingFilesAnswer): string {
+  const missing = missingFilesCount(answer) ?? 0
+  if (missing === 0) {
+    const checked = answer.result?.checked ?? 0
+    return `Aucun film disparu : tous les fichiers sont sur le NAS (${countLabel(checked, 'film vérifié', 'films vérifiés')}). Rien à retirer.`
+  }
+  const which = missing === 1
+    ? "le film dont le fichier n'existe plus"
+    : `les ${formatCount(missing)} films dont le fichier n'existe plus`
+  return `Retirer de LEON ${which} sur le NAS ?`
+}
+
+/** What goes, by name, and what is not touched */
+export function missingFilesDetail(answer: MissingFilesAnswer): string {
+  const details = answer.result?.details ?? []
+  const titles = details.length > 0 ? `${missingTitles(details)}. ` : ''
+  return `${titles}Leur fiche est retirée du catalogue ; aucun fichier n'est touché.`
+}
+
+/** Label of the button that confirms */
+export function missingFilesConfirmLabel(missing: number): string {
+  return `Retirer ${countLabel(missing, 'film', 'films')}`
+}
+
+/** "Nettoyage terminé : 3 films retirés." */
+export function missingFilesOutcome(answer: MissingFilesAnswer | null): string {
+  if (!answer?.success || !answer.result) return "Le nettoyage a échoué : rien n'a été retiré."
+  const deleted = answer.result.deleted ?? 0
+  const errors = answer.result.errors ?? 0
+  const done = deleted === 0
+    ? 'Nettoyage terminé : aucun film retiré.'
+    : `Nettoyage terminé : ${countLabel(deleted, 'film retiré', 'films retirés')}.`
+  if (errors === 0) return done
+  return errors === 1
+    ? `${done} 1 film n'a pas pu être retiré.`
+    : `${done} ${formatCount(errors)} films n'ont pas pu être retirés.`
 }
 
 // ─── Search by person ───────────────────────────────────────────────────────

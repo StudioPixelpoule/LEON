@@ -107,7 +107,7 @@ export function AdminShell({ location, queueSize = null, build = null, children 
         <div className={styles.contentInner}>
           {section.tabs.length > 0 && (
             <header className={styles.pageHeader}>
-              <h1 className={activeTab?.ownHeadline ? styles.visuallyHidden : styles.pageTitle}>{section.label}</h1>
+              <h1 className={styles.pageTitle}>{section.label}</h1>
               <nav aria-label={`Sections de ${section.label}`}>
                 <ul className={styles.tabList}>
                   {section.tabs.map((tab) => (
