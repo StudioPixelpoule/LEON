@@ -353,4 +353,14 @@
     white-space: normal;
     text-align: left;
   }
+
+  /* One action per line, aligned on the label */
+  .rarely {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .rarely > .textButton {
+    padding-left: 0;
+  }
 }
