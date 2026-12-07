@@ -78,14 +78,12 @@ test.describe('Acces admin - administrateur', () => {
       )
     }
 
-    // Open Mediatheque, then Personnes and its Activite sub-tab
+    // Open Mediatheque, then Personnes (a single screen since ADMIN-5)
     const menu = page.getByRole('navigation', { name: 'Administration' })
     await menu.getByRole('link', { name: 'Médiathèque', exact: true }).click()
     await expect(page).toHaveURL(/\/admin\?vue=mediatheque$/)
     await menu.getByRole('link', { name: 'Personnes', exact: true }).click()
-    const subTabs = page.getByRole('navigation', { name: 'Sections de Personnes' })
-    await subTabs.getByRole('link', { name: 'Activité', exact: true }).click()
-    await expect(page).toHaveURL(/\/admin\?vue=personnes&onglet=activite$/)
+    await expect(page).toHaveURL(/\/admin\?vue=personnes$/)
 
     // Pas de crash
     await expect(page.locator('body')).toBeVisible()

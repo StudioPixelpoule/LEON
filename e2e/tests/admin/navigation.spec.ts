@@ -1,7 +1,8 @@
 /**
- * E2E: the admin shell navigation (four entries, temporary sub-tabs, address).
- * The Médiathèque has no sub-tabs left (ADMIN-4C): its former addresses are
- * checked in library-finish.spec.ts.
+ * E2E: the admin shell navigation (four entries, address).
+ * No entry has sub-tabs left: the former addresses of the Médiathèque
+ * (ADMIN-4C) are checked in library-finish.spec.ts, those of Personnes
+ * (ADMIN-5) in people.spec.ts.
  *
  * Only reads: every screen is opened, nothing is clicked inside the views.
  * The dashboard links (« À suivre ») are checked in dashboard.spec.ts.
@@ -53,10 +54,8 @@ const ENTRIES: { entry: string; screens: ScreenCheck[] }[] = [
   },
   {
     entry: 'Personnes',
-    screens: [
-      { tab: 'Utilisateurs', url: /\/admin\?vue=personnes&onglet=utilisateurs$/, heading: /^Utilisateurs( \(\d+\))?$/ },
-      { tab: 'Activité', url: /\/admin\?vue=personnes&onglet=activite$/, heading: 'Activité' },
-    ],
+    // A single screen since ADMIN-5, opening on its title-sentence
+    screens: [{ tab: null, url: /\/admin\?vue=personnes$/, heading: 'Personnes', region: 'Liste des personnes', hiddenTitle: true }],
   },
 ]
 
@@ -124,17 +123,15 @@ test.describe('Navigation admin', () => {
     await expect(menu(page).getByText('Statistiques')).toHaveCount(0)
   })
 
-  test('une adresse avec vue et onglet ouvre le bon ecran, y compris apres rechargement', async ({ page }) => {
-    await openAdmin(page, '/admin?vue=personnes&onglet=activite')
-    const activite: ScreenCheck = { tab: 'Activité', url: /\/admin\?vue=personnes&onglet=activite$/, heading: 'Activité' }
+  test('une adresse ouvre le bon ecran, y compris apres rechargement', async ({ page }) => {
+    await openAdmin(page, '/admin?vue=personnes')
+    const personnes: ScreenCheck = { tab: null, url: /\/admin\?vue=personnes$/, heading: 'Personnes', region: 'Liste des personnes', hiddenTitle: true }
 
-    await expectScreen(page, activite)
+    await expectScreen(page, personnes)
     await expect(menuEntry(page, 'Personnes')).toHaveAttribute('aria-current', 'page')
-    await expect(subTab(page, 'Personnes', 'Activité')).toHaveAttribute('aria-current', 'page')
 
     await page.reload()
-    await expectScreen(page, activite)
-    await expect(subTab(page, 'Personnes', 'Activité')).toHaveAttribute('aria-current', 'page')
+    await expectScreen(page, personnes)
 
     const mediatheque: ScreenCheck = { tab: null, url: /\/admin\?vue=mediatheque$/, heading: 'Médiathèque', region: 'Liste des films', hiddenTitle: true }
     await openAdmin(page, '/admin?vue=mediatheque')
@@ -187,8 +184,7 @@ test.describe('Navigation admin', () => {
     test.use({ viewport: { width: 390, height: 844 } })
 
     test('le menu passe au-dessus du contenu et ne deborde pas', async ({ page }) => {
-      // Personnes is the entry that still has sub-tabs (the Médiathèque has none since ADMIN-4C)
-      await openAdmin(page, '/admin?vue=personnes&onglet=utilisateurs')
+      await openAdmin(page, '/admin?vue=personnes')
       await expect(menuEntry(page, 'Personnes')).toBeVisible()
 
       const menuBox = await menu(page).boundingBox()
@@ -198,12 +194,9 @@ test.describe('Navigation admin', () => {
       // The menu sits above the content
       expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(mainBox!.y)
 
-      // Every entry and every sub-tab fits within the screen width
-      const links = [
-        ...(await menu(page).getByRole('link').all()),
-        ...(await page.getByRole('navigation', { name: 'Sections de Personnes' }).getByRole('link').all()),
-      ]
-      expect(links).toHaveLength(6)
+      // Every entry fits within the screen width (no entry has sub-tabs since ADMIN-5)
+      const links = await menu(page).getByRole('link').all()
+      expect(links).toHaveLength(4)
 
       // The way back to the site and the sign-out stay reachable (not clicked)
       const column = page.getByRole('complementary')
@@ -219,9 +212,8 @@ test.describe('Navigation admin', () => {
         expect(box!.x + box!.width).toBeLessThanOrEqual(390)
       }
 
-      // The shell itself adds no horizontal overflow
-      const pageHeader = page.getByRole('main').locator('header').first()
-      for (const part of [column, pageHeader]) {
+      // The shell itself adds no horizontal overflow (no entry shows a page header since ADMIN-5)
+      for (const part of [column, page.getByRole('main')]) {
         const overflow = await part.evaluate((element) => element.scrollWidth - element.clientWidth)
         expect(overflow).toBeLessThanOrEqual(0)
       }

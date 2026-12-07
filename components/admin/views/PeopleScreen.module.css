@@ -98,14 +98,12 @@
   outline-offset: 2px;
 }
 
-/* Panel of the existing invitation form */
+/* Panel of the existing invitation form (the form draws its own frame,
+   restyled with the rest of the former stylesheet by ADMIN-6) */
 
 .panel {
+  max-width: 760px;
   margin-bottom: 32px;
-  padding: 4px 24px 8px;
-  background: var(--admin-surface);
-  border: var(--admin-hairline) solid var(--admin-rule-strong);
-  border-radius: var(--admin-radius-frame);
 }
 
 /* The list: a table without frame, thin rules between the lines */
@@ -170,11 +168,11 @@
 }
 
 .state {
-  width: 230px;
+  width: 270px;
 }
 
 .activity {
-  width: 260px;
+  width: 250px;
 }
 
 .stateLine {
@@ -198,7 +196,6 @@
 
 .rowActions {
   display: flex;
-  flex-wrap: wrap;
   justify-content: flex-end;
 }
 
@@ -328,10 +325,6 @@
     font-size: 22px;
   }
 
-  .panel {
-    padding: 4px 16px 8px;
-  }
-
   .table,
   .table tbody,
   .table tr,
@@ -375,6 +368,7 @@
   }
 
   .rowActions {
+    flex-wrap: wrap;
     justify-content: flex-start;
     margin-left: -8px;
   }
