@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useAdminToast } from '@/components/admin/Toast/Toast'
 import type { MediaItem } from '@/types/admin'
+import { sessionFetch } from '@/lib/session-client'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -88,7 +89,7 @@ export function useMediaEdit({ selectedMedia, setSelectedMedia, setResults }: Us
         payload.trailer_url = editTrailerUrl || null
       }
 
-      const response = await fetch('/api/admin/update-media-info', {
+      const response = await sessionFetch('/api/admin/update-media-info', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -119,7 +120,7 @@ export function useMediaEdit({ selectedMedia, setSelectedMedia, setResults }: Us
 
     setSaving(true)
     try {
-      const response = await fetch('/api/admin/update-media-info', {
+      const response = await sessionFetch('/api/admin/update-media-info', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

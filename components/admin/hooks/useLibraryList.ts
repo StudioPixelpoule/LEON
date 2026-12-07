@@ -29,6 +29,7 @@ import {
   type LibraryRow,
 } from '@/lib/admin-library'
 import type { MediaItem } from '@/types/admin'
+import { sessionFetch } from '@/lib/session-client'
 
 export const LIBRARY_LIST_URL = '/api/admin/library-search'
 export const SEARCH_DELAY_MS = 300
@@ -147,7 +148,7 @@ export function useLibraryList(): LibraryList {
     const request = ++latestRequest.current
     if (offset === 0) setState((previous) => ({ ...previous, status: 'loading' }))
     try {
-      const response = await fetch(libraryListUrl(kind, query, offset, missingOnly), { cache: 'no-store', credentials: 'include' })
+      const response = await sessionFetch(libraryListUrl(kind, query, offset, missingOnly), { cache: 'no-store', credentials: 'include' })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const answer = (await response.json()) as LibraryListAnswer
       if (request !== latestRequest.current) return

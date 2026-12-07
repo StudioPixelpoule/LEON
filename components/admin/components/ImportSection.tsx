@@ -11,6 +11,7 @@ import {
   FileVideo
 } from 'lucide-react'
 import styles from './ImportSection.module.css'
+import { sessionFetch } from '@/lib/session-client'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -70,7 +71,7 @@ export function ImportSection({ defaultOpen = false, onImported }: ImportSection
   async function loadUnimportedFiles() {
     setLoadingUnimported(true)
     try {
-      const response = await fetch('/api/import', {
+      const response = await sessionFetch('/api/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: 'list-unimported' }),
@@ -92,7 +93,7 @@ export function ImportSection({ defaultOpen = false, onImported }: ImportSection
     setSearchingTMDB(true)
     setTmdbResults([])
     try {
-      const response = await fetch(`/api/import?query=${encodeURIComponent(query)}`, { credentials: 'include' })
+      const response = await sessionFetch(`/api/import?query=${encodeURIComponent(query)}`, { credentials: 'include' })
       const data = await response.json()
       if (data.results) {
         setTmdbResults(data.results)
@@ -109,7 +110,7 @@ export function ImportSection({ defaultOpen = false, onImported }: ImportSection
     setImporting(true)
     setImportResult(null)
     try {
-      const response = await fetch('/api/import', {
+      const response = await sessionFetch('/api/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: 'filepath', filepath: importPath }),
@@ -133,7 +134,7 @@ export function ImportSection({ defaultOpen = false, onImported }: ImportSection
     setImporting(true)
     setImportResult(null)
     try {
-      const response = await fetch('/api/import', {
+      const response = await sessionFetch('/api/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: 'tmdb', filepath, tmdbId }),

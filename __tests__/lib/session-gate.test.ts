@@ -464,6 +464,158 @@ describe('session gate: signing out on purpose', () => {
   })
 })
 
+describe('session gate: the admin screens (ADMIN-6C)', () => {
+  const TRANSCODE_PAGE: PageLocation = { pathname: '/admin', search: '?vue=transcodage' }
+  const NOT_ADMIN = { error: 'Accès réservé aux administrateurs', authenticated: false }
+
+  /** An admin route that answers `status` with `body` to every request. */
+  function adminServer(status: number, body: unknown = { error: 'boom' }) {
+    const navigations: string[] = []
+    const fetchMock = vi.fn(async () => json(status, body))
+    const renewSession = vi.fn(async (): Promise<RenewalOutcome> => 'renewed')
+    const gate = createSessionGate({
+      fetch: fetchMock as typeof fetch,
+      renewSession,
+      location: () => TRANSCODE_PAGE,
+      navigate: url => navigations.push(url),
+      wasSentToLoginRecently: () => false,
+      rememberSentToLogin: () => {},
+    })
+    return { gate, fetchMock, renewSession, navigations }
+  }
+
+  it('renews on a 401 to an admin GET, then asks again', async () => {
+    const { gate, calls, renewSession, navigations } = setup({ page: TRANSCODE_PAGE })
+
+    const response = await gate.fetch('/api/admin/transcode-queue', { cache: 'no-store', credentials: 'include' })
+
+    expect(response.status).toBe(200)
+    expect(renewSession).toHaveBeenCalledTimes(1)
+    expect(calls).toHaveLength(2)
+    expect(calls[1].input).toBe('/api/admin/transcode-queue')
+    expect(navigations).toEqual([])
+  })
+
+  it('sends an admin POST a second time after a 401, with the same body, once', async () => {
+    const { gate, calls, renewSession } = setup({ page: TRANSCODE_PAGE })
+    const init: RequestInit = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'start' }),
+    }
+
+    const response = await gate.fetch('/api/transcode', init)
+
+    expect(response.status).toBe(200)
+    expect(renewSession).toHaveBeenCalledTimes(1)
+    expect(calls).toHaveLength(2)
+    expect(calls.map(call => call.init?.method)).toEqual(['POST', 'POST'])
+    expect(calls[1].init?.body).toBe(JSON.stringify({ action: 'start' }))
+  })
+
+  it.each(['POST', 'PATCH', 'DELETE'])(
+    'never sends a %s again after an answer other than 401: it may have been carried out',
+    async method => {
+      for (const status of [200, 400, 403, 404, 409, 500, 502, 503, 504]) {
+        const { gate, fetchMock, renewSession, navigations } = adminServer(status)
+
+        const response = await gate.fetch('/api/admin/delete-media?id=1', { method, body: '{}' })
+
+        expect(response.status).toBe(status)
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+        expect(renewSession).not.toHaveBeenCalled()
+        expect(navigations).toEqual([])
+      }
+    }
+  )
+
+  it('never sends a POST again after a network failure: it may have reached the server', async () => {
+    const navigations: string[] = []
+    const renewSession = vi.fn(async (): Promise<RenewalOutcome> => 'renewed')
+    const fetchMock = vi.fn(async () => {
+      throw new TypeError('Failed to fetch')
+    })
+    const gate = createSessionGate({
+      fetch: fetchMock as typeof fetch,
+      renewSession,
+      location: () => TRANSCODE_PAGE,
+      navigate: url => navigations.push(url),
+      wasSentToLoginRecently: () => false,
+      rememberSentToLogin: () => {},
+    })
+
+    await expect(gate.fetch('/api/scan', { method: 'POST' })).rejects.toThrow('Failed to fetch')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(renewSession).not.toHaveBeenCalled()
+    expect(navigations).toEqual([])
+  })
+
+  it('sends a POST a second time only once, even when the second answer is a 401 again', async () => {
+    const { gate, calls, navigations } = setup({ page: TRANSCODE_PAGE, acceptAfterRenewal: false })
+
+    const response = await gate.fetch('/api/scan', { method: 'POST' })
+
+    expect(response.status).toBe(401)
+    expect(calls).toHaveLength(2)
+    expect(navigations).toEqual(['/login?redirect=%2Fadmin%3Fvue%3Dtranscodage'])
+  })
+
+  it.each(['GET', 'POST'])('takes a 403 "not an administrator" for what it is on a %s: no renewal, no login page', async method => {
+    const { gate, fetchMock, renewSession, navigations } = adminServer(403, NOT_ADMIN)
+
+    const response = await gate.fetch('/api/admin/overview', { method })
+
+    expect(response.status).toBe(403)
+    expect(await response.json()).toEqual(NOT_ADMIN)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(renewSession).not.toHaveBeenCalled()
+    expect(navigations).toEqual([])
+  })
+
+  it('sends to the login page with the admin entry and its parameters as the way back', async () => {
+    const { gate, navigations } = setup({ renewal: 'signed-out', page: TRANSCODE_PAGE })
+
+    const response = await gate.fetch('/api/admin/transcode-queue')
+
+    expect(response.status).toBe(401)
+    expect(navigations).toEqual(['/login?redirect=%2Fadmin%3Fvue%3Dtranscodage'])
+  })
+
+  it('keeps the admin page open when the sign-in service cannot be reached', async () => {
+    const { gate, calls, navigations, state } = setup({ renewal: 'unreachable', page: TRANSCODE_PAGE })
+
+    const response = await gate.fetch('/api/transcode', { method: 'POST', body: '{"action":"start"}' })
+
+    expect(response.status).toBe(401)
+    expect(calls).toHaveLength(1)
+    expect(navigations).toEqual([])
+    expect(state.sentToLogin).toBe(false)
+  })
+
+  it('does nothing of the kind after the sign-out button of the admin', async () => {
+    const { gate, calls, renewSession, navigations } = setup({ renewal: 'signed-out', page: TRANSCODE_PAGE })
+
+    gate.sessionEnded()
+    const read = await gate.fetch('/api/admin/transcode-queue')
+    const action = await gate.fetch('/api/transcode', { method: 'POST', body: '{"action":"start"}' })
+
+    expect(read.status).toBe(401)
+    expect(action.status).toBe(401)
+    expect(calls).toHaveLength(2)
+    expect(renewSession).not.toHaveBeenCalled()
+    expect(navigations).toEqual([])
+  })
+
+  it('keeps the path alone when the parameters of the page are too long to carry', async () => {
+    const page = { pathname: '/admin', search: `?vue=mediatheque&q=${'x'.repeat(2000)}` }
+    const { gate, navigations } = setup({ renewal: 'signed-out', page })
+
+    await gate.fetch('/api/admin/library-search')
+
+    expect(navigations).toEqual(['/login?redirect=%2Fadmin'])
+  })
+})
+
 describe('session renewal with the Supabase client', () => {
   const session = { access_token: 'new' }
   const passing = { passing: true }

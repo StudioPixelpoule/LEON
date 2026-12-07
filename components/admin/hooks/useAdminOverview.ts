@@ -11,6 +11,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AdminOverview } from '@/lib/admin-overview'
+import { sessionFetch } from '@/lib/session-client'
 
 export const OVERVIEW_URL = '/api/admin/overview'
 export const OVERVIEW_REFRESH_MS = 30_000
@@ -39,7 +40,7 @@ export function useAdminOverview(): AdminOverviewData {
       const current = new AbortController()
       controller = current
       try {
-        const response = await fetch(OVERVIEW_URL, { cache: 'no-store', signal: current.signal })
+        const response = await sessionFetch(OVERVIEW_URL, { cache: 'no-store', signal: current.signal })
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
         const overview = (await response.json()) as AdminOverview
         setState({ overview, failed: false })

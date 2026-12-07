@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toRequestRows, withStatus, type MediaRequestAnswer, type RequestRow, type RequestStatus } from '@/lib/admin-requests'
+import { sessionFetch } from '@/lib/session-client'
 
 export const MEDIA_REQUESTS_URL = '/api/media-requests'
 
@@ -47,7 +48,7 @@ export function useLibraryRequests(): LibraryRequests {
 
   const reload = useCallback(async () => {
     try {
-      const response = await fetch(MEDIA_REQUESTS_URL, { credentials: 'include' })
+      const response = await sessionFetch(MEDIA_REQUESTS_URL, { credentials: 'include' })
       const data = (await response.json()) as { success?: boolean; requests?: MediaRequestAnswer[]; error?: string }
       if (!response.ok || !data.success || !Array.isArray(data.requests)) {
         throw new Error(data.error || `HTTP ${response.status}`)
@@ -68,7 +69,7 @@ export function useLibraryRequests(): LibraryRequests {
   const setStatus = useCallback(async (id: string, next: RequestStatus) => {
     setBusyIds((previous) => new Set(previous).add(id))
     try {
-      const response = await fetch(mediaRequestUrl(id), {
+      const response = await sessionFetch(mediaRequestUrl(id), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: next }),

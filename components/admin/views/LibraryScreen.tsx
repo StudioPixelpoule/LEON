@@ -79,6 +79,7 @@ import {
   type ScanOutcome,
 } from '@/lib/admin-library'
 import styles from './LibraryScreen.module.css'
+import { sessionFetch } from '@/lib/session-client'
 
 export const DELETE_MEDIA_URL = '/api/admin/delete-media'
 export const MEDIA_INFO_URL = '/api/admin/update-media-info'
@@ -198,7 +199,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
 
   async function scanFilms(): Promise<ScanOutcome['films']> {
     try {
-      const response = await fetch(SCAN_FILMS_URL, { method: 'POST', credentials: 'include' })
+      const response = await sessionFetch(SCAN_FILMS_URL, { method: 'POST', credentials: 'include' })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const data = (await response.json()) as { stats?: { new?: number } }
       return { added: data.stats?.new ?? 0 }
@@ -210,7 +211,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
 
   async function scanSeries(): Promise<ScanOutcome['series']> {
     try {
-      const response = await fetch(SCAN_SERIES_URL, { method: 'POST', credentials: 'include' })
+      const response = await sessionFetch(SCAN_SERIES_URL, { method: 'POST', credentials: 'include' })
       const data = (await response.json()) as { success?: boolean; error?: string }
       if (!response.ok || !data.success) throw new Error(data.error || `HTTP ${response.status}`)
       return await new Promise((resolve) => {
@@ -265,8 +266,8 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
 
     try {
       const [previewResponse, infoResponse] = await Promise.all([
-        fetch(`${DELETE_MEDIA_URL}?${mediaQuery(row)}`),
-        fetch(`${MEDIA_INFO_URL}?${mediaQuery(row)}`),
+        sessionFetch(`${DELETE_MEDIA_URL}?${mediaQuery(row)}`),
+        sessionFetch(`${MEDIA_INFO_URL}?${mediaQuery(row)}`),
       ])
       const previewData = await previewResponse.json()
       const infoData = await infoResponse.json()
@@ -307,7 +308,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
     void (async () => {
       let preview: DeletePreviewReading | null = null
       try {
-        const response = await fetch(`${DELETE_MEDIA_URL}?${mediaQuery(row)}`)
+        const response = await sessionFetch(`${DELETE_MEDIA_URL}?${mediaQuery(row)}`)
         const data = await response.json()
         if (data.success && data.preview) preview = data.preview as DeletePreviewReading
       } catch (error) {
@@ -331,7 +332,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
     try {
       const params = new URLSearchParams({ id: row.id, type: row.type })
       if (deleteSource) params.set('deleteSource', 'true')
-      const response = await fetch(`${DELETE_MEDIA_URL}?${params.toString()}`, { method: 'DELETE' })
+      const response = await sessionFetch(`${DELETE_MEDIA_URL}?${params.toString()}`, { method: 'DELETE' })
       const data = await response.json()
       if (!data.success) throw new Error(data.error || 'Suppression échouée')
       addToast('success', 'Supprimé', data.message)
@@ -358,7 +359,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
     let suggestions: TMDBResult[] | null = null
     try {
       const params = new URLSearchParams({ query: poster.query || row.title, type: row.type === 'movie' ? 'movie' : 'tv' })
-      const response = await fetch(`${TMDB_SEARCH_URL}?${params.toString()}`, { credentials: 'include' })
+      const response = await sessionFetch(`${TMDB_SEARCH_URL}?${params.toString()}`, { credentials: 'include' })
       const data = (await response.json()) as { results?: TMDBResult[] }
       if (data.results) suggestions = data.results.slice(0, 8)
     } catch (error) {
@@ -374,7 +375,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
     const { row } = poster
     setPoster({ ...poster, saving: true })
     try {
-      const response = await fetch(MEDIA_INFO_URL, {
+      const response = await sessionFetch(MEDIA_INFO_URL, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: row.id, type: row.type, tmdb_id: tmdbId, refreshFromTmdb: true }),
@@ -402,7 +403,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
       let preview: MissingFilesAnswer | null = null
       try {
         // GET is the route's simulation: it removes nothing
-        const response = await fetch(MISSING_FILES_URL, { credentials: 'include', cache: 'no-store' })
+        const response = await sessionFetch(MISSING_FILES_URL, { credentials: 'include', cache: 'no-store' })
         const data = (await response.json()) as MissingFilesAnswer
         if (response.ok && missingFilesCount(data) !== null) preview = data
       } catch (error) {
@@ -423,7 +424,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
     setCleanup({ ...cleanup, busy: true })
     let answer: MissingFilesAnswer | null = null
     try {
-      const response = await fetch(MISSING_FILES_URL, { method: 'POST', credentials: 'include' })
+      const response = await sessionFetch(MISSING_FILES_URL, { method: 'POST', credentials: 'include' })
       const data = (await response.json().catch(() => null)) as MissingFilesAnswer | null
       answer = response.ok ? data : null
     } catch (error) {

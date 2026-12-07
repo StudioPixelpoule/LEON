@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef, useCallback } from 'react'
+import { sessionFetch } from '@/lib/session-client'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -57,7 +58,7 @@ export function useSeriesScanProgress(): UseSeriesScanProgressReturn {
 
     pollIntervalRef.current = setInterval(async () => {
       try {
-        const statusResponse = await fetch('/api/scan-series')
+        const statusResponse = await sessionFetch('/api/scan-series')
         const statusData = await statusResponse.json()
 
         if (statusData.scan) {
