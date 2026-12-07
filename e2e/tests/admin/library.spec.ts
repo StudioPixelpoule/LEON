@@ -235,7 +235,7 @@ test.describe('Bibliotheque admin', () => {
     await openList(page)
     const row = films(page).getByRole('row').filter({ has: page.getByRole('rowheader', { name: title, exact: true }) }).first()
     await expect(row).toBeVisible({ timeout: 15_000 })
-    await row.getByRole('button', { name: 'Fiche' }).click()
+    await row.getByRole('button', { name: 'Fiche', exact: true }).click()
 
     // The existing detail window: its two tabs, the title, the type
     await expect(page.getByRole('button', { name: 'Détails' })).toBeVisible()
@@ -262,7 +262,7 @@ test.describe('Bibliotheque admin', () => {
     await openList(page)
     const row = films(page).getByRole('row').nth(1)
     await expect(row).toBeVisible({ timeout: 15_000 })
-    await row.getByRole('button', { name: 'Affiche' }).click()
+    await row.getByRole('button', { name: 'Affiche', exact: true }).click()
 
     await expect(page.getByRole('heading', { name: 'Affiche actuelle' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Rechercher sur TMDB' })).toBeVisible()
@@ -280,7 +280,7 @@ test.describe('Bibliotheque admin', () => {
     await openList(page)
     const row = films(page).getByRole('row').nth(1)
     await expect(row.getByRole('rowheader')).toHaveText(title, { timeout: 15_000 })
-    await row.getByRole('button', { name: 'Supprimer' }).click()
+    await row.getByRole('button', { name: 'Supprimer', exact: true }).click()
 
     const question = films(page).getByRole('group', { name: `Confirmer la suppression de ${title}` })
     await expect(question).toContainText(`Supprimer « ${title} » ?`)
@@ -294,7 +294,7 @@ test.describe('Bibliotheque admin', () => {
     expect(actions).toHaveLength(0)
 
     // With the agreement, one DELETE leaves for the existing route (answered here, never by the server)
-    await row.getByRole('button', { name: 'Supprimer' }).click()
+    await row.getByRole('button', { name: 'Supprimer', exact: true }).click()
     await expect(question.getByText(/^LEON retire le film/)).toBeVisible({ timeout: 15_000 })
     await question.getByRole('button', { name: 'Supprimer', exact: true }).click()
     await expect(question).toBeHidden()
@@ -350,7 +350,7 @@ test.describe('Bibliotheque admin', () => {
 
       await openList(page)
       await expect(films(page).getByRole('rowheader').first()).toBeVisible({ timeout: 15_000 })
-      await films(page).getByRole('row').nth(1).getByRole('button', { name: 'Supprimer' }).click()
+      await films(page).getByRole('row').nth(1).getByRole('button', { name: 'Supprimer', exact: true }).click()
       await expect(films(page).getByRole('group', { name: /^Confirmer la suppression/ })).toBeVisible()
 
       const overflow = await main(page).evaluate((element) => element.scrollWidth - element.clientWidth)
