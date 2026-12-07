@@ -9,9 +9,9 @@ const TMDB_BASE_URL = 'https://api.themoviedb.org/3'
 
 export async function GET(request: NextRequest) {
   // Vérification admin OBLIGATOIRE
-  const { user, error: authError } = await requireAdmin(request)
+  const { user, error: authError, status: authStatus } = await requireAdmin(request)
   if (authError || !user) {
-    return authErrorResponse(authError || 'Accès refusé', 403)
+    return authErrorResponse(authError || 'Accès refusé', authStatus ?? 403)
   }
 
   try {
@@ -46,9 +46,11 @@ export async function GET(request: NextRequest) {
     
     if (!response.ok) {
       console.error(`❌ Erreur TMDB API: ${response.status}`)
+      // 502, never TMDB's own status: a 401 from TMDB (key refused) would
+      // read as an expired LEON session in the browser (lib/session-gate.ts)
       return NextResponse.json(
         { error: 'Erreur lors de la recherche TMDB' },
-        { status: response.status }
+        { status: 502 }
       )
     }
 

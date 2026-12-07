@@ -29,8 +29,8 @@ import { beginScan, launchBackgroundScan } from '@/lib/scan/scan-runner'
  * GET: Récupérer le statut du scan en cours
  */
 export async function GET(request: NextRequest) {
-  const { error: authError } = await requireAdmin(request)
-  if (authError) return authErrorResponse(authError, 403)
+  const { error: authError, status: authStatus } = await requireAdmin(request)
+  if (authError) return authErrorResponse(authError, authStatus ?? 403)
 
   return NextResponse.json({
     success: true,
@@ -43,8 +43,8 @@ export async function GET(request: NextRequest) {
  * ?background=true pour exécution en arrière-plan
  */
 export async function POST(request: NextRequest) {
-  const { error: authError } = await requireAdmin(request)
-  if (authError) return authErrorResponse(authError, 403)
+  const { error: authError, status: authStatus } = await requireAdmin(request)
+  if (authError) return authErrorResponse(authError, authStatus ?? 403)
 
   // Claim the scan slot (refused if a scan is already running), shared with server-side triggers
   if (!beginScan()) {

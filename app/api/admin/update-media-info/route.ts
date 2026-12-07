@@ -35,9 +35,9 @@ interface UpdatePayload {
 
 export async function PATCH(request: NextRequest) {
   // Vérification admin OBLIGATOIRE
-  const { user, error: authError } = await requireAdmin(request)
+  const { user, error: authError, status: authStatus } = await requireAdmin(request)
   if (authError || !user) {
-    return authErrorResponse(authError || 'Accès refusé', 403)
+    return authErrorResponse(authError || 'Accès refusé', authStatus ?? 403)
   }
 
   try {
@@ -190,9 +190,9 @@ export async function PATCH(request: NextRequest) {
  * GET: Récupérer les infos actuelles d'un média
  */
 export async function GET(request: NextRequest) {
-  const { user, error: authError } = await requireAdmin(request)
+  const { user, error: authError, status: authStatus } = await requireAdmin(request)
   if (authError || !user) {
-    return authErrorResponse(authError || 'Accès refusé', 403)
+    return authErrorResponse(authError || 'Accès refusé', authStatus ?? 403)
   }
 
   try {

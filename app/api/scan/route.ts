@@ -43,10 +43,10 @@ export interface ProcessedFile {
 
 export async function POST(request: NextRequest) {
   // Vérification admin OBLIGATOIRE
-  const { user, error: authError } = await requireAdmin(request)
+  const { user, error: authError, status: authStatus } = await requireAdmin(request)
   if (authError || !user) {
     console.warn('[SCAN] Tentative non autorisée')
-    return authErrorResponse(authError || 'Accès refusé', 403)
+    return authErrorResponse(authError || 'Accès refusé', authStatus ?? 403)
   }
   
   console.log(`[SCAN] Démarré par admin: ${user.email}`)

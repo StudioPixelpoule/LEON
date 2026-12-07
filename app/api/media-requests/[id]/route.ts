@@ -17,8 +17,8 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const { user: authUser, error: authError } = await requireAdmin(request)
-  if (authError || !authUser) return authErrorResponse(authError || 'Non autorisé', 403)
+  const { user: authUser, error: authError, status: authStatus } = await requireAdmin(request)
+  if (authError || !authUser) return authErrorResponse(authError || 'Non autorisé', authStatus ?? 403)
 
   try {
     const { id } = params
@@ -66,8 +66,8 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const { user: authUser, error: authError } = await requireAdmin(request)
-  if (authError || !authUser) return authErrorResponse(authError || 'Non autorisé', 403)
+  const { user: authUser, error: authError, status: authStatus } = await requireAdmin(request)
+  if (authError || !authUser) return authErrorResponse(authError || 'Non autorisé', authStatus ?? 403)
 
   try {
     const { id } = params
