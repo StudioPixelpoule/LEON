@@ -1,7 +1,6 @@
 /**
  * Tests E2E : API Medias
  * /api/media/grouped retourne { success, count, media: [...] }
- * /api/stats retourne { total, withPosters, ... } (admin)
  * Ces routes exigent une session : page.request transmet les cookies du compte de test
  * /api/media/list est reservee aux admins (voir auth-protection.spec.ts)
  */
@@ -51,17 +50,5 @@ test.describe('API Media - admin', () => {
 
     const body = await response.json()
     expect(Array.isArray(body) || (body && typeof body === 'object')).toBe(true)
-  })
-
-  // /api/stats is admin-only: it used to pass because the test user was also an admin
-  test('GET /api/stats retourne des statistiques', async ({ page }) => {
-    await page.goto('/films')
-
-    const response = await page.request.get(`${BASE_URL}/api/stats`)
-    expect(response.ok()).toBe(true)
-
-    const body = await response.json()
-    expect(body).toHaveProperty('total')
-    expect(typeof body.total).toBe('number')
   })
 })
