@@ -5,12 +5,14 @@
  * a link comes back to the same screen.
  *
  * The dashboard (OverviewView) and the shell (queue counter, version) read
- * one route, GET /api/admin/overview, through useAdminOverview.
+ * one route, GET /api/admin/overview, through useAdminOverview. On the
+ * Transcodage screen, the queue counter follows the state that screen reads
+ * (refreshed more often and after each action), so both always agree.
  */
 
 'use client'
 
-import { Suspense, useEffect } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 
 import { adminHref, adminViewFor, resolveAdminLocation } from '@/lib/admin-navigation'
@@ -20,13 +22,13 @@ import { useAdminOverview } from '@/components/admin/hooks/useAdminOverview'
 // Toasts
 import { useToast, ToastContainer, ToastContext } from '@/components/admin/Toast/Toast'
 
-// Admin views (the former DashboardView and StatsView are no longer reachable; removed by ADMIN-6)
+// Admin views (the former DashboardView, StatsView and TranscodeView are no longer reachable; removed by ADMIN-6)
 import { OverviewView } from '@/components/admin/views/OverviewView'
 import { ScanView } from '@/components/admin/views/ScanView'
 import { LibraryView } from '@/components/admin/views/LibraryView'
 import { PostersView } from '@/components/admin/views/PostersView'
 import { CreditsSettingsView } from '@/components/admin/views/CreditsSettingsView'
-import { TranscodeView } from '@/components/admin/views/TranscodeView'
+import { TranscodeScreen } from '@/components/admin/views/TranscodeScreen'
 import { ActivityView } from '@/components/admin/views/ActivityView'
 import { UsersView } from '@/components/admin/views/UsersView'
 import { RequestsView } from '@/components/admin/views/RequestsView'
@@ -49,6 +51,16 @@ function AdminPageContent() {
 
   const { overview, failed } = useAdminOverview()
   const { toasts, addToast, removeToast } = useToast()
+  // Queue counter read by the Transcodage screen, while it is shown
+  const [screenQueueSize, setScreenQueueSize] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (view !== 'transcode') setScreenQueueSize(null)
+  }, [view])
+
+  const queueSize = view === 'transcode' && screenQueueSize !== null
+    ? screenQueueSize
+    : overview?.transcode?.queueSize ?? null
 
   // An unknown or incomplete address is rewritten to the screen actually shown
   useEffect(() => {
@@ -61,7 +73,7 @@ function AdminPageContent() {
 
       <AdminShell
         location={location}
-        queueSize={overview?.transcode?.queueSize ?? null}
+        queueSize={queueSize}
         build={overview?.build ?? null}
       >
         {view === 'dashboard' && <OverviewView overview={overview} failed={failed} />}
@@ -69,7 +81,7 @@ function AdminPageContent() {
         {view === 'library' && <LibraryView />}
         {view === 'posters' && <PostersView />}
         {view === 'credits' && <CreditsSettingsView />}
-        {view === 'transcode' && <TranscodeView />}
+        {view === 'transcode' && <TranscodeScreen onQueueSizeChange={setScreenQueueSize} />}
         {view === 'activity' && <ActivityView />}
         {view === 'users' && <UsersView />}
         {view === 'requests' && <RequestsView />}

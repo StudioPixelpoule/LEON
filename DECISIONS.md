@@ -546,3 +546,13 @@
 - Décision : ADMIN-3A corrige le service de conversion pour que les boutons de l'écran soient sûrs : la pause manuelle gèle FFmpeg comme pendant une lecture et la conversion reprend où elle en était ; « Démarrer » et « Reprendre » répondent tout de suite au lieu d'attendre la fin de la file ; un échec peut être effacé de la liste. ADMIN-3B fait ensuite l'écran Transcodage de la maquette avec ces actions.
 - Pourquoi : aujourd'hui la pause tue la conversion et la recommence de zéro (des heures perdues sur un film 4K), et l'écran attendrait indéfiniment la réponse de « Démarrer ». Un bouton « Mettre en pause » qui fait perdre le travail serait un piège. Deux livrables distincts, l'un sensible (conversion), l'autre visuel.
 - Prise par : orchestration.
+
+## 2026-12-06 : les échecs de conversion sont gardés à part (ADMIN-3A)
+- Décision : chaque échec définitif est noté dans une liste à part (50 au plus, une entrée par fichier, gardée au redémarrage), avec une raison courte tirée de FFmpeg. Il en sort quand le même fichier réussit, quand on l'efface ou quand on le relance. Cette liste n'empêche jamais de remettre un fichier en file.
+- Pourquoi : un échec n'était noté nulle part, le compteur restait à 0 et un film raté passait inaperçu.
+- Prise par : orchestration, mise en œuvre par la session AL.
+
+## 2026-12-06 : reconversion de Zootopie 2, qui sert d'essai à la pause manuelle
+- Décision : Zootopie 2 (AV1 HDR) est reconverti maintenant, masqué du catalogue pendant la conversion, ancienne version mise de côté dans `ancien-4k` jusqu'à validation. Sa conversion, longue, sert à essayer sur le NAS la pause par gel livrée par ADMIN-3A.
+- Pourquoi : l'essai de la pause demande une conversion en cours, et ce film restait à refaire.
+- Prise par : Lionel (accord pour l'écriture en base), sur proposition de l'orchestration.

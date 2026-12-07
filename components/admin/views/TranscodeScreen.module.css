@@ -1,0 +1,366 @@
+/*
+ * Admin Transcodage screen (ADMIN-3B). Same rules as the dashboard
+ * (OverviewView.module.css), on the tokens of
+ * components/admin/shell/adminTokens.module.css: thin rules, one frame for
+ * the running conversion, pill buttons with a thin stroke, the signal colour
+ * only on the failures.
+ */
+
+.screen {
+  max-width: 1040px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.placeholder {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+/* Title-sentence */
+
+.headline {
+  max-width: 760px;
+  margin-bottom: 40px;
+  font-size: 26px;
+  line-height: 1.3;
+  font-weight: var(--admin-weight-medium);
+}
+
+.headlineStrong {
+  color: var(--admin-ink);
+}
+
+.headlineSoft {
+  color: var(--admin-grey);
+}
+
+.stale {
+  margin: -24px 0 32px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--admin-grey);
+}
+
+/* Running conversion */
+
+.current {
+  padding: 24px;
+  background: var(--admin-surface);
+  border: var(--admin-hairline) solid var(--admin-rule-strong);
+  border-radius: var(--admin-radius-frame);
+}
+
+.currentTitle {
+  margin-bottom: 6px;
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: var(--admin-weight-medium);
+  color: var(--admin-ink);
+  overflow-wrap: anywhere;
+}
+
+.currentProgress {
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--admin-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.currentEmpty {
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--admin-grey);
+}
+
+.bar {
+  height: 2px;
+  margin: 14px 0;
+  background: var(--admin-rule-strong);
+  overflow: hidden;
+}
+
+.barFill {
+  display: block;
+  height: 100%;
+  background: var(--admin-ink);
+  transition: width 0.4s ease;
+}
+
+.currentNote {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  background: transparent;
+  border: var(--admin-hairline) solid var(--admin-stroke);
+  border-radius: var(--admin-radius-pill);
+  font: inherit;
+  font-size: 14px;
+  color: var(--admin-ink);
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--admin-ink);
+}
+
+.button:disabled {
+  color: var(--admin-grey);
+  cursor: default;
+}
+
+.button:focus-visible,
+.textButton:focus-visible {
+  outline: 2px solid var(--admin-ink);
+  outline-offset: 2px;
+}
+
+/* Confirmation inside the page */
+
+.confirm {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: var(--admin-hairline) solid var(--admin-rule-strong);
+}
+
+.confirmText {
+  max-width: 640px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--admin-ink);
+}
+
+.confirm .actions {
+  margin-top: 12px;
+}
+
+/* Sections and lists */
+
+.section {
+  margin-top: 40px;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: var(--admin-weight-regular);
+  color: var(--admin-grey);
+}
+
+.pixelSignal {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  background: var(--admin-signal);
+}
+
+.list {
+  list-style: none;
+  border-top: var(--admin-hairline) solid var(--admin-rule);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 16px;
+  min-height: 52px;
+  padding: 4px 0;
+  border-bottom: var(--admin-hairline) solid var(--admin-rule);
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--admin-ink);
+}
+
+.rowEmpty {
+  color: var(--admin-grey);
+}
+
+.rank {
+  flex: 0 0 24px;
+  color: var(--admin-grey);
+  font-variant-numeric: tabular-nums;
+}
+
+.rowTitle {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rowDetail {
+  font-size: 13px;
+  color: var(--admin-grey);
+  font-variant-numeric: tabular-nums;
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.failureText {
+  display: flex;
+  flex: 1 1 320px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  min-width: 0;
+  padding: 8px 0;
+}
+
+.failureText .rowTitle {
+  flex: 0 1 auto;
+}
+
+.reason {
+  flex: 1 0 100%;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+  overflow-wrap: anywhere;
+}
+
+.reasonOpen {
+  white-space: pre-wrap;
+  font-family: var(--font-geist-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.failureText .textButton {
+  padding-left: 0;
+}
+
+.textButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  background: none;
+  border: none;
+  border-radius: var(--admin-radius-frame);
+  font: inherit;
+  font-size: 13px;
+  color: var(--admin-grey);
+  text-decoration: underline;
+  text-decoration-thickness: var(--admin-hairline);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.textButton:hover:not(:disabled) {
+  color: var(--admin-ink);
+}
+
+.textButton:disabled {
+  text-decoration: none;
+  cursor: default;
+}
+
+.listFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 44px;
+}
+
+.footerText {
+  font-size: 13px;
+  color: var(--admin-grey);
+}
+
+/* "Rarement utile" */
+
+.rarely {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+  margin-top: 48px;
+  padding-top: 12px;
+  border-top: var(--admin-hairline) solid var(--admin-rule);
+}
+
+.rarelyLabel {
+  margin-right: 8px;
+  font-size: 13px;
+  font-weight: var(--admin-weight-regular);
+  color: var(--admin-grey);
+}
+
+.rarely .confirm {
+  flex: 1 0 100%;
+}
+
+/* Phones */
+@media (max-width: 599px) {
+  .headline {
+    margin-bottom: 32px;
+    font-size: 22px;
+  }
+
+  .current {
+    padding: 20px 16px;
+  }
+
+  .rowTitle {
+    flex-basis: calc(100% - 40px);
+  }
+
+  .rowActions {
+    margin-left: 32px;
+  }
+
+  .failureText + .rowActions {
+    margin-left: -8px;
+  }
+
+  .textButton {
+    white-space: normal;
+    text-align: left;
+  }
+
+  /* One action per line, aligned on the label */
+  .rarely {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .rarely > .textButton {
+    padding-left: 0;
+  }
+}
