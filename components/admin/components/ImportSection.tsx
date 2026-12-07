@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import TmdbImage from '@/components/TmdbImage/TmdbImage'
 import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import {
@@ -46,8 +46,15 @@ interface ImportResult {
  * et liste des fichiers non importés.
  * Gère son propre état interne (auto-contenu).
  */
-export function ImportSection() {
-  const [showImport, setShowImport] = useState(false)
+interface ImportSectionProps {
+  /** Opens the form at once (the Médiathèque screen shows it in its own panel) */
+  defaultOpen?: boolean
+  /** Called after a film was imported */
+  onImported?: () => void
+}
+
+export function ImportSection({ defaultOpen = false, onImported }: ImportSectionProps = {}) {
+  const [showImport, setShowImport] = useState(defaultOpen)
   const [importPath, setImportPath] = useState('')
   const [importQuery, setImportQuery] = useState('')
   const [importing, setImporting] = useState(false)
@@ -110,6 +117,7 @@ export function ImportSection() {
       if (data.success) {
         setImportPath('')
         loadUnimportedFiles()
+        onImported?.()
       }
     } catch {
       setImportResult({ success: false, error: 'Erreur lors de l\'import' })
@@ -135,6 +143,7 @@ export function ImportSection() {
         setImportQuery('')
         setImportPath('')
         loadUnimportedFiles()
+        onImported?.()
       }
     } catch {
       setImportResult({ success: false, error: 'Erreur lors de l\'import' })
@@ -143,6 +152,12 @@ export function ImportSection() {
     }
   }
 
+  // Opened from the start: the files not imported yet are listed at once
+  useEffect(() => {
+    if (defaultOpen) void loadUnimportedFiles()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   return (
     <div className={styles.card}>
       <div className={styles.cardHeader}>
@@ -150,16 +165,19 @@ export function ImportSection() {
           <Upload size={20} />
         </div>
         <h3 className={styles.cardTitle}>Import manuel</h3>
-        <button 
-          className={styles.btnSecondary}
-          onClick={() => {
-            setShowImport(!showImport)
-            if (!showImport) loadUnimportedFiles()
-          }}
-          style={{ marginLeft: 'auto' }}
-        >
-          {showImport ? 'Fermer' : 'Ouvrir'}
-        </button>
+        {/* Opened from the start, the panel that holds the form closes it */}
+        {!defaultOpen && (
+          <button 
+            className={styles.btnSecondary}
+            onClick={() => {
+              setShowImport(!showImport)
+              if (!showImport) loadUnimportedFiles()
+            }}
+            style={{ marginLeft: 'auto' }}
+          >
+            {showImport ? 'Fermer' : 'Ouvrir'}
+          </button>
+        )}
       </div>
       
       {showImport && (

@@ -1,0 +1,447 @@
+/*
+ * Admin Médiathèque list (ADMIN-4A). Same rules as the dashboard and the
+ * Transcodage screen, on the tokens of
+ * components/admin/shell/adminTokens.module.css: thin rules, pill buttons,
+ * no card around the list, underlined text actions on each line.
+ */
+
+.screen {
+  max-width: 1040px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Title-sentence and the two round buttons */
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px 32px;
+  margin-bottom: 32px;
+}
+
+.headline {
+  flex: 1 1 420px;
+  max-width: 760px;
+  font-size: 26px;
+  line-height: 1.3;
+  font-weight: var(--admin-weight-medium);
+}
+
+.headlineStrong {
+  color: var(--admin-ink);
+}
+
+.headlineSoft {
+  color: var(--admin-grey);
+}
+
+.topActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  background: transparent;
+  border: var(--admin-hairline) solid var(--admin-stroke);
+  border-radius: var(--admin-radius-pill);
+  font: inherit;
+  font-size: 14px;
+  color: var(--admin-ink);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--admin-ink);
+}
+
+.button:disabled {
+  color: var(--admin-grey);
+  cursor: default;
+}
+
+.buttonFilled {
+  background: var(--admin-ink);
+  border-color: var(--admin-ink);
+  color: var(--admin-bg);
+}
+
+.buttonFilled:disabled {
+  background: var(--admin-grey);
+  border-color: var(--admin-grey);
+  color: var(--admin-bg);
+}
+
+.button:focus-visible,
+.textButton:focus-visible,
+.kind:focus-visible,
+.search:focus-visible,
+.check input:focus-visible {
+  outline: 2px solid var(--admin-ink);
+  outline-offset: 2px;
+}
+
+.note {
+  margin: -12px 0 28px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+/* Panel of the existing import form */
+
+.panel {
+  margin-bottom: 32px;
+  padding: 20px 24px;
+  background: var(--admin-surface);
+  border: var(--admin-hairline) solid var(--admin-rule-strong);
+  border-radius: var(--admin-radius-frame);
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.panelTitle {
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: var(--admin-weight-medium);
+  color: var(--admin-ink);
+}
+
+/* Films / Séries and the search field */
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 32px;
+  border-bottom: var(--admin-hairline) solid var(--admin-rule-strong);
+}
+
+.kinds {
+  display: flex;
+  column-gap: 24px;
+}
+
+.kind {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--admin-radius-frame);
+  font: inherit;
+  font-size: 15px;
+  color: var(--admin-grey);
+  cursor: pointer;
+}
+
+.kind:hover {
+  color: var(--admin-ink);
+}
+
+.kind[aria-pressed='true'] {
+  color: var(--admin-ink);
+  font-weight: var(--admin-weight-medium);
+}
+
+.searchField {
+  display: flex;
+  flex: 0 1 360px;
+  align-items: center;
+  column-gap: 10px;
+  min-width: 0;
+}
+
+.searchLabel {
+  font-size: 13px;
+  color: var(--admin-grey);
+  white-space: nowrap;
+}
+
+.search {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 4px;
+  background: transparent;
+  border: none;
+  border-radius: var(--admin-radius-frame);
+  font: inherit;
+  font-size: 15px;
+  color: var(--admin-ink);
+}
+
+.search::placeholder {
+  color: var(--admin-grey);
+}
+
+/* The list: a table without frame, thin rules between the lines */
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+
+.table th,
+.table td {
+  padding: 4px 16px 4px 0;
+  border-bottom: var(--admin-hairline) solid var(--admin-rule);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table thead th {
+  height: 44px;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: var(--admin-weight-regular);
+  color: var(--admin-grey);
+}
+
+.table tbody th,
+.table tbody td {
+  height: 52px;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: var(--admin-weight-regular);
+  color: var(--admin-ink);
+}
+
+.table tbody .title {
+  overflow-wrap: anywhere;
+}
+
+.table tbody .year,
+.table tbody .state {
+  color: var(--admin-grey);
+  font-variant-numeric: tabular-nums;
+}
+
+.year {
+  width: 72px;
+  white-space: nowrap;
+}
+
+.state {
+  width: 300px;
+}
+
+.table .actionsCell {
+  width: 1%;
+  padding-right: 0;
+  white-space: nowrap;
+}
+
+.rowActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.textButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  background: none;
+  border: none;
+  border-radius: var(--admin-radius-frame);
+  font: inherit;
+  font-size: 13px;
+  color: var(--admin-grey);
+  text-decoration: underline;
+  text-decoration-thickness: var(--admin-hairline);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.textButton:hover:not(:disabled) {
+  color: var(--admin-ink);
+}
+
+.textButton:disabled {
+  text-decoration: none;
+  cursor: default;
+}
+
+.rowActions .textButton:last-child {
+  padding-right: 0;
+}
+
+/* Confirmation inside the page, under the line it concerns */
+
+.table tbody .confirmCell {
+  height: auto;
+  padding: 16px 0 20px;
+}
+
+.confirmText {
+  max-width: 640px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--admin-ink);
+}
+
+.confirmDetail {
+  max-width: 640px;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 44px;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--admin-ink);
+  cursor: pointer;
+}
+
+.check input {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--admin-ink);
+}
+
+.confirmActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* Under the list */
+
+.placeholder {
+  padding: 16px 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+.listFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 16px;
+  min-height: 52px;
+}
+
+.listFooter .textButton {
+  padding-left: 0;
+}
+
+.footerText {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+/* Phones: each film becomes a block, its columns stacked */
+@media (max-width: 699px) {
+  .top {
+    margin-bottom: 28px;
+  }
+
+  .headline {
+    flex-basis: 100%;
+    font-size: 22px;
+  }
+
+  .panel {
+    padding: 16px;
+  }
+
+  .searchField {
+    flex-basis: 100%;
+  }
+
+  .table,
+  .table tbody,
+  .table tr,
+  .table th,
+  .table td {
+    display: block;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .table tbody tr {
+    padding: 12px 0 4px;
+    border-bottom: var(--admin-hairline) solid var(--admin-rule);
+  }
+
+  .table tbody th,
+  .table tbody td {
+    width: auto;
+    height: auto;
+    padding: 0;
+    border-bottom: none;
+  }
+
+  .table tbody .year,
+  .table tbody .state {
+    margin-top: 2px;
+    font-size: 13px;
+  }
+
+  .table .actionsCell {
+    width: auto;
+    white-space: normal;
+  }
+
+  .rowActions {
+    justify-content: flex-start;
+    margin-left: -8px;
+  }
+
+  .table tbody .confirmRow {
+    padding-top: 0;
+  }
+
+  .table tbody .confirmCell {
+    padding: 4px 0 16px;
+  }
+}
