@@ -4,14 +4,19 @@
  * DELETE - Supprimer une position de lecture pour un utilisateur
  * ⚠️ Route admin - Authentification requise
  *
+ * ADMIN-5 (écran Personnes) adds three fields to each user, read-only:
+ * is_admin (address in ADMIN_EMAILS), is_self (the admin who asks) and
+ * last_watched (latest title seen, from positions and watch history; only
+ * with includeInProgress=true, where the titles are looked up).
+ *
  * Performance : toutes les données sont chargées en batch (5 requêtes max),
  * puis assemblées en mémoire. Aucune requête N+1.
  */
 
 import { NextRequest, NextResponse } from 'next/server'
-import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
+import { requireAdmin, authErrorResponse, isAdminUser } from '@/lib/api-auth'
 import { createSupabaseClient, createSupabaseAdmin } from '@/lib/supabase'
-import type { AdminUser, InProgressItem } from '@/types/admin'
+import type { AdminUser, InProgressItem, LastWatched } from '@/types/admin'
 
 export const dynamic = 'force-dynamic'
 
@@ -61,6 +66,56 @@ async function fetchAllAuthUsers(supabaseAdmin: ReturnType<typeof createSupabase
   return allUsers
 }
 
+interface HistoryRow {
+  user_id: string | null
+  media_id: string | null
+  media_type: string | null
+  watch_duration: number | null
+  completed: boolean | null
+  watched_at: string | null
+}
+
+type MovieMap = Map<string, { id: string; title: string; poster_url: string | null }>
+type EpisodeMap = Map<string, {
+  id: string; title: string; season_number: number; episode_number: number
+  series: EpisodeSeries | null
+}>
+
+/** Title of a history line, null when the media no longer exists */
+function historyTitle(row: HistoryRow, movieMap: MovieMap, episodeMap: EpisodeMap): Omit<LastWatched, 'at'> | null {
+  if (!row.media_id) return null
+  if (row.media_type === 'episode') {
+    const ep = episodeMap.get(row.media_id)
+    if (!ep) return null
+    return { title: ep.series?.title || ep.title, episode: `S${ep.season_number}E${ep.episode_number}` }
+  }
+  const movie = movieMap.get(row.media_id)
+  return movie ? { title: movie.title, episode: null } : null
+}
+
+/** Latest of the most recent position and the most recent history line */
+function latestTitle(
+  position: InProgressItem | null,
+  history: HistoryRow | null,
+  movieMap: MovieMap,
+  episodeMap: EpisodeMap
+): LastWatched | null {
+  const fromPosition: LastWatched | null = position
+    ? {
+        title: position.media_type === 'episode' && position.series_title ? position.series_title : position.title,
+        episode: position.media_type === 'episode' ? `S${position.season_number}E${position.episode_number}` : null,
+        at: position.updated_at,
+      }
+    : null
+  const historyText = history?.watched_at ? historyTitle(history, movieMap, episodeMap) : null
+  const fromHistory: LastWatched | null = historyText && history?.watched_at
+    ? { ...historyText, at: history.watched_at }
+    : null
+  if (!fromPosition) return fromHistory
+  if (!fromHistory) return fromPosition
+  return Date.parse(fromHistory.at) > Date.parse(fromPosition.at) ? fromHistory : fromPosition
+}
+
 export async function GET(request: NextRequest) {
   // Vérification admin OBLIGATOIRE
   const { user, error: authError } = await requireAdmin(request)
@@ -76,8 +131,8 @@ export async function GET(request: NextRequest) {
     const includeInProgress = searchParams.get('includeInProgress') === 'true'
 
     // 1. Charger TOUS les utilisateurs auth (pagination automatique)
+    // (no log here: the Personnes screen reads this route every 30 seconds)
     const authUsers = await fetchAllAuthUsers(supabaseAdmin)
-    console.log(`[USERS] ${authUsers.length} utilisateurs récupérés depuis Supabase Auth`)
 
     // 2. Charger TOUTES les positions en une seule requête
     // Service-role client: row level security only lets a user reach their own positions
@@ -94,7 +149,7 @@ export async function GET(request: NextRequest) {
     // 3. Charger TOUT l'historique en une seule requête
     const { data: allHistory, error: histError } = await supabaseAdmin
       .from('watch_history')
-      .select('user_id, watch_duration, completed')
+      .select('user_id, media_id, media_type, watch_duration, completed, watched_at')
       .not('user_id', 'is', null)
 
     if (histError) {
@@ -108,14 +163,29 @@ export async function GET(request: NextRequest) {
       series: EpisodeSeries | null
     }>()
 
-    if (includeInProgress && allPositions && allPositions.length > 0) {
+    // Latest history line of each user (ADMIN-5: last title seen once a
+    // finished film has left the positions)
+    const latestHistoryByUser = new Map<string, HistoryRow>()
+    for (const h of (allHistory || []) as HistoryRow[]) {
+      if (!h.user_id || !h.media_id || !h.watched_at) continue
+      const current = latestHistoryByUser.get(h.user_id)
+      if (!current || Date.parse(h.watched_at) > Date.parse(current.watched_at as string)) {
+        latestHistoryByUser.set(h.user_id, h)
+      }
+    }
+    const lookedUp: Array<{ media_id: string; media_type: string | null }> = [
+      ...(allPositions || []),
+      ...latestHistoryByUser.values(),
+    ].map(row => ({ media_id: row.media_id as string, media_type: (row.media_type as string | null) ?? null }))
+
+    if (includeInProgress && lookedUp.length > 0) {
       const allMovieIds = [...new Set(
-        allPositions
+        lookedUp
           .filter(p => p.media_type === 'movie' || !p.media_type)
           .map(p => p.media_id)
       )]
       const allEpisodeIds = [...new Set(
-        allPositions
+        lookedUp
           .filter(p => p.media_type === 'episode')
           .map(p => p.media_id)
       )]
@@ -244,6 +314,11 @@ export async function GET(request: NextRequest) {
         )
       }
 
+      const isAdmin = isAdminUser({ email: authUser.email || '' })
+      const lastWatched = includeInProgress
+        ? latestTitle(inProgressItems[0] ?? null, latestHistoryByUser.get(userId) ?? null, movieMap, episodeMap)
+        : null
+
       // Temps total de visionnage (en minutes)
       const totalWatchTime = userHistory.reduce((acc, h) => acc + (h.watch_duration || 0), 0)
 
@@ -265,7 +340,10 @@ export async function GET(request: NextRequest) {
         in_progress_count: userPositions.length,
         completed_count: userHistory.filter(h => h.completed).length,
         total_watch_time_minutes: Math.round(totalWatchTime / 60),
-        in_progress_items: inProgressItems
+        in_progress_items: inProgressItems,
+        is_admin: isAdmin,
+        is_self: userId === user.id,
+        last_watched: lastWatched
       }
     })
 
@@ -320,7 +398,8 @@ export async function DELETE(request: NextRequest) {
       )
     }
 
-    console.log(`[USERS] DELETE position par admin: ${user.email}`, { userId, mediaId })
+    // Account ids only, never an address (decision of 2026-12-02)
+    console.log(`[USERS] DELETE position by admin=${user.id}`, { userId, mediaId })
 
     // Service-role client: the anonymous key cannot delete another user's position
     const supabase = createSupabaseAdmin()

@@ -1,5 +1,6 @@
 /**
- * E2E: inviting a person from the admin users view.
+ * E2E: inviting a person from the admin Personnes screen (ADMIN-5; the
+ * Utilisateurs sub-tab before).
  *
  * No real email leaves and no account is created here: in the admin tests the
  * invitation call is intercepted in the browser and never reaches LEON, and
@@ -32,6 +33,9 @@ const SIMULATED_USERS = [
     completed_count: 0,
     total_watch_time_minutes: 0,
     in_progress_items: [],
+    is_admin: false,
+    is_self: false,
+    last_watched: null,
   },
   {
     id: '22222222-2222-4222-8222-222222222222',
@@ -46,6 +50,9 @@ const SIMULATED_USERS = [
     completed_count: 0,
     total_watch_time_minutes: 0,
     in_progress_items: [],
+    is_admin: false,
+    is_self: false,
+    last_watched: null,
   },
 ]
 
@@ -55,7 +62,7 @@ interface Captured {
 }
 
 /** Simulate the users list and intercept every invitation call before the page opens. */
-async function openUsersView(
+async function openPeople(
   page: Page,
   answer: { status: number; body: Record<string, unknown> } = {
     status: 200,
@@ -72,6 +79,8 @@ async function openUsersView(
       body: JSON.stringify(answer.body),
     })
   })
+  // Any write to an account is answered here and never reaches LEON
+  await page.route('**/api/admin/users/**', (route) => route.abort())
   await page.route('**/api/users?*', async (route) => {
     if (route.request().method() !== 'GET') return route.abort()
     await route.fulfill({
@@ -87,9 +96,7 @@ async function openUsersView(
   }
   await page.getByRole('navigation', { name: 'Administration' })
     .getByRole('link', { name: 'Personnes', exact: true }).click()
-  await page.getByRole('navigation', { name: 'Sections de Personnes' })
-    .getByRole('link', { name: 'Utilisateurs', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Utilisateurs (2)' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Deux personnes.', { exact: true })).toBeVisible({ timeout: 15_000 })
 
   return captured
 }
@@ -119,18 +126,19 @@ test.describe('Invitations - acces a la route', () => {
   })
 })
 
-test.describe('Invitations - ecran Utilisateurs', () => {
+test.describe('Invitations - ecran Personnes', () => {
   test('une personne invitee porte la mention et l\'action de renvoi', async ({ page }) => {
-    await openUsersView(page)
+    await openPeople(page)
 
-    await expect(page.getByText('Invitation envoyée le 30/11/2026')).toBeVisible()
+    // The year is written only when it is not the current one
+    await expect(page.getByText(/^Invitation envoyée le 30 novembre( 2026)?$/)).toBeVisible()
     // Only the person who has not accepted yet can be sent the invitation again
-    await expect(page.getByRole('button', { name: 'Renvoyer l\'invitation' })).toHaveCount(1)
-    await expect(page.getByText('Inscrit le 01/10/2026')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Renvoyer', exact: true })).toHaveCount(1)
+    await expect(page.getByText('Compte actif', { exact: true })).toBeVisible()
   })
 
   test('le bouton ouvre le formulaire, utilisable au clavier', async ({ page }) => {
-    await openUsersView(page)
+    await openPeople(page)
 
     const open = page.getByRole('button', { name: 'Inviter une personne' })
     await open.focus()
@@ -149,7 +157,7 @@ test.describe('Invitations - ecran Utilisateurs', () => {
   })
 
   test('le formulaire envoie l\'invitation (interceptee) et confirme', async ({ page }) => {
-    const captured = await openUsersView(page)
+    const captured = await openPeople(page)
 
     await page.getByRole('button', { name: 'Inviter une personne' }).click()
     await page.getByLabel('Adresse courriel').fill('nouvelle.personne@example.test')
@@ -165,7 +173,7 @@ test.describe('Invitations - ecran Utilisateurs', () => {
 
   test('un compte deja actif est signale dans le formulaire', async ({ page }) => {
     const message = 'Cette adresse a déjà un compte actif. Aucune invitation n\'a été envoyée.'
-    await openUsersView(page, { status: 409, body: { success: false, error: message, code: 'already_active' } })
+    await openPeople(page, { status: 409, body: { success: false, error: message, code: 'already_active' } })
 
     await page.getByRole('button', { name: 'Inviter une personne' }).click()
     await page.getByLabel('Adresse courriel').fill('personne.active@example.test')
@@ -176,10 +184,10 @@ test.describe('Invitations - ecran Utilisateurs', () => {
     await expect(page.getByLabel('Adresse courriel')).toHaveValue('personne.active@example.test')
   })
 
-  test('« Renvoyer l\'invitation » envoie la demande (interceptee)', async ({ page }) => {
-    const captured = await openUsersView(page, { status: 200, body: { success: true, message: 'Invitation renvoyée.' } })
+  test('« Renvoyer » envoie la demande (interceptee)', async ({ page }) => {
+    const captured = await openPeople(page, { status: 200, body: { success: true, message: 'Invitation renvoyée.' } })
 
-    await page.getByRole('button', { name: 'Renvoyer l\'invitation' }).click()
+    await page.getByRole('button', { name: 'Renvoyer', exact: true }).click()
 
     await expect(page.getByText('Invitation renvoyée', { exact: true })).toBeVisible()
     expect(captured).toEqual([{ method: 'POST', body: { userId: PENDING_ID } }])

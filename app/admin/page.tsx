@@ -2,8 +2,9 @@
  * LEON admin: the shell with four entries (components/admin/shell) and the
  * views placed inside it. The entry and sub-tab shown are read from the
  * address (/admin?vue=…&onglet=…, see lib/admin-navigation.ts), so a reload or
- * a link comes back to the same screen. The Médiathèque has no sub-tabs any
- * more: its former addresses are rewritten to /admin?vue=mediatheque.
+ * a link comes back to the same screen. No entry has sub-tabs any more: the
+ * former addresses are rewritten to /admin?vue=mediatheque or
+ * /admin?vue=personnes.
  *
  * The dashboard (OverviewView) and the shell (queue counter, version) read
  * one route, GET /api/admin/overview, through useAdminOverview. On the
@@ -11,7 +12,8 @@
  * (refreshed more often and after each action), so both always agree. The
  * Médiathèque list shows the catalogue figures of that same route and asks
  * for a new reading after a deletion, a scan, an import or a change of
- * status of a film request.
+ * status of a film request. The Personnes screen asks for one after an
+ * account was deleted or an invitation cancelled.
  */
 
 'use client'
@@ -29,12 +31,12 @@ import { useToast, ToastContainer, ToastContext } from '@/components/admin/Toast
 // Admin views. No longer reachable, removed by ADMIN-6: the former DashboardView,
 // StatsView, TranscodeView and LibraryView, and the former Médiathèque sub-tabs
 // (ScanView, PostersView, CreditsSettingsView, RequestsView), whose functions
-// are now in LibraryScreen and its detail window (ADMIN-4C).
+// are now in LibraryScreen and its detail window (ADMIN-4C), and the former
+// Personnes sub-tabs (UsersView, ActivityView), replaced by PeopleScreen (ADMIN-5).
 import { OverviewView } from '@/components/admin/views/OverviewView'
 import { LibraryScreen } from '@/components/admin/views/LibraryScreen'
 import { TranscodeScreen } from '@/components/admin/views/TranscodeScreen'
-import { ActivityView } from '@/components/admin/views/ActivityView'
-import { UsersView } from '@/components/admin/views/UsersView'
+import { PeopleScreen } from '@/components/admin/views/PeopleScreen'
 
 export default function AdminPage() {
   // useSearchParams needs a Suspense boundary for the production build
@@ -83,8 +85,7 @@ function AdminPageContent() {
         {view === 'dashboard' && <OverviewView overview={overview} failed={failed} />}
         {view === 'library' && <LibraryScreen catalog={overview?.catalog ?? null} onCatalogChange={refreshOverview} onRequestsChange={refreshOverview} />}
         {view === 'transcode' && <TranscodeScreen onQueueSizeChange={setScreenQueueSize} />}
-        {view === 'activity' && <ActivityView />}
-        {view === 'users' && <UsersView />}
+        {view === 'people' && <PeopleScreen onPeopleChange={refreshOverview} />}
       </AdminShell>
     </ToastContext.Provider>
   )

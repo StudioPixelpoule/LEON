@@ -1,0 +1,383 @@
+/*
+ * Admin Personnes screen (ADMIN-5). Same rules as the dashboard, the
+ * Transcodage screen and the Médiathèque, on the tokens of
+ * components/admin/shell/adminTokens.module.css: thin rules, pill buttons,
+ * no card around the list, underlined text actions on each line, a Rouille
+ * pixel only in front of an invitation never accepted.
+ */
+
+.screen {
+  max-width: 1040px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Title-sentence and the round button */
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px 32px;
+  margin-bottom: 32px;
+}
+
+.headline {
+  flex: 1 1 420px;
+  max-width: 760px;
+  border-radius: var(--admin-radius-frame);
+  font-size: 26px;
+  line-height: 1.3;
+  font-weight: var(--admin-weight-medium);
+}
+
+.headline:focus {
+  outline: none;
+}
+
+.headlineStrong {
+  color: var(--admin-ink);
+}
+
+.headlineSoft {
+  color: var(--admin-grey);
+}
+
+.topActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  background: transparent;
+  border: var(--admin-hairline) solid var(--admin-stroke);
+  border-radius: var(--admin-radius-pill);
+  font: inherit;
+  font-size: 14px;
+  color: var(--admin-ink);
+  text-align: center;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--admin-ink);
+}
+
+.button:disabled {
+  color: var(--admin-grey);
+  cursor: default;
+}
+
+.buttonFilled {
+  background: var(--admin-ink);
+  border-color: var(--admin-ink);
+  color: var(--admin-bg);
+  white-space: nowrap;
+}
+
+.button:focus-visible,
+.textButton:focus-visible {
+  outline: 2px solid var(--admin-ink);
+  outline-offset: 2px;
+}
+
+/* Panel of the existing invitation form (the form draws its own frame,
+   restyled with the rest of the former stylesheet by ADMIN-6) */
+
+.panel {
+  max-width: 760px;
+  margin-bottom: 32px;
+}
+
+/* The list: a table without frame, thin rules between the lines */
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+  border-top: var(--admin-hairline) solid var(--admin-rule-strong);
+}
+
+.table th,
+.table td {
+  padding: 8px 16px 8px 0;
+  border-bottom: var(--admin-hairline) solid var(--admin-rule);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table thead th {
+  height: 44px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: var(--admin-weight-regular);
+  color: var(--admin-grey);
+}
+
+.table tbody th,
+.table tbody td {
+  height: 60px;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: var(--admin-weight-regular);
+  color: var(--admin-ink);
+}
+
+.person {
+  min-width: 180px;
+}
+
+.name {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.self {
+  color: var(--admin-grey);
+}
+
+.address {
+  display: block;
+  font-size: 13px;
+  color: var(--admin-grey);
+  overflow-wrap: anywhere;
+}
+
+.table tbody .state,
+.table tbody .activity {
+  color: var(--admin-grey);
+}
+
+.state {
+  width: 270px;
+}
+
+.activity {
+  width: 250px;
+}
+
+.stateLine {
+  display: inline-flex;
+  align-items: center;
+  column-gap: 10px;
+}
+
+.pixel {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  background: var(--admin-signal);
+}
+
+.table .actionsCell {
+  width: 1%;
+  padding-right: 0;
+  white-space: nowrap;
+}
+
+.rowActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.textButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  background: none;
+  border: none;
+  border-radius: var(--admin-radius-frame);
+  font: inherit;
+  font-size: 13px;
+  color: var(--admin-grey);
+  text-decoration: underline;
+  text-decoration-thickness: var(--admin-hairline);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.textButton:hover:not(:disabled) {
+  color: var(--admin-ink);
+}
+
+.textButton:disabled {
+  text-decoration: none;
+  cursor: default;
+}
+
+.rowActions .textButton:last-child {
+  padding-right: 0;
+}
+
+/* Under a line: the confirmation, or the "Lectures en cours" */
+
+.table tbody .subCell {
+  height: auto;
+  padding: 16px 0 20px;
+}
+
+.confirmText {
+  max-width: 640px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--admin-ink);
+}
+
+.confirmDetail {
+  max-width: 640px;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+.confirmActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.positions {
+  list-style: none;
+}
+
+.position + .position {
+  border-top: var(--admin-hairline) solid var(--admin-rule);
+}
+
+.positionLine {
+  display: flex;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 44px;
+}
+
+.positionTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--admin-ink);
+  overflow-wrap: anywhere;
+}
+
+.positionMeta {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--admin-grey);
+  white-space: nowrap;
+}
+
+.positionLine .textButton {
+  padding-right: 0;
+}
+
+.positionConfirm {
+  padding: 0 0 16px;
+}
+
+/* Under the list */
+
+.placeholder {
+  padding: 16px 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+.footer {
+  max-width: 760px;
+  padding: 16px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+/* Phones: each person becomes a block, its columns stacked */
+@media (max-width: 699px) {
+  .top {
+    margin-bottom: 28px;
+  }
+
+  .headline {
+    flex-basis: 100%;
+    font-size: 22px;
+  }
+
+  .table,
+  .table tbody,
+  .table tr,
+  .table th,
+  .table td {
+    display: block;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .table tbody tr {
+    padding: 12px 0 4px;
+    border-bottom: var(--admin-hairline) solid var(--admin-rule);
+  }
+
+  .table tbody th,
+  .table tbody td {
+    width: auto;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    border-bottom: none;
+  }
+
+  .table tbody .state,
+  .table tbody .activity {
+    margin-top: 4px;
+    font-size: 13px;
+  }
+
+  .table .actionsCell {
+    width: auto;
+    white-space: normal;
+  }
+
+  .rowActions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    margin-left: -8px;
+  }
+
+  .table tbody .subRow {
+    padding-top: 0;
+  }
+
+  .table tbody .subCell {
+    padding: 4px 0 16px;
+  }
+}
