@@ -14,7 +14,7 @@ import { ACTIVE_PLAYBACK_WINDOW_MS, isTestAccount } from '@/lib/admin-overview'
 import { numberInWords } from '@/lib/admin-overview-text'
 import type { AdminUser, InProgressItem, LastWatched } from '@/types/admin'
 
-/** Same lower bound as /api/stats/watching: a position under 30 s is not a playback */
+/** Same lower bound as the former /api/stats/watching: a position under 30 s is not a playback */
 export const MIN_PLAYBACK_POSITION_SECONDS = 30
 
 export const PEOPLE_FOOTER =

@@ -6,7 +6,7 @@
  * Rules:
  * - test accounts (address starting with `e2e-`) count nowhere;
  * - a playback is "now" when its position moved less than 5 minutes ago,
- *   the definition of /api/stats/watching;
+ *   the definition of the former /api/stats/watching (removed by ADMIN-6A);
  * - the signal colour is kept for pending film requests, failed conversions
  *   and a volume used at 90 % or more.
  *
@@ -14,7 +14,7 @@
  * the screen says so instead of showing a wrong zero.
  */
 
-/** Same window as /api/stats/watching (ACTIVE_THRESHOLD_MS) */
+/** Same window as the former /api/stats/watching (ACTIVE_THRESHOLD_MS) */
 export const ACTIVE_PLAYBACK_WINDOW_MS = 5 * 60 * 1000
 
 /** Volume use from which the dashboard asks for attention */

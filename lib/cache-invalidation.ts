@@ -2,7 +2,7 @@
  * Système centralisé d'invalidation de cache.
  * Permet aux routes admin, au watcher et au transcodage de forcer le
  * rafraîchissement des caches en mémoire des routes publiques
- * (/api/media/grouped, /api/series/list, /api/stats/dashboard).
+ * (/api/media/grouped, /api/series/list).
  *
  * The timestamp lives on globalThis rather than in a module variable: Next.js
  * may load this module more than once in the same process (one copy per route

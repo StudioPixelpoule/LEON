@@ -8,7 +8,7 @@
  * - space on the NAS: fs.statfs on the films folder (the volume itself, never
  *   a walk through folders);
  * - people and playbacks: Supabase Auth accounts, positions updated in the
- *   last 5 minutes (definition of /api/stats/watching);
+ *   last 5 minutes (definition of the former /api/stats/watching, removed by ADMIN-6A);
  * - conversion: the in-memory state of the transcoding service, as the
  *   Transcodage screen reads it;
  * - film requests: media_requests still pending.
@@ -40,7 +40,7 @@ type Supabase = ReturnType<typeof createSupabaseAdmin>
 
 /** Supabase Auth answers at most this many accounts per page */
 const ACCOUNTS_PER_PAGE = 100
-/** Same lower bound as /api/stats/watching: a position under 30 s is not a playback */
+/** Same lower bound as the former /api/stats/watching: a position under 30 s is not a playback */
 const MIN_PLAYBACK_POSITION_SECONDS = 30
 
 /** Run one reading; a failure is logged and gives null */
