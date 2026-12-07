@@ -566,3 +566,14 @@
 - Décision : ADMIN-4A la liste de la Médiathèque (films et séries, recherche, état, actions Fiche, Affiche, Supprimer, Scanner les dossiers, Ajouter un film) ; ADMIN-4B les demandes de films en haut de la Médiathèque ; ADMIN-4C le générique d'une série dans sa fiche, les films sans affiche repérés dans la liste, la fin des sous-onglets.
 - Pourquoi : la Médiathèque remplace cinq anciens écrans ; chaque morceau doit pouvoir s'essayer seul.
 - Prise par : orchestration, découpage accepté par Lionel.
+
+## 2026-12-07 : liste de la Médiathèque et suppression (ADMIN-4A)
+- Décision : la liste remplace le sous-onglet Bibliothèque ; la route de recherche existante reçoit un mode liste en lecture seule ; une suppression n'est possible qu'après lecture de son aperçu (sinon rien n'est supprimé) ; la suppression des fichiers d'origine passe par une case décochée par défaut, marquée « irréversible », et le bouton prend alors le nom « Supprimer, fichiers d'origine compris », au lieu de la double boîte de dialogue du navigateur ; une série partiellement convertie affiche le nombre d'épisodes convertis.
+- Pourquoi : deux gestes délibérés et un libellé explicite protègent mieux qu'une boîte de dialogue qu'on valide par réflexe, et l'admin n'utilise plus de boîtes de dialogue du navigateur.
+- Prise par : session AN, acceptée par l'orchestration.
+
+## 2026-12-07 : chantier TÉLÉVERSEMENT après ADMIN
+- Décision : un chantier permettra d'envoyer un film depuis l'admin, y compris hors du réseau local. Il vient après ADMIN et avant FRONT, et sera cadré le moment venu. D'ici là, un film s'ajoute en copiant le fichier dans le dossier des films du NAS.
+- Pourquoi : « Ajouter un film » ne fait que rattacher une fiche à un fichier déjà présent ; Lionel veut pouvoir ajouter un film de n'importe où. Un film pèse plusieurs Go et Cloudflare limite chaque envoi à environ 100 Mo : il faut un envoi en morceaux.
+- Écartée : garder seulement la copie par le Finder.
+- Prise par : Lionel (option B).
