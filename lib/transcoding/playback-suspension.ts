@@ -1,10 +1,16 @@
 /**
- * Suspends the running conversion while somebody is watching.
+ * Suspends the running conversion while somebody is watching, or while an
+ * administrator has paused it.
  *
  * On the NAS, FFmpeg and playback compete for the CPU, the GPU and the disks.
  * While playback is in progress the FFmpeg process is frozen (SIGSTOP), and it
  * is released (SIGCONT) once nobody is watching: it resumes exactly where it
  * was. No new conversion starts while somebody is watching either.
+ *
+ * The manual pause uses the same freeze. A process stays frozen as long as
+ * either reason holds: the end of a playback never releases a manually paused
+ * conversion, and lifting the manual pause never releases a conversion while
+ * somebody is watching.
  *
  * This module only decides and signals. It knows nothing about jobs, files or
  * users, and every dependency (playback state, clock, timers, log) can be
@@ -64,6 +70,8 @@ export class PlaybackSuspensionController {
   private stopTimer: (() => void) | null = null
   /** Number of conversions currently held back before their start. */
   private heldStarts = 0
+  /** Manual pause: every tracked process stays frozen until it is lifted. */
+  private manualHold = false
 
   constructor(options: PlaybackSuspensionOptions) {
     this.isBusy = options.isBusy
@@ -91,24 +99,42 @@ export class PlaybackSuspensionController {
   }
 
   /**
-   * One control step: freeze what runs if somebody is watching, release what
-   * is frozen if nobody is. Sends a signal only when the state changes.
+   * Manual pause on or off. On: every tracked process is frozen, and stays
+   * frozen whatever the playback state. Off: processes are released unless
+   * somebody is watching, in which case the playback rule keeps them frozen.
+   */
+  setManualHold(on: boolean): void {
+    if (this.manualHold === on) return
+    this.manualHold = on
+    this.check()
+  }
+
+  /** True while the manual pause is on. */
+  isManuallyHeld(): boolean {
+    return this.manualHold
+  }
+
+  /**
+   * One control step: freeze what runs if somebody is watching or the manual
+   * pause is on, release what is frozen otherwise. Sends a signal only when
+   * the state changes.
    */
   check(): void {
     if (this.tracked.size === 0) return
     const busy = this.isBusy()
+    const freeze = busy || this.manualHold
     let changed = false
 
     for (const [id, entry] of [...this.tracked]) {
       const frozen = entry.suspendedSince !== null
-      if (busy === frozen) continue
+      if (freeze === frozen) continue
 
-      if (!this.signal(entry.process, busy ? 'SIGSTOP' : 'SIGCONT')) {
+      if (!this.signal(entry.process, freeze ? 'SIGSTOP' : 'SIGCONT')) {
         // The process is gone: nothing left to suspend or resume.
         this.forget(id)
         continue
       }
-      if (busy) {
+      if (freeze) {
         entry.suspendedSince = this.now()
       } else {
         this.closeSuspension(entry)
@@ -117,9 +143,9 @@ export class PlaybackSuspensionController {
     }
 
     if (changed) {
-      this.log(busy
-        ? '[TRANSCODE] Conversion suspended: playback in progress'
-        : '[TRANSCODE] Conversion resumed: no playback in progress')
+      if (!freeze) this.log('[TRANSCODE] Conversion resumed: no playback in progress')
+      else if (this.manualHold) this.log('[TRANSCODE] Conversion frozen: manual pause')
+      else this.log('[TRANSCODE] Conversion suspended: playback in progress')
     }
   }
 
@@ -180,13 +206,18 @@ export class PlaybackSuspensionController {
     }
   }
 
-  /** True while this process is frozen because somebody is watching. */
+  /** True while this process is frozen, because somebody is watching or by the manual pause. */
   isSuspended(id: string): boolean {
     return this.tracked.get(id)?.suspendedSince != null
   }
 
-  /** True while a conversion is frozen, or held back before its start. */
+  /**
+   * True while a conversion is frozen, or held back before its start, because
+   * somebody is watching. Always false during a manual pause: the manual pause
+   * is then what holds the conversion.
+   */
   isHoldingForPlayback(): boolean {
+    if (this.manualHold) return false
     if (this.heldStarts > 0) return true
     for (const entry of this.tracked.values()) {
       if (entry.suspendedSince !== null) return true
@@ -194,7 +225,7 @@ export class PlaybackSuspensionController {
     return false
   }
 
-  /** Total time this process has spent frozen, current suspension included. */
+  /** Total time this process has spent frozen, for any reason, current suspension included. */
   getSuspendedMs(id: string): number {
     const entry = this.tracked.get(id)
     if (!entry) return 0

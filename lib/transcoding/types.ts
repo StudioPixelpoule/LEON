@@ -57,18 +57,40 @@ export interface TranscodeStats {
   activeCount?: number
   maxConcurrent?: number
   isRunning: boolean
+  /** Manual pause by an administrator: the conversion is frozen until resumed. */
   isPaused: boolean
-  /** A conversion is frozen, or held back before its start, because somebody is watching. */
+  /**
+   * A conversion is frozen, or held back before its start, because somebody is
+   * watching. False during a manual pause, which then takes precedence.
+   */
   suspendedForPlayback: boolean
+  /** Why the conversion is paused: by an administrator, because somebody is watching, or not at all. */
+  pauseReason: 'manual' | 'playback' | null
   estimatedTimeRemaining?: number
   diskUsage?: string
   autoStartEnabled: boolean
   watcherActive: boolean
 }
 
+/** A conversion that failed for good, kept for the admin to see, dismiss or retry. */
+export interface FailedJob {
+  id: string
+  /** Original file. */
+  filepath: string
+  filename: string
+  /** Readable name, for display. */
+  title: string
+  /** ISO date of the failure. */
+  failedAt: string
+  /** Short reason: the last lines FFmpeg printed, or the error message. */
+  reason: string
+}
+
 export interface QueueState {
   queue: TranscodeJob[]
   completedJobs: TranscodeJob[]
+  /** Absent from state files written before this list existed. */
+  failedJobs?: FailedJob[]
   interruptedJob?: TranscodeJob
   isRunning: boolean
   isPaused: boolean

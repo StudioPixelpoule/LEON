@@ -5,7 +5,8 @@
 
 import { writeFile, readFile } from 'fs/promises'
 import { existsSync } from 'fs'
-import type { TranscodeJob, QueueState } from './types'
+import type { TranscodeJob, QueueState, FailedJob } from './types'
+import { migrateFailedJobs } from './failed-jobs'
 
 /**
  * Charger l'état depuis le fichier JSON
@@ -14,6 +15,7 @@ import type { TranscodeJob, QueueState } from './types'
 export async function loadQueueState(stateFile: string): Promise<{
   queue: TranscodeJob[]
   completedJobs: TranscodeJob[]
+  failedJobs: FailedJob[]
   isPaused: boolean
 } | null> {
   try {
@@ -27,7 +29,8 @@ export async function loadQueueState(stateFile: string): Promise<{
 
     // Restaurer uniquement les jobs pending
     let queue = state.queue.filter(j => j.status === 'pending')
-    const completedJobs = state.completedJobs || []
+    // Older state files keep failed jobs among the finished ones: moved apart.
+    const { failedJobs, completedJobs } = migrateFailedJobs(state.failedJobs, state.completedJobs || [])
     const isPaused = state.isPaused || false
 
     // Reprise du job interrompu (remettre en tête de queue)
@@ -58,7 +61,7 @@ export async function loadQueueState(stateFile: string): Promise<{
     console.log(`[TRANSCODE] État restauré: ${queue.length} jobs en attente, ${completedJobs.length} terminés`)
     console.log(`[TRANSCODE] Dernière sauvegarde: ${state.lastSaved}`)
 
-    return { queue, completedJobs, isPaused }
+    return { queue, completedJobs, failedJobs, isPaused }
   } catch (error) {
     console.error('[TRANSCODE] Erreur chargement état:', error)
     return null
@@ -74,7 +77,8 @@ export async function saveQueueState(
   completedJobs: TranscodeJob[],
   activeJobs: Map<string, TranscodeJob>,
   isRunning: boolean,
-  isPaused: boolean
+  isPaused: boolean,
+  failedJobs: FailedJob[] = []
 ): Promise<void> {
   try {
     // Nettoyage des doublons avant sauvegarde
@@ -90,6 +94,7 @@ export async function saveQueueState(
     const state: QueueState = {
       queue: [...activeJobsArray, ...cleanQueue],
       completedJobs: completedJobs.slice(-100),
+      failedJobs,
       interruptedJob: undefined,
       isRunning,
       isPaused,

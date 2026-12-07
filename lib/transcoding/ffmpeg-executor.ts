@@ -433,6 +433,12 @@ export interface TranscodeCallbacks {
   isAborted?: () => boolean
   /** Time the current FFmpeg process has spent frozen while somebody was watching. */
   getSuspendedMs?: () => number
+  /**
+   * Resolves once no manual pause holds the job (or once it is aborted). Awaited
+   * before every FFmpeg pass, so a job paused during its analysis, or between
+   * two passes, starts no FFmpeg while the pause lasts.
+   */
+  waitWhilePaused?: () => Promise<void>
 }
 
 /**
@@ -516,7 +522,10 @@ export async function transcodeFile(
   })
 
   // Helper pour exécuter FFmpeg et suivre la progression
-  const runFFmpeg = (args: string[], label: string, progressWeight: number, progressOffset: number): Promise<void> => {
+  const runFFmpeg = async (args: string[], label: string, progressWeight: number, progressOffset: number): Promise<void> => {
+    // A manual pause holds the next FFmpeg back until it is lifted.
+    await callbacks.waitWhilePaused?.()
+
     return new Promise((resolve, reject) => {
       // A killed FFmpeg looks like a failed pass: without this check the
       // sequential fallback would start a new FFmpeg for an interrupted job.
