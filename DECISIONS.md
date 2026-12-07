@@ -556,3 +556,13 @@
 - Décision : Zootopie 2 (AV1 HDR) est reconverti maintenant, masqué du catalogue pendant la conversion, ancienne version mise de côté dans `ancien-4k` jusqu'à validation. Sa conversion, longue, sert à essayer sur le NAS la pause par gel livrée par ADMIN-3A.
 - Pourquoi : l'essai de la pause demande une conversion en cours, et ce film restait à refaire.
 - Prise par : Lionel (accord pour l'écriture en base), sur proposition de l'orchestration.
+
+## 2026-12-06 : écran Transcodage, écarts acceptés par rapport à la maquette (ADMIN-3B)
+- Décision : section « Échecs » en Rouille avec « Réessayer » et « Effacer » ; « Arrêter » et le nettoyage demandent une confirmation dans la page ; bouton « Démarrer » quand le service est arrêté et que des films attendent ; fin estimée calculée par l'écran, affichée seulement quand la conversion avance ; ni résolution produite ni taille dans les terminés récents.
+- Pourquoi : ce que le service ne sait pas vraiment n'est pas affiché ; sans « Démarrer », la file ne pouvait plus repartir après un arrêt ; « Arrêter » fait perdre la conversion en cours.
+- Prise par : session AM, acceptée par l'orchestration.
+
+## 2026-12-07 : ADMIN-4 découpée en trois tâches
+- Décision : ADMIN-4A la liste de la Médiathèque (films et séries, recherche, état, actions Fiche, Affiche, Supprimer, Scanner les dossiers, Ajouter un film) ; ADMIN-4B les demandes de films en haut de la Médiathèque ; ADMIN-4C le générique d'une série dans sa fiche, les films sans affiche repérés dans la liste, la fin des sous-onglets.
+- Pourquoi : la Médiathèque remplace cinq anciens écrans ; chaque morceau doit pouvoir s'essayer seul.
+- Prise par : orchestration, découpage accepté par Lionel.

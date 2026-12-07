@@ -18,6 +18,8 @@ export interface AdminTabDef {
   slug: string
   label: string
   view: AdminView
+  /** The view opens on its own title-sentence: the shell keeps the entry title for screen readers only */
+  ownHeadline?: boolean
 }
 
 export interface AdminSectionDef {
@@ -36,7 +38,7 @@ export const ADMIN_SECTIONS: readonly AdminSectionDef[] = [
     label: 'Médiathèque',
     view: null,
     tabs: [
-      { slug: 'bibliotheque', label: 'Bibliothèque', view: 'library' },
+      { slug: 'bibliotheque', label: 'Bibliothèque', view: 'library', ownHeadline: true },
       { slug: 'affiches', label: 'Affiches', view: 'posters' },
       { slug: 'generiques', label: 'Génériques', view: 'credits' },
       { slug: 'demandes', label: 'Demandes', view: 'requests' },

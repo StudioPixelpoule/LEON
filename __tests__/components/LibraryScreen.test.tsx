@@ -1,0 +1,436 @@
+// @vitest-environment jsdom
+/**
+ * Admin Médiathèque list (ADMIN-4A): the list and its figures, slices,
+ * search, Films / Séries, the deletion confirmed inside the page, the
+ * existing detail and poster windows, scan and import. Every route is
+ * answered by a stubbed fetch: no media is ever deleted, imported or scanned.
+ */
+
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import { render, screen, cleanup, within, fireEvent, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { ToastContext } from '@/components/admin/Toast/Toast'
+import { LibraryScreen } from '@/components/admin/views/LibraryScreen'
+import { SEARCH_DELAY_MS } from '@/components/admin/hooks/useLibraryList'
+import type { LibraryListAnswer, LibraryMovieAnswer, LibrarySeriesAnswer } from '@/lib/admin-library'
+
+const CATALOG = { films: 522, series: 42, episodes: 2181, pendingConversion: 3 }
+
+function movie(id: string, title: string, extra: Partial<LibraryMovieAnswer> = {}): LibraryMovieAnswer {
+  return {
+    id, title, year: 2024, poster_url: null, pcloud_fileid: `/films/${title}.mkv`, tmdb_id: 1,
+    created_at: '2026-12-01T00:00:00Z', is_transcoded: true, conversion: 'converted', converted_at: null, ...extra,
+  }
+}
+
+function series(id: string, title: string, extra: Partial<LibrarySeriesAnswer> = {}): LibrarySeriesAnswer {
+  return {
+    id, title, first_air_date: '2017-12-01', poster_url: null, tmdb_id: 2, created_at: null,
+    episode_count: 26, converted_episodes: 26, conversion: 'converted', ...extra,
+  }
+}
+
+function answer(movies: LibraryMovieAnswer[], total: number, seriesRows: LibrarySeriesAnswer[] = []): LibraryListAnswer {
+  return { success: true, results: { movies, series: seriesRows }, total, peopleSearched: true }
+}
+
+const DUNE = movie('m1', 'Dune : Deuxième partie', { converted_at: `${new Date().getFullYear()}-12-04T12:00:00Z` })
+const ZOOTOPIE = movie('m2', 'Zootopie 2', { year: 2025, is_transcoded: false, conversion: 'converting' })
+const HEAT = movie('m3', 'Heat', { year: 1995, is_transcoded: false, conversion: 'pending' })
+
+interface Call {
+  url: URL
+  method: string
+  body: Record<string, unknown> | null
+}
+
+type Handler = (call: Call) => unknown
+
+const PREVIEW = { favorites: 2, playbackPositions: 1, hasTranscoded: true, hasSourceFiles: true, sourceFilesCount: 1 }
+
+/** Stubs fetch: the list is answered by `list`, the other routes by fixed answers; everything is recorded */
+function stubRoutes(list: Handler, overrides: Record<string, Handler> = {}) {
+  const calls: Call[] = []
+  const routes: Record<string, Handler> = {
+    'GET /api/admin/library-search': list,
+    'GET /api/admin/delete-media': () => ({ success: true, preview: PREVIEW }),
+    'DELETE /api/admin/delete-media': () => ({ success: true, message: 'Média supprimé' }),
+    'GET /api/admin/update-media-info': () => ({ success: true, media: { title: 'Dune : Deuxième partie', year: 2024, tmdb_id: 693134 } }),
+    'POST /api/import': () => ({ files: [] }),
+    ...overrides,
+  }
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const call: Call = {
+      url: new URL(String(input), 'http://localhost'),
+      method: init?.method ?? 'GET',
+      body: typeof init?.body === 'string' ? JSON.parse(init.body) : null,
+    }
+    calls.push(call)
+    const handler = routes[`${call.method} ${call.url.pathname}`]
+    if (!handler) return Response.json({ error: 'not stubbed' }, { status: 404 })
+    return Response.json(handler(call))
+  }))
+  const to = (method: string, pathname: string) => calls.filter((call) => call.method === method && call.url.pathname === pathname)
+  return {
+    calls,
+    lists: () => to('GET', '/api/admin/library-search'),
+    to,
+    writes: () => calls.filter((call) => call.method !== 'GET' && call.url.pathname !== '/api/import'),
+  }
+}
+
+function renderScreen(catalog: typeof CATALOG | null = CATALOG) {
+  const addToast = vi.fn(() => 'toast')
+  const onCatalogChange = vi.fn()
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <ToastContext.Provider value={{ addToast }}>{children}</ToastContext.Provider>
+  )
+  render(<LibraryScreen catalog={catalog} onCatalogChange={onCatalogChange} />, { wrapper })
+  return { addToast, onCatalogChange }
+}
+
+function listRegion(name = 'Liste des films') {
+  return screen.getByRole('region', { name })
+}
+
+function rowOf(title: string) {
+  return screen.getByRole('rowheader', { name: title }).closest('tr') as HTMLElement
+}
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('list', () => {
+  it('shows the catalogue figures, the most recent films and their state', async () => {
+    const routes = stubRoutes(() => answer([DUNE, ZOOTOPIE, HEAT], 522))
+    renderScreen()
+
+    expect(screen.getByText('Médiathèque.')).toBeTruthy()
+    expect(screen.getByText(/^522 films, 42 séries et 2\s181 épisodes\.$/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Scanner les dossiers' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Ajouter un film' })).toBeTruthy()
+
+    expect(await screen.findByRole('rowheader', { name: 'Dune : Deuxième partie' })).toBeTruthy()
+    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Titre', 'Année', 'État', 'Actions'])
+
+    const dune = rowOf('Dune : Deuxième partie')
+    expect(within(dune).getAllByRole('cell').slice(0, 2).map((cell) => cell.textContent)).toEqual(['2024', 'Converti le 4 décembre'])
+    expect(within(dune).getAllByRole('button').map((button) => button.textContent)).toEqual(['Fiche', 'Affiche', 'Supprimer'])
+    expect(within(rowOf('Zootopie 2')).getByText('En conversion')).toBeTruthy()
+    expect(within(rowOf('Heat')).getByText('En attente de conversion')).toBeTruthy()
+
+    expect(within(listRegion()).getByText('3 films affichés sur 522.')).toBeTruthy()
+    // The credits of a series are not set on its detail window yet (ADMIN-4C)
+    expect(screen.queryByText(/générique/i)).toBeNull()
+
+    // No search typed: the first slice of the most recent films, asked once
+    expect(routes.lists()).toHaveLength(1)
+    const params = routes.lists()[0].url.searchParams
+    expect(Object.fromEntries(params)).toEqual({ view: 'list', type: 'movie', offset: '0', limit: '50' })
+  })
+
+  it('says so when the figures or the list are unavailable', async () => {
+    stubRoutes(() => { throw new Error('down') })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    renderScreen(null)
+
+    expect(screen.getByText('Chiffres indisponibles pour le moment.')).toBeTruthy()
+    expect(await screen.findByText('La liste est indisponible pour le moment.')).toBeTruthy()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('adds the next slice with "Afficher plus"', async () => {
+    const routes = stubRoutes((call) => call.url.searchParams.get('offset') === '0'
+      ? answer([DUNE, ZOOTOPIE], 3)
+      : answer([HEAT], 3))
+    renderScreen()
+
+    expect(await screen.findByText('2 films affichés sur 3.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Afficher plus' }))
+
+    expect(await screen.findByText('3 films affichés sur 3.')).toBeTruthy()
+    expect(screen.getAllByRole('rowheader').map((header) => header.textContent)).toEqual(['Dune : Deuxième partie', 'Zootopie 2', 'Heat'])
+    expect(screen.queryByRole('button', { name: 'Afficher plus' })).toBeNull()
+    expect(routes.lists()[1].url.searchParams.get('offset')).toBe('2')
+  })
+})
+
+describe('search and kind', () => {
+  it('searches what is typed, after a short delay', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const routes = stubRoutes((call) => {
+      const query = call.url.searchParams.get('q')
+      if (!query) return answer([DUNE, ZOOTOPIE, HEAT], 522)
+      return query === 'villeneuve' ? answer([DUNE], 1) : answer([], 0)
+    })
+    renderScreen()
+    await screen.findByText('3 films affichés sur 522.')
+
+    const field = screen.getByRole('searchbox', { name: 'Rechercher' })
+    expect(field.getAttribute('placeholder')).toBe('un titre, une personne')
+
+    // One character is not a search
+    fireEvent.change(field, { target: { value: 'v' } })
+    await vi.advanceTimersByTimeAsync(SEARCH_DELAY_MS + 50)
+    expect(routes.lists()).toHaveLength(1)
+
+    fireEvent.change(field, { target: { value: 'villeneuve' } })
+    await vi.advanceTimersByTimeAsync(SEARCH_DELAY_MS + 50)
+    expect(await screen.findByText('1 film affiché sur 1.')).toBeTruthy()
+    expect(screen.getAllByRole('rowheader').map((header) => header.textContent)).toEqual(['Dune : Deuxième partie'])
+    expect(routes.lists()).toHaveLength(2)
+    expect(routes.lists()[1].url.searchParams.get('q')).toBe('villeneuve')
+
+    fireEvent.change(field, { target: { value: 'zzzz' } })
+    await vi.advanceTimersByTimeAsync(SEARCH_DELAY_MS + 50)
+    expect(await screen.findByText('Aucun film ne correspond à « zzzz ».')).toBeTruthy()
+    expect(screen.queryByRole('table')).toBeNull()
+
+    // Emptying the field brings the most recent films back
+    fireEvent.change(field, { target: { value: '' } })
+    expect(await screen.findByText('3 films affichés sur 522.')).toBeTruthy()
+  })
+
+  it('switches between films and series', async () => {
+    const routes = stubRoutes((call) => call.url.searchParams.get('type') === 'series'
+      ? answer([], 42, [series('s1', 'Dark'), series('s2', 'Severance', { first_air_date: null, converted_episodes: 17, episode_count: 19, conversion: 'pending' })])
+      : answer([DUNE], 522))
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    const films = screen.getByRole('button', { name: 'Films' })
+    const seriesButton = screen.getByRole('button', { name: 'Séries' })
+    expect(films.getAttribute('aria-pressed')).toBe('true')
+    expect(seriesButton.getAttribute('aria-pressed')).toBe('false')
+
+    fireEvent.click(seriesButton)
+    expect(seriesButton.getAttribute('aria-pressed')).toBe('true')
+    const region = await screen.findByRole('region', { name: 'Liste des séries' })
+    expect(await within(region).findByText('2 séries affichées sur 42.')).toBeTruthy()
+    expect(screen.queryByRole('rowheader', { name: 'Dune : Deuxième partie' })).toBeNull()
+
+    const dark = rowOf('Dark')
+    expect(within(dark).getAllByRole('cell').slice(0, 2).map((cell) => cell.textContent)).toEqual(['2017', 'Converti'])
+    const severance = rowOf('Severance')
+    expect(within(severance).getAllByRole('cell').slice(0, 2).map((cell) => cell.textContent))
+      .toEqual(['—', 'En attente de conversion, 17 sur 19 épisodes'])
+    expect(routes.lists().at(-1)?.url.searchParams.get('type')).toBe('series')
+
+    fireEvent.click(films)
+    expect(await screen.findByText('1 film affiché sur 522.')).toBeTruthy()
+  })
+})
+
+describe('deletion', () => {
+  it('asks inside the page, shows the preview, and sends nothing when cancelled', async () => {
+    const routes = stubRoutes(() => answer([DUNE, HEAT], 522))
+    const confirmSpy = vi.spyOn(window, 'confirm')
+    const { onCatalogChange } = renderScreen()
+    await screen.findByText('2 films affichés sur 522.')
+
+    const trigger = within(rowOf('Dune : Deuxième partie')).getByRole('button', { name: 'Supprimer' })
+    fireEvent.click(trigger)
+
+    const confirmation = screen.getByRole('group', { name: 'Confirmer la suppression de Dune : Deuxième partie' })
+    expect(within(confirmation).getByText('Supprimer « Dune : Deuxième partie » ?')).toBeTruthy()
+    // The confirm button waits for the preview
+    expect(within(confirmation).getByRole('button', { name: 'Supprimer' }).hasAttribute('disabled')).toBe(true)
+    expect(await within(confirmation).findByText('LEON retire le film, 2 favoris, 1 position de lecture et les fichiers convertis.')).toBeTruthy()
+    expect(within(confirmation).getByRole('button', { name: 'Supprimer' }).hasAttribute('disabled')).toBe(false)
+    expect(document.activeElement).toBe(within(confirmation).getByRole('button', { name: 'Annuler' }))
+
+    const preview = routes.to('GET', '/api/admin/delete-media')
+    expect(preview).toHaveLength(1)
+    expect(Object.fromEntries(preview[0].url.searchParams)).toEqual({ id: 'm1', type: 'movie' })
+
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Annuler' }))
+    expect(screen.queryByRole('group', { name: /Confirmer la suppression/ })).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    expect(screen.getByRole('rowheader', { name: 'Dune : Deuxième partie' })).toBeTruthy()
+
+    expect(routes.writes()).toHaveLength(0)
+    expect(confirmSpy).not.toHaveBeenCalled()
+    expect(onCatalogChange).not.toHaveBeenCalled()
+  })
+
+  it('deletes through the existing route, then updates the line and the figures', async () => {
+    const routes = stubRoutes(() => answer([DUNE, HEAT], 522))
+    const confirmSpy = vi.spyOn(window, 'confirm')
+    const { addToast, onCatalogChange } = renderScreen()
+    await screen.findByText('2 films affichés sur 522.')
+
+    fireEvent.click(within(rowOf('Heat')).getByRole('button', { name: 'Supprimer' }))
+    const confirmation = screen.getByRole('group', { name: 'Confirmer la suppression de Heat' })
+    await within(confirmation).findByText(/^LEON retire le film/)
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Supprimer' }))
+
+    await waitFor(() => expect(screen.queryByRole('rowheader', { name: 'Heat' })).toBeNull())
+    expect(screen.getByText('1 film affiché sur 521.')).toBeTruthy()
+    expect(screen.queryByRole('group', { name: /Confirmer la suppression/ })).toBeNull()
+
+    const deletions = routes.to('DELETE', '/api/admin/delete-media')
+    expect(deletions).toHaveLength(1)
+    // The original file stays unless the box is ticked
+    expect(Object.fromEntries(deletions[0].url.searchParams)).toEqual({ id: 'm3', type: 'movie' })
+    expect(addToast).toHaveBeenCalledWith('success', 'Supprimé', 'Média supprimé')
+    expect(onCatalogChange).toHaveBeenCalledTimes(1)
+    expect(confirmSpy).not.toHaveBeenCalled()
+  })
+
+  it('removes the original file only when its box is ticked', async () => {
+    const routes = stubRoutes(() => answer([DUNE], 522))
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(within(rowOf('Dune : Deuxième partie')).getByRole('button', { name: 'Supprimer' }))
+    const confirmation = screen.getByRole('group', { name: /Confirmer la suppression/ })
+    fireEvent.click(await within(confirmation).findByRole('checkbox', { name: "Supprimer aussi le fichier d'origine du NAS (irréversible)" }))
+    fireEvent.click(within(confirmation).getByRole('button', { name: "Supprimer, fichiers d'origine compris" }))
+
+    await waitFor(() => expect(routes.to('DELETE', '/api/admin/delete-media')).toHaveLength(1))
+    expect(Object.fromEntries(routes.to('DELETE', '/api/admin/delete-media')[0].url.searchParams))
+      .toEqual({ id: 'm1', type: 'movie', deleteSource: 'true' })
+  })
+
+  it('keeps the line when the route refuses, and deletes nothing without a preview', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let previewAvailable = false
+    const routes = stubRoutes(() => answer([DUNE], 522), {
+      'GET /api/admin/delete-media': () => previewAvailable ? { success: true, preview: PREVIEW } : { error: 'down' },
+      'DELETE /api/admin/delete-media': () => ({ success: false, error: 'Média introuvable' }),
+    })
+    const { addToast, onCatalogChange } = renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    const trigger = within(rowOf('Dune : Deuxième partie')).getByRole('button', { name: 'Supprimer' })
+    fireEvent.click(trigger)
+    let confirmation = screen.getByRole('group', { name: /Confirmer la suppression/ })
+    expect(await within(confirmation).findByText(/L'aperçu de la suppression est indisponible/)).toBeTruthy()
+    expect(within(confirmation).getByRole('button', { name: 'Supprimer' }).hasAttribute('disabled')).toBe(true)
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Annuler' }))
+
+    previewAvailable = true
+    fireEvent.click(trigger)
+    confirmation = screen.getByRole('group', { name: /Confirmer la suppression/ })
+    await within(confirmation).findByText(/^LEON retire le film/)
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Supprimer' }))
+
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith('error', 'Suppression impossible', 'Média introuvable'))
+    expect(routes.to('DELETE', '/api/admin/delete-media')).toHaveLength(1)
+    expect(screen.getByRole('rowheader', { name: 'Dune : Deuxième partie' })).toBeTruthy()
+    expect(screen.getByText('1 film affiché sur 522.')).toBeTruthy()
+    expect(onCatalogChange).not.toHaveBeenCalled()
+  })
+})
+
+describe('existing windows', () => {
+  it('"Fiche" opens the detail window; saving a correction updates the line', async () => {
+    const routes = stubRoutes(() => answer([DUNE, HEAT], 522), {
+      'PATCH /api/admin/update-media-info': () => ({ success: true, message: 'ok', media: { id: 'm1', title: 'Dune 2', year: 2023, poster_url: null, tmdb_id: 693134 } }),
+    })
+    renderScreen()
+    await screen.findByText('2 films affichés sur 522.')
+
+    fireEvent.click(within(rowOf('Dune : Deuxième partie')).getByRole('button', { name: 'Fiche' }))
+    expect(await screen.findByRole('button', { name: 'Détails' })).toBeTruthy()
+    expect(await screen.findByText('693134')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier' }))
+    fireEvent.change(await screen.findByDisplayValue('Dune : Deuxième partie'), { target: { value: 'Dune 2' } })
+    fireEvent.click(screen.getByRole('button', { name: /Sauvegarder|Enregistrer/ }))
+
+    await waitFor(() => expect(routes.to('PATCH', '/api/admin/update-media-info')).toHaveLength(1))
+    expect(routes.to('PATCH', '/api/admin/update-media-info')[0].body).toMatchObject({ id: 'm1', type: 'movie', title: 'Dune 2' })
+    const updated = await screen.findByRole('rowheader', { name: 'Dune 2' })
+    expect(within(updated.closest('tr') as HTMLElement).getAllByRole('cell')[0].textContent).toBe('2023')
+    // The state of the line is kept
+    expect(within(updated.closest('tr') as HTMLElement).getByText('Converti le 4 décembre')).toBeTruthy()
+  })
+
+  it('"Supprimer" in the detail window closes it and asks inside the page', async () => {
+    const routes = stubRoutes(() => answer([DUNE], 522))
+    const confirmSpy = vi.spyOn(window, 'confirm')
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(within(rowOf('Dune : Deuxième partie')).getByRole('button', { name: 'Fiche' }))
+    await screen.findByText('Fichiers transcodés')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Supprimer' }).at(-1) as HTMLElement)
+
+    expect(screen.queryByRole('button', { name: 'Détails' })).toBeNull()
+    const confirmation = screen.getByRole('group', { name: 'Confirmer la suppression de Dune : Deuxième partie' })
+    expect(within(confirmation).getByText(/^LEON retire le film/)).toBeTruthy()
+    expect(routes.writes()).toHaveLength(0)
+    expect(confirmSpy).not.toHaveBeenCalled()
+  })
+
+  it('"Affiche" opens the poster window; choosing a poster updates the line', async () => {
+    const routes = stubRoutes(() => answer([DUNE], 522), {
+      'GET /api/admin/search-tmdb': () => ({ results: [{ id: 693134, title: 'Dune: Part Two', release_date: '2024-02-27', poster_path: null, overview: '', vote_average: 8 }] }),
+      'PATCH /api/admin/update-media-info': () => ({ success: true, media: { id: 'm1', title: 'Dune, deuxième partie', year: 2024, poster_url: '/new.jpg', tmdb_id: 693134 } }),
+    })
+    const { addToast } = renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(within(rowOf('Dune : Deuxième partie')).getByRole('button', { name: 'Affiche' }))
+    expect(screen.getByText('Rechercher sur TMDB')).toBeTruthy()
+    fireEvent.change(screen.getByPlaceholderText('Titre du film...'), { target: { value: 'dune' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Rechercher' }))
+
+    fireEvent.click(await screen.findByText('Dune: Part Two'))
+    await waitFor(() => expect(routes.to('PATCH', '/api/admin/update-media-info')).toHaveLength(1))
+    expect(routes.to('GET', '/api/admin/search-tmdb')[0].url.searchParams.get('type')).toBe('movie')
+    expect(routes.to('PATCH', '/api/admin/update-media-info')[0].body).toEqual({ id: 'm1', type: 'movie', tmdb_id: 693134, refreshFromTmdb: true })
+
+    expect(await screen.findByRole('rowheader', { name: 'Dune, deuxième partie' })).toBeTruthy()
+    expect(screen.queryByText('Rechercher sur TMDB')).toBeNull()
+    expect(addToast).toHaveBeenCalledWith('success', 'Affiche mise à jour', 'Les métadonnées ont été synchronisées avec TMDB')
+  })
+})
+
+describe('scan and import', () => {
+  it('"Scanner les dossiers" runs the two existing scans, then reads the list and the figures again', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const routes = stubRoutes(() => answer([DUNE], 522), {
+      'POST /api/scan': () => ({ stats: { total: 523, new: 2, updated: 0 } }),
+      'POST /api/scan-series': () => ({ success: false, error: 'Scan déjà en cours' }),
+    })
+    const { onCatalogChange } = renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Scanner les dossiers' }))
+    expect(screen.getByRole('button', { name: 'Scanner les dossiers' }).hasAttribute('disabled')).toBe(true)
+
+    expect(await screen.findByText('Scan terminé : 2 nouveaux films. Le scan des séries a échoué.')).toBeTruthy()
+    expect(routes.to('POST', '/api/scan')).toHaveLength(1)
+    expect(routes.to('POST', '/api/scan-series')).toHaveLength(1)
+    expect(routes.to('POST', '/api/scan-series')[0].url.searchParams.get('background')).toBe('true')
+    expect(onCatalogChange).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(routes.lists()).toHaveLength(2))
+    expect(screen.getByRole('button', { name: 'Scanner les dossiers' }).hasAttribute('disabled')).toBe(false)
+  })
+
+  it('"Ajouter un film" opens the existing import form in a panel of the page', async () => {
+    const routes = stubRoutes(() => answer([DUNE], 522))
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    const add = screen.getByRole('button', { name: 'Ajouter un film' })
+    expect(add.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(add)
+    expect(add.getAttribute('aria-expanded')).toBe('true')
+
+    const panel = screen.getByRole('region', { name: 'Ajouter un film' })
+    expect(within(panel).getByPlaceholderText('/leon/media/films/MonFilm.mkv')).toBeTruthy()
+    // Only the listing of the files not imported yet is asked: nothing is imported
+    await waitFor(() => expect(routes.to('POST', '/api/import')).toHaveLength(1))
+    expect(routes.to('POST', '/api/import')[0].body).toEqual({ mode: 'list-unimported' })
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Fermer' }))
+    expect(screen.queryByRole('region', { name: 'Ajouter un film' })).toBeNull()
+  })
+})

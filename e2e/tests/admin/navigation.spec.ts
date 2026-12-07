@@ -23,6 +23,8 @@ interface ScreenCheck {
   heading: string | RegExp
   /** Region the view shows, when its heading alone is not distinctive enough */
   region?: string
+  /** The heading is in the page for screen readers only (the view shows a title-sentence) */
+  hiddenTitle?: boolean
 }
 
 /** The Transcodage screen (ADMIN-3B): its heading and its running-conversion block */
@@ -41,7 +43,8 @@ const ENTRIES: { entry: string; screens: ScreenCheck[] }[] = [
   {
     entry: 'Médiathèque',
     screens: [
-      { tab: 'Bibliothèque', url: /\/admin\?vue=mediatheque&onglet=bibliotheque$/, heading: 'Gestion de la bibliothèque' },
+      // The list (ADMIN-4A) opens on its title-sentence: the entry title is kept for screen readers
+      { tab: 'Bibliothèque', url: /\/admin\?vue=mediatheque&onglet=bibliotheque$/, heading: 'Médiathèque', region: 'Liste des films', hiddenTitle: true },
       { tab: 'Affiches', url: /\/admin\?vue=mediatheque&onglet=affiches$/, heading: 'Gestion des affiches' },
       { tab: 'Génériques', url: /\/admin\?vue=mediatheque&onglet=generiques$/, heading: 'Paramètres des génériques' },
       { tab: 'Demandes', url: /\/admin\?vue=mediatheque&onglet=demandes$/, heading: 'Demandes' },
@@ -78,9 +81,10 @@ async function expectScreen(page: Page, screen: ScreenCheck) {
   const heading = page.getByRole('main')
     .getByRole('heading', { name: screen.heading, exact: typeof screen.heading === 'string' })
     .last()
-  await expect(heading).toBeVisible({ timeout: 15_000 })
+  if (screen.hiddenTitle) await expect(heading).toBeAttached({ timeout: 15_000 })
+  else await expect(heading).toBeVisible({ timeout: 15_000 })
   if (screen.region) {
-    await expect(page.getByRole('main').getByRole('region', { name: screen.region, exact: true })).toBeVisible()
+    await expect(page.getByRole('main').getByRole('region', { name: screen.region, exact: true })).toBeVisible({ timeout: 15_000 })
   }
 }
 
@@ -107,7 +111,9 @@ test.describe('Navigation admin', () => {
         if (screen.tab) {
           await subTab(page, entry, screen.tab).click()
           await expect(subTab(page, entry, screen.tab)).toHaveAttribute('aria-current', 'page')
-          await expect(page.getByRole('heading', { level: 1, name: entry, exact: true })).toBeVisible()
+          const title = page.getByRole('heading', { level: 1, name: entry, exact: true })
+          if (screen.hiddenTitle) await expect(title).toBeAttached()
+          else await expect(title).toBeVisible()
         }
         await expectScreen(page, screen)
       }

@@ -9,7 +9,7 @@
  * The last figures received stay on screen when a refresh fails.
  */
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AdminOverview } from '@/lib/admin-overview'
 
 export const OVERVIEW_URL = '/api/admin/overview'
@@ -21,8 +21,14 @@ export interface AdminOverviewState {
   failed: boolean
 }
 
-export function useAdminOverview(): AdminOverviewState {
+export interface AdminOverviewData extends AdminOverviewState {
+  /** Reads the figures again at once (after a screen changed the catalogue) */
+  refresh: () => Promise<void>
+}
+
+export function useAdminOverview(): AdminOverviewData {
   const [state, setState] = useState<AdminOverviewState>({ overview: null, failed: false })
+  const refreshRef = useRef<() => Promise<void>>(async () => {})
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null
@@ -60,6 +66,7 @@ export function useAdminOverview(): AdminOverviewState {
       else start()
     }
 
+    refreshRef.current = load
     onVisibilityChange()
     document.addEventListener('visibilitychange', onVisibilityChange)
 
@@ -67,8 +74,11 @@ export function useAdminOverview(): AdminOverviewState {
       document.removeEventListener('visibilitychange', onVisibilityChange)
       stop()
       controller?.abort()
+      refreshRef.current = async () => {}
     }
   }, [])
 
-  return state
+  const refresh = useCallback(() => refreshRef.current(), [])
+
+  return { ...state, refresh }
 }
