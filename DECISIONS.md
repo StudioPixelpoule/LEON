@@ -582,3 +582,14 @@
 - Décision : « Refuser » garde la demande avec le statut refusé (jamais supprimée depuis l'écran) et dit que la personne n'est pas prévenue ; « Marquer comme ajouté » se défait pendant 8 secondes ; une demande traitée peut être remise en attente ; la section reste visible sur une ligne grise quand elle est vide ; la route signale les comptes de test sans transmettre les adresses.
 - Pourquoi : aucune action de l'écran n'efface l'historique des demandes, et le lien du tableau de bord doit toujours trouver la section.
 - Prise par : session AO, acceptée par l'orchestration.
+
+## 2026-12-07 : la Médiathèque devient un seul écran (ADMIN-4C)
+- Décision : plus de sous-onglets dans la Médiathèque ; les anciennes adresses mènent à l'écran ; le générique se règle série par série dans la fiche ; les titres sans affiche se filtrent dans la liste ; le retrait des films disparus passe par un aperçu puis une confirmation qui les nomme. Ne sont pas repris : la vue d'ensemble des génériques de toutes les séries, la grille de vignettes des affiches, la suppression d'une demande.
+- Pourquoi : un seul endroit pour tout ce qui touche au catalogue, sans perdre une fonction utile.
+- Prise par : session AP, acceptée par l'orchestration.
+
+## 2026-12-07 : supprimer un compte depuis l'admin (ADMIN-5)
+- Décision : supprimer un compte efface aussi ses demandes de films (en plus du profil, des favoris, des positions et de l'historique, effacés par la base). Ni son propre compte ni celui d'un administrateur ne peuvent être supprimés depuis l'admin. Chaque suppression, et chaque annulation d'invitation (compte jamais activé), passe par un aperçu de ce qui sera effacé et une confirmation dans la page avec un bouton qui nomme la personne.
+- Pourquoi : la base refuse aujourd'hui de supprimer un compte qui a fait une demande ; ses demandes n'ont plus de sens sans lui, comme ses favoris. Aucune migration nécessaire.
+- Écartées : garder les demandes marquées « compte supprimé » (migration) ; refuser la suppression tant qu'il reste des demandes.
+- Prise par : Lionel (option A) pour les demandes, orchestration pour les garde-fous.
