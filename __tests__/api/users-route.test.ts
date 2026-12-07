@@ -11,6 +11,8 @@ type Row = Record<string, unknown>
 
 const USER_ID = '11111111-1111-4111-8111-111111111111'
 const MEDIA_ID = '22222222-2222-4222-8222-222222222222'
+const FINISHED_ID = '33333333-3333-4333-8333-333333333333'
+const ADMIN_ID = '44444444-4444-4444-8444-444444444444'
 const PROTECTED_TABLES = ['playback_positions', 'watch_history']
 
 const state = vi.hoisted(() => ({
@@ -40,7 +42,12 @@ vi.mock('@/lib/supabase', () => ({
     auth: {
       admin: {
         listUsers: async () => ({
-          data: { users: [{ id: USER_ID, email: 'viewer@example.test', created_at: '2026-01-01T00:00:00Z', user_metadata: {} }] },
+          data: {
+            users: [
+              { id: USER_ID, email: 'viewer@example.test', created_at: '2026-01-01T00:00:00Z', user_metadata: {} },
+              { id: ADMIN_ID, email: 'admin@example.test', created_at: '2025-01-01T00:00:00Z', user_metadata: {} },
+            ],
+          },
           error: null,
         }),
       },
@@ -54,7 +61,10 @@ vi.mock('@/lib/supabase', () => ({
         )
       }
       if (table === 'watch_history') {
-        return query([{ user_id: USER_ID, watch_duration: 3600, completed: true }])
+        // A finished film: its position is gone, its history line is newer than the open position
+        return query([
+          { user_id: USER_ID, media_id: FINISHED_ID, media_type: 'movie', watch_duration: 3600, completed: true, watched_at: '2026-12-03T20:00:00Z' },
+        ])
       }
       return query([])
     },
@@ -62,7 +72,14 @@ vi.mock('@/lib/supabase', () => ({
   createSupabaseClient: () => ({
     from: (table: string) => {
       state.anonymousTables.push(table)
-      // What the anonymous key sees once row level security is tightened
+      // Catalogue tables stay readable; what the anonymous key sees of the
+      // per-user tables once row level security is tightened: nothing
+      if (table === 'media') {
+        return query([
+          { id: MEDIA_ID, title: 'Dune', poster_url: null },
+          { id: FINISHED_ID, title: 'Film fini', poster_url: null },
+        ])
+      }
       return query([])
     },
   }),
@@ -71,10 +88,11 @@ vi.mock('@/lib/supabase', () => ({
 vi.mock('@/lib/api-auth', () => ({
   requireAdmin: async () => (
     state.isAdmin
-      ? { user: { id: 'admin-id', email: 'admin@example.test' }, error: null }
+      ? { user: { id: ADMIN_ID, email: 'admin@example.test' }, error: null }
       : { user: null, error: 'Accès refusé', status: 403 }
   ),
   authErrorResponse: (message: string, status = 401) => Response.json({ error: message }, { status }),
+  isAdminUser: (user: { email: string }) => user.email === 'admin@example.test',
 }))
 
 import { GET, DELETE } from '@/app/api/users/route'
@@ -96,11 +114,28 @@ describe('admin users route', () => {
     expect(response.status).toBe(200)
 
     const body = await response.json()
-    expect(body.users).toHaveLength(1)
-    expect(body.users[0]).toMatchObject({ id: USER_ID, in_progress_count: 1, completed_count: 1, total_watch_time_minutes: 60 })
+    expect(body.users).toHaveLength(2)
+    const viewer = body.users.find((user: { id: string }) => user.id === USER_ID)
+    expect(viewer).toMatchObject({ in_progress_count: 1, completed_count: 1, total_watch_time_minutes: 60 })
 
     expect(state.adminTables).toEqual(expect.arrayContaining(PROTECTED_TABLES))
     for (const table of PROTECTED_TABLES) expect(state.anonymousTables).not.toContain(table)
+  })
+
+  it('GET tells administrators, the account asking, and the last title seen (ADMIN-5)', async () => {
+    const body = await (await GET(new NextRequest(`${BASE}?includeInProgress=true`))).json()
+    const viewer = body.users.find((user: { id: string }) => user.id === USER_ID)
+    const admin = body.users.find((user: { id: string }) => user.id === ADMIN_ID)
+
+    expect(viewer).toMatchObject({ is_admin: false, is_self: false })
+    expect(admin).toMatchObject({ is_admin: true, is_self: true, last_watched: null })
+    // The history line of the finished film is newer than the open position
+    expect(viewer.last_watched).toEqual({ title: 'Film fini', episode: null, at: '2026-12-03T20:00:00Z' })
+  })
+
+  it('GET without includeInProgress gives no last title (titles are not looked up)', async () => {
+    const body = await (await GET(new NextRequest(BASE))).json()
+    for (const user of body.users) expect(user.last_watched).toBeNull()
   })
 
   it('DELETE removes the position with the service-role client', async () => {

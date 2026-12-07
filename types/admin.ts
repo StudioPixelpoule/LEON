@@ -6,7 +6,7 @@
 // VUES ET SYSTEME
 // ============================================
 
-export type AdminView = 'dashboard' | 'scan' | 'library' | 'posters' | 'credits' | 'transcode' | 'stats' | 'activity' | 'users' | 'requests'
+export type AdminView = 'dashboard' | 'scan' | 'library' | 'posters' | 'credits' | 'transcode' | 'stats' | 'activity' | 'users' | 'requests' | 'people'
 
 export interface SystemStatus {
   transcodingActive: boolean
@@ -155,4 +155,20 @@ export interface AdminUser {
   completed_count: number
   total_watch_time_minutes: number
   in_progress_items: InProgressItem[]
+  /** Address listed in ADMIN_EMAILS (ADMIN-5: never deletable from the admin). */
+  is_admin: boolean
+  /** The account of the administrator who asked for the list. */
+  is_self: boolean
+  /** Latest title seen, from playback positions and watch history (null when none). */
+  last_watched: LastWatched | null
+}
+
+/** Latest title a person watched (ADMIN-5, "Activité" column of Personnes). */
+export interface LastWatched {
+  /** Film title, or series title for an episode */
+  title: string
+  /** "S1E3" for an episode, null for a film */
+  episode: string | null
+  /** ISO date of the position update or of the history line */
+  at: string
 }
