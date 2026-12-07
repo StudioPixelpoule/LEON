@@ -7,6 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth, requireAdmin, authErrorResponse } from '@/lib/api-auth'
 import { createSupabaseAdmin } from '@/lib/supabase'
+import { isTestAccount } from '@/lib/admin-overview'
 
 export const dynamic = 'force-dynamic'
 
@@ -112,6 +113,11 @@ export async function POST(request: NextRequest) {
  * GET - Lister les demandes
  * Admin : toutes les demandes (avec info utilisateur)
  * User : ses propres demandes uniquement
+ *
+ * Admin answer, read-only additions: `user_name` (display name, or the part of
+ * the address before @) and `user_is_test` (address starting with `e2e-`), so
+ * the admin can leave the test accounts out as the dashboard does (ADMIN-4B)
+ * without receiving the addresses themselves.
  */
 export async function GET(request: NextRequest) {
   // Essayer d'abord en tant qu'admin
@@ -175,22 +181,27 @@ export async function GET(request: NextRequest) {
 
     // Récupérer les emails des utilisateurs via auth admin
     const userIds = [...new Set((data || []).map(r => r.user_id))]
-    const userMap = new Map<string, string>()
+    const userMap = new Map<string, { name: string; isTest: boolean }>()
 
     for (const uid of userIds) {
       try {
         const { data: userData } = await supabase.auth.admin.getUserById(uid)
         if (userData?.user?.email) {
-          userMap.set(uid, userData.user.user_metadata?.display_name || userData.user.email.split('@')[0])
+          userMap.set(uid, {
+            name: userData.user.user_metadata?.display_name || userData.user.email.split('@')[0],
+            isTest: isTestAccount(userData.user.email),
+          })
         }
-      } catch {
-        // Ignorer les erreurs de récupération utilisateur
+      } catch (lookupError) {
+        // The request is still listed, as "Inconnu"
+        console.warn('[REQUESTS] Utilisateur introuvable:', lookupError instanceof Error ? lookupError.message : lookupError)
       }
     }
 
     const requestsWithUsers = (data || []).map(r => ({
       ...r,
-      user_name: userMap.get(r.user_id) || 'Inconnu'
+      user_name: userMap.get(r.user_id)?.name || 'Inconnu',
+      user_is_test: userMap.get(r.user_id)?.isTest ?? false,
     }))
 
     return NextResponse.json({ success: true, requests: requestsWithUsers })

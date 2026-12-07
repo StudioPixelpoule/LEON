@@ -132,6 +132,139 @@
   color: var(--admin-ink);
 }
 
+/* Film requests (ADMIN-4B): one line each, Rouille pixel in front, as the
+   "À suivre" list of the dashboard */
+
+.requests {
+  margin-bottom: 32px;
+}
+
+.requestsHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 44px;
+  border-bottom: var(--admin-hairline) solid var(--admin-rule-strong);
+}
+
+.requestsTitle {
+  border-radius: var(--admin-radius-frame);
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: var(--admin-weight-medium);
+  color: var(--admin-ink);
+}
+
+.requestsTitle:focus {
+  outline: none;
+}
+
+.requestsTitle:focus-visible {
+  outline: 2px solid var(--admin-ink);
+  outline-offset: 2px;
+}
+
+.requestsSummary {
+  flex: 1 1 auto;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+.requestsHead .requestsToggle {
+  padding-right: 0;
+}
+
+.requestsNote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+}
+
+.requestsNoteText:not(:empty) {
+  padding: 12px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-ink);
+}
+
+.requestList {
+  list-style: none;
+}
+
+.request {
+  border-bottom: var(--admin-hairline) solid var(--admin-rule);
+}
+
+.requestLine {
+  display: flex;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 52px;
+  padding: 4px 0;
+}
+
+.pixel {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  background: var(--admin-grey);
+}
+
+.pixelSignal {
+  background: var(--admin-signal);
+}
+
+.requestText {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--admin-ink);
+  overflow-wrap: anywhere;
+}
+
+.requestMeta {
+  color: var(--admin-grey);
+}
+
+.requestActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.requestActions .textButton:last-child {
+  padding-right: 0;
+}
+
+.requestProcessed .requestText {
+  color: var(--admin-grey);
+}
+
+.requestConfirm {
+  padding: 4px 0 20px 18px;
+}
+
+.processedTitle {
+  padding: 20px 0 8px;
+  border-bottom: var(--admin-hairline) solid var(--admin-rule);
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: var(--admin-weight-regular);
+  color: var(--admin-grey);
+}
+
+.processedEmpty {
+  padding: 12px 0;
+  border-bottom: var(--admin-hairline) solid var(--admin-rule);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
 /* Films / Séries and the search field */
 
 .filters {
@@ -443,5 +576,37 @@
 
   .table tbody .confirmCell {
     padding: 4px 0 16px;
+  }
+
+  .requests {
+    margin-bottom: 28px;
+  }
+
+  .requestsHead .requestsToggle {
+    padding-left: 0;
+  }
+
+  .requestLine {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    padding: 12px 0 4px;
+  }
+
+  .pixel {
+    margin-top: 8px;
+  }
+
+  .requestText {
+    flex-basis: calc(100% - 18px);
+  }
+
+  .requestActions {
+    flex-basis: 100%;
+    justify-content: flex-start;
+    margin-left: 10px;
+  }
+
+  .requestConfirm {
+    padding: 0 0 16px 18px;
   }
 }

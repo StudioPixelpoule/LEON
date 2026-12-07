@@ -20,11 +20,16 @@
  *   two scans of the former Scanner sub-tab;
  * - "Ajouter un film": the existing ImportSection, in a panel of the page.
  * The former LibraryView stays in the repository until ADMIN-6.
+ *
+ * Between the title-sentence and the list, the "Demandes" section (ADMIN-4B,
+ * LibraryRequests): the pending film requests and their actions, on the
+ * existing /api/media-requests routes.
  */
 
 import { useEffect, useRef, useState } from 'react'
 import { useAdminToast } from '@/components/admin/Toast/Toast'
 import { ImportSection } from '@/components/admin/components/ImportSection'
+import { LibraryRequests } from '@/components/admin/views/LibraryRequests'
 import { MediaDetailModal } from '@/components/admin/components/MediaDetailModal'
 import { PosterEditModal } from '@/components/admin/components/PosterEditModal'
 import { useLibraryList } from '@/components/admin/hooks/useLibraryList'
@@ -63,6 +68,8 @@ interface LibraryScreenProps {
   catalog: CatalogReading | null
   /** Asks for a new reading of those figures, after the catalogue changed */
   onCatalogChange?: () => void
+  /** Asks for a new reading of the dashboard figures, after a film request changed status */
+  onRequestsChange?: () => void
 }
 
 interface PendingDelete {
@@ -91,7 +98,7 @@ function mediaQuery(row: Pick<LibraryRow, 'id' | 'type'>): string {
   return new URLSearchParams({ id: row.id, type: row.type }).toString()
 }
 
-export function LibraryScreen({ catalog, onCatalogChange }: LibraryScreenProps) {
+export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: LibraryScreenProps) {
   const { addToast } = useAdminToast()
   const list = useLibraryList()
   const [now] = useState(() => Date.now())
@@ -378,6 +385,8 @@ export function LibraryScreen({ catalog, onCatalogChange }: LibraryScreenProps) 
           <ImportSection defaultOpen onImported={handleImported} />
         </section>
       )}
+
+      <LibraryRequests onRequestsChange={onRequestsChange} />
 
       <div className={styles.filters}>
         <div className={styles.kinds} role="group" aria-label="Films ou séries">

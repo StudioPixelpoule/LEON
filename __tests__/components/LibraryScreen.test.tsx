@@ -57,6 +57,8 @@ function stubRoutes(list: Handler, overrides: Record<string, Handler> = {}) {
     'DELETE /api/admin/delete-media': () => ({ success: true, message: 'Média supprimé' }),
     'GET /api/admin/update-media-info': () => ({ success: true, media: { title: 'Dune : Deuxième partie', year: 2024, tmdb_id: 693134 } }),
     'POST /api/import': () => ({ files: [] }),
+    // The film requests section (ADMIN-4B) has its own tests
+    'GET /api/media-requests': () => ({ success: true, requests: [] }),
     ...overrides,
   }
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

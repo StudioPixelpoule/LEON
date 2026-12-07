@@ -112,7 +112,7 @@ describe('"À suivre" lines', () => {
       key: 'pending-requests',
       tone: 'signal',
       text: '1 demande de film en attente',
-      action: { label: 'Ouvrir la médiathèque', href: '/admin?vue=mediatheque&onglet=demandes' },
+      action: { label: 'Ouvrir la médiathèque', href: '/admin?vue=mediatheque&onglet=bibliotheque#demandes' },
     })
     expect(followUpLine({ kind: 'pending-requests', tone: 'signal', count: 3 }).text).toBe('3 demandes de films en attente')
   })

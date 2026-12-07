@@ -9,7 +9,8 @@
  * Transcodage screen, the queue counter follows the state that screen reads
  * (refreshed more often and after each action), so both always agree. The
  * Médiathèque list shows the catalogue figures of that same route and asks
- * for a new reading after a deletion, a scan or an import.
+ * for a new reading after a deletion, a scan, an import or a change of
+ * status of a film request.
  */
 
 'use client'
@@ -80,7 +81,7 @@ function AdminPageContent() {
       >
         {view === 'dashboard' && <OverviewView overview={overview} failed={failed} />}
         {view === 'scan' && <ScanView />}
-        {view === 'library' && <LibraryScreen catalog={overview?.catalog ?? null} onCatalogChange={refreshOverview} />}
+        {view === 'library' && <LibraryScreen catalog={overview?.catalog ?? null} onCatalogChange={refreshOverview} onRequestsChange={refreshOverview} />}
         {view === 'posters' && <PostersView />}
         {view === 'credits' && <CreditsSettingsView />}
         {view === 'transcode' && <TranscodeScreen onQueueSizeChange={setScreenQueueSize} />}
