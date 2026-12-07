@@ -28,23 +28,20 @@ describe('admin navigation: entries', () => {
     ])
   })
 
-  it('places the temporary sub-tabs in order', () => {
-    const tabs = Object.fromEntries(
-      ADMIN_SECTIONS.map((section) => [section.slug, section.tabs.map((tab) => tab.label)])
-    )
-    expect(tabs).toEqual({
-      'tableau-de-bord': [],
-      // The Médiathèque has no sub-tabs left (ADMIN-4C)
-      mediatheque: [],
-      transcodage: [],
-      personnes: ['Utilisateurs', 'Activité'],
-    })
+  it('has no sub-tabs left in any entry (ADMIN-4C, ADMIN-5)', () => {
+    for (const section of ADMIN_SECTIONS) expect(section.tabs).toEqual([])
   })
 
   it('remembers the former sub-tabs of the Médiathèque', () => {
     const mediatheque = ADMIN_SECTIONS[1]
     expect(mediatheque.view).toBe('library')
     expect(mediatheque.legacyTabs?.map((legacy) => legacy.slug)).toEqual(['bibliotheque', 'affiches', 'generiques', 'demandes', 'scanner'])
+  })
+
+  it('remembers the former sub-tabs of Personnes (ADMIN-5)', () => {
+    const personnes = ADMIN_SECTIONS[3]
+    expect(personnes.view).toBe('people')
+    expect(personnes.legacyTabs?.map((legacy) => legacy.slug)).toEqual(['utilisateurs', 'activite'])
   })
 
   it('no longer reaches the statistics view', () => {
@@ -56,8 +53,9 @@ describe('admin navigation: entries', () => {
     const views = ADMIN_SECTIONS.flatMap((section) => [section.view, ...section.tabs.map((tab) => tab.view)])
       .filter((view): view is AdminView => view !== null)
       .sort()
-    // posters, credits, requests and scan are now part of the Médiathèque screen
-    expect(views).toEqual(['activity', 'dashboard', 'library', 'transcode', 'users'].sort())
+    // posters, credits, requests and scan are now part of the Médiathèque
+    // screen; users and activity of the Personnes screen
+    expect(views).toEqual(['dashboard', 'library', 'people', 'transcode'].sort())
   })
 })
 
@@ -67,16 +65,22 @@ describe('admin navigation: address to view', () => {
     ['vue=tableau-de-bord', 'dashboard'],
     ['vue=mediatheque', 'library'],
     ['vue=transcodage', 'transcode'],
-    ['vue=personnes&onglet=utilisateurs', 'users'],
-    ['vue=personnes&onglet=activite', 'activity'],
+    ['vue=personnes', 'people'],
   ])('?%s shows %s', (query, view) => {
     expect(viewAt(query)).toBe(view)
   })
 
-  it('opens the first sub-tab when the entry has sub-tabs and no onglet is given', () => {
-    expect(viewAt('vue=personnes')).toBe('users')
-    expect(resolve('vue=personnes').canonical).toBe(false)
-  })
+  it.each(['utilisateurs', 'activite'])(
+    'sends the former address ?vue=personnes&onglet=%s to the Personnes screen',
+    (slug) => {
+      const resolved = resolve(`vue=personnes&onglet=${slug}`)
+      expect(adminViewFor(resolved.location)).toBe('people')
+      expect(resolved.location.tab).toBeNull()
+      expect(resolved.canonical).toBe(false)
+      expect(resolved.anchor).toBeUndefined()
+      expect(adminHref(resolved.location)).toBe('/admin?vue=personnes')
+    }
+  )
 
   it.each(['bibliotheque', 'affiches', 'generiques', 'demandes', 'scanner'])(
     'sends the former address ?vue=mediatheque&onglet=%s to the Médiathèque screen',
@@ -103,6 +107,8 @@ describe('admin navigation: address to view', () => {
     'vue=mediatheque&onglet=utilisateurs',
     'vue=mediatheque&onglet=AFFICHES',
     'vue=personnes&onglet=affiches',
+    'vue=personnes&onglet=',
+    'vue=personnes&onglet=UTILISATEURS',
     'vue=transcodage&onglet=affiches',
     'vue=tableau-de-bord&onglet=affiches',
     'onglet=affiches',
@@ -116,7 +122,8 @@ describe('admin navigation: address to view', () => {
   it('marks canonical addresses as such', () => {
     expect(resolve('').canonical).toBe(true)
     expect(resolve('vue=mediatheque').canonical).toBe(true)
-    expect(resolve('vue=personnes&onglet=activite').canonical).toBe(true)
+    expect(resolve('vue=personnes').canonical).toBe(true)
+    expect(resolve('vue=personnes&onglet=activite').canonical).toBe(false)
     expect(resolve('vue=transcodage').canonical).toBe(true)
     // The dashboard's canonical address is /admin
     expect(resolve('vue=tableau-de-bord').canonical).toBe(false)
@@ -146,14 +153,17 @@ describe('admin navigation: location to address', () => {
     expect(adminHref(sectionLocation(dashboard))).toBe('/admin')
     expect(adminHref(sectionLocation(mediatheque))).toBe('/admin?vue=mediatheque')
     expect(adminHref(sectionLocation(transcodage))).toBe('/admin?vue=transcodage')
-    expect(adminHref(sectionLocation(personnes))).toBe('/admin?vue=personnes&onglet=utilisateurs')
+    expect(adminHref(sectionLocation(personnes))).toBe('/admin?vue=personnes')
   })
 })
 
 describe('admin navigation: in-view links', () => {
   it('sends the dashboard quick actions to the entry holding the view', () => {
     expect(adminHref(adminLocationForView('library'))).toBe('/admin?vue=mediatheque')
-    expect(adminHref(adminLocationForView('activity'))).toBe('/admin?vue=personnes&onglet=activite')
+    expect(adminHref(adminLocationForView('people'))).toBe('/admin?vue=personnes')
+    // The views of the former Personnes sub-tabs open the Personnes screen
+    expect(adminHref(adminLocationForView('activity'))).toBe('/admin?vue=personnes')
+    expect(adminHref(adminLocationForView('users'))).toBe('/admin?vue=personnes')
     expect(adminHref(adminLocationForView('transcode'))).toBe('/admin?vue=transcodage')
     expect(adminHref(adminLocationForView('dashboard'))).toBe('/admin')
   })

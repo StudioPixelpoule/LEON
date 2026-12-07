@@ -29,7 +29,7 @@ describe('admin shell', () => {
       '/admin',
       '/admin?vue=mediatheque',
       '/admin?vue=transcodage',
-      '/admin?vue=personnes&onglet=utilisateurs',
+      '/admin?vue=personnes',
     ])
     expect(screen.getByText('contenu')).toBeTruthy()
   })
@@ -58,14 +58,33 @@ describe('admin shell', () => {
     expect(within(nav).getByRole('link', { name: 'Médiathèque' }).getAttribute('aria-current')).toBe('page')
   })
 
-  it('shows the page title and the sub-tabs, with the active one announced', () => {
-    render(<AdminShell location={{ section: personnes, tab: personnes.tabs[1] }}><p /></AdminShell>)
+  it('shows no title or sub-tabs on Personnes, which has none left (ADMIN-5)', () => {
+    render(<AdminShell location={{ section: personnes, tab: null }}><p /></AdminShell>)
 
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Personnes')
-    const tabs = within(screen.getByRole('navigation', { name: 'Sections de Personnes' })).getAllByRole('link')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Utilisateurs', 'Activité'])
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Sections de Personnes' })).toBeNull()
+    const nav = screen.getByRole('navigation', { name: 'Administration' })
+    expect(within(nav).getByRole('link', { name: 'Personnes' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it('still shows the page title and the sub-tabs of an entry that would have some', () => {
+    // No entry has sub-tabs any more; the shell keeps the ability, checked on a made-up entry
+    const withTabs = {
+      slug: 'personnes',
+      label: 'Exemple',
+      view: null,
+      tabs: [
+        { slug: 'un', label: 'Un', view: 'users' as const },
+        { slug: 'deux', label: 'Deux', view: 'activity' as const },
+      ],
+    }
+    render(<AdminShell location={{ section: withTabs, tab: withTabs.tabs[1] }}><p /></AdminShell>)
+
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Exemple')
+    const tabs = within(screen.getByRole('navigation', { name: 'Sections de Exemple' })).getAllByRole('link')
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Un', 'Deux'])
     expect(tabs.map((tab) => tab.getAttribute('aria-current'))).toEqual([null, 'page'])
-    expect(tabs[1].getAttribute('href')).toBe('/admin?vue=personnes&onglet=activite')
+    expect(tabs[1].getAttribute('href')).toBe('/admin?vue=personnes&onglet=deux')
   })
 
   it('makes no request of its own (its figures come from the admin page)', () => {

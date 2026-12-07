@@ -11,6 +11,9 @@
  * (`onglet=bibliotheque`, `affiches`, `generiques`, `demandes`, `scanner`)
  * still open it and are rewritten to `/admin?vue=mediatheque`, the former
  * Demandes sub-tab with the anchor of the requests section (#demandes).
+ *
+ * Personnes lost its sub-tabs too (ADMIN-5): `onglet=utilisateurs` and
+ * `onglet=activite` open the single Personnes screen.
  */
 
 import type { AdminView } from '@/types/admin'
@@ -67,10 +70,11 @@ export const ADMIN_SECTIONS: readonly AdminSectionDef[] = [
   {
     slug: 'personnes',
     label: 'Personnes',
-    view: null,
-    tabs: [
-      { slug: 'utilisateurs', label: 'Utilisateurs', view: 'users' },
-      { slug: 'activite', label: 'Activité', view: 'activity' },
+    view: 'people',
+    tabs: [],
+    legacyTabs: [
+      { slug: 'utilisateurs', view: 'users' },
+      { slug: 'activite', view: 'activity' },
     ],
   },
 ]
