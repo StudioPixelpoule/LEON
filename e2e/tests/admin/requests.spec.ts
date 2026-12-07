@@ -12,7 +12,7 @@ import { test, expect, type Page, type Request } from '@playwright/test'
 import path from 'path'
 
 const ADMIN_STATE = path.resolve(__dirname, '../../.auth/admin.json')
-const LIST_ADDRESS = '/admin?vue=mediatheque&onglet=bibliotheque'
+const LIST_ADDRESS = '/admin?vue=mediatheque'
 const REQUESTS_ROUTE = '/api/media-requests'
 
 const SUMMARY = /^(Aucune demande en attente|1 demande en attente|[\d\s]+ demandes en attente)$/
@@ -200,7 +200,7 @@ test.describe('Demandes de films (Mediatheque)', () => {
       .getByRole('listitem').filter({ hasText: '2 demandes de films en attente' })
     await line.getByRole('link', { name: 'Ouvrir la médiathèque' }).click()
 
-    await expect(page).toHaveURL(/\/admin\?vue=mediatheque&onglet=bibliotheque#demandes$/)
+    await expect(page).toHaveURL(/\/admin\?vue=mediatheque#demandes$/)
     const heading = section(page).getByRole('heading', { name: 'Demandes', exact: true })
     await expect(heading).toBeFocused({ timeout: 15_000 })
     await expect(heading).toBeInViewport()

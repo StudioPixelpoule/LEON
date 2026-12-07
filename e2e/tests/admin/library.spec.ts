@@ -11,7 +11,7 @@ import { test, expect, type APIResponse, type Page, type Request } from '@playwr
 import path from 'path'
 
 const ADMIN_STATE = path.resolve(__dirname, '../../.auth/admin.json')
-const LIST_ADDRESS = '/admin?vue=mediatheque&onglet=bibliotheque'
+const LIST_ADDRESS = '/admin?vue=mediatheque'
 const LIST_ROUTE = '/api/admin/library-search'
 
 const ACTION_PATHS = new Set([

@@ -11,7 +11,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 import { AdminShell } from '@/components/admin/shell/AdminShell'
 import { ADMIN_SECTIONS, DASHBOARD_LOCATION } from '@/lib/admin-navigation'
 
-const [, mediatheque, transcodage] = ADMIN_SECTIONS
+const [, mediatheque, transcodage, personnes] = ADMIN_SECTIONS
 
 afterEach(() => {
   cleanup()
@@ -27,7 +27,7 @@ describe('admin shell', () => {
     expect(links.map((link) => link.textContent)).toEqual(['Tableau de bord', 'Médiathèque', 'Transcodage', 'Personnes'])
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/admin',
-      '/admin?vue=mediatheque&onglet=bibliotheque',
+      '/admin?vue=mediatheque',
       '/admin?vue=transcodage',
       '/admin?vue=personnes&onglet=utilisateurs',
     ])
@@ -49,14 +49,23 @@ describe('admin shell', () => {
     expect(screen.getAllByRole('navigation')).toHaveLength(1)
   })
 
-  it('shows the page title and the sub-tabs, with the active one announced', () => {
-    render(<AdminShell location={{ section: mediatheque, tab: mediatheque.tabs[1] }}><p /></AdminShell>)
+  it('shows no title or sub-tabs on the Médiathèque, which has none left (ADMIN-4C)', () => {
+    render(<AdminShell location={{ section: mediatheque, tab: null }}><p /></AdminShell>)
 
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Médiathèque')
-    const tabs = within(screen.getByRole('navigation', { name: 'Sections de Médiathèque' })).getAllByRole('link')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Bibliothèque', 'Affiches', 'Génériques', 'Demandes', 'Scanner'])
-    expect(tabs.map((tab) => tab.getAttribute('aria-current'))).toEqual([null, 'page', null, null, null])
-    expect(tabs[1].getAttribute('href')).toBe('/admin?vue=mediatheque&onglet=affiches')
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Sections de Médiathèque' })).toBeNull()
+    const nav = screen.getByRole('navigation', { name: 'Administration' })
+    expect(within(nav).getByRole('link', { name: 'Médiathèque' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it('shows the page title and the sub-tabs, with the active one announced', () => {
+    render(<AdminShell location={{ section: personnes, tab: personnes.tabs[1] }}><p /></AdminShell>)
+
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Personnes')
+    const tabs = within(screen.getByRole('navigation', { name: 'Sections de Personnes' })).getAllByRole('link')
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Utilisateurs', 'Activité'])
+    expect(tabs.map((tab) => tab.getAttribute('aria-current'))).toEqual([null, 'page'])
+    expect(tabs[1].getAttribute('href')).toBe('/admin?vue=personnes&onglet=activite')
   })
 
   it('makes no request of its own (its figures come from the admin page)', () => {

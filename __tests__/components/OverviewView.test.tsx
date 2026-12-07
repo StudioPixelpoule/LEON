@@ -74,7 +74,7 @@ describe('dashboard screen', () => {
       '2 demandes de films en attenteOuvrir la médiathèque',
       'Le NAS est plein à 93\u202f%',
     ])
-    expect(within(items[0]).getByRole('link').getAttribute('href')).toBe('/admin?vue=mediatheque&onglet=bibliotheque#demandes')
+    expect(within(items[0]).getByRole('link').getAttribute('href')).toBe('/admin?vue=mediatheque#demandes')
     expect(within(items[1]).queryByRole('link')).toBeNull()
   })
 

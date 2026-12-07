@@ -60,13 +60,12 @@ test.describe('Acces admin - administrateur', () => {
     // The statistics screen was removed from the menu
     await expect(menu.getByText('Statistiques', { exact: false })).toHaveCount(0)
 
-    // Scanner and Bibliotheque are sub-tabs of Mediatheque
+    // Mediatheque opens its screen directly (no sub-tabs since ADMIN-4C), scan included
     await menu.getByRole('link', { name: 'Médiathèque', exact: true }).click()
-    const subTabs = page.getByRole('navigation', { name: 'Sections de Médiathèque' })
-    for (const tabName of ['Scanner', 'Bibliothèque']) {
-      const tab = subTabs.getByRole('link', { name: tabName, exact: true })
-      await expect(tab).toBeVisible({ timeout: 10_000 })
-    }
+    await expect(page).toHaveURL(/\/admin\?vue=mediatheque$/)
+    await expect(page.getByRole('navigation', { name: 'Sections de Médiathèque' })).toHaveCount(0)
+    await expect(page.getByRole('main').getByRole('button', { name: 'Scanner les dossiers' })).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByRole('main').getByRole('region', { name: 'Liste des films' })).toBeVisible({ timeout: 10_000 })
   })
 
   test('navigation entre les onglets fonctionne', async ({ page }) => {
@@ -79,16 +78,14 @@ test.describe('Acces admin - administrateur', () => {
       )
     }
 
-    // Open Mediatheque, then its Scanner sub-tab
-    await page.getByRole('navigation', { name: 'Administration' })
-      .getByRole('link', { name: 'Médiathèque', exact: true }).click()
-    const subTabs = page.getByRole('navigation', { name: 'Sections de Médiathèque' })
-    await subTabs.getByRole('link', { name: 'Scanner', exact: true }).click()
-    await page.waitForTimeout(500)
-
-    // Then Bibliotheque
-    await subTabs.getByRole('link', { name: 'Bibliothèque', exact: true }).click()
-    await page.waitForTimeout(500)
+    // Open Mediatheque, then Personnes and its Activite sub-tab
+    const menu = page.getByRole('navigation', { name: 'Administration' })
+    await menu.getByRole('link', { name: 'Médiathèque', exact: true }).click()
+    await expect(page).toHaveURL(/\/admin\?vue=mediatheque$/)
+    await menu.getByRole('link', { name: 'Personnes', exact: true }).click()
+    const subTabs = page.getByRole('navigation', { name: 'Sections de Personnes' })
+    await subTabs.getByRole('link', { name: 'Activité', exact: true }).click()
+    await expect(page).toHaveURL(/\/admin\?vue=personnes&onglet=activite$/)
 
     // Pas de crash
     await expect(page.locator('body')).toBeVisible()
