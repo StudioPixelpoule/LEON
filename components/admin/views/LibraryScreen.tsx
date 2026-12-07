@@ -24,6 +24,19 @@
  * Between the title-sentence and the list, the "Demandes" section (ADMIN-4B,
  * LibraryRequests): the pending film requests and their actions, on the
  * existing /api/media-requests routes.
+ *
+ * ADMIN-4C, the former sub-tabs taken over (the Médiathèque has none left):
+ * - Affiches: "Sans affiche (N)" next to Films / Séries keeps the rows
+ *   without a poster (rule of the former screen, lib/admin-library.ts);
+ *   "Affiche" on a line sets it, and the line then leaves that list;
+ * - Génériques: the "Générique" section of a series' detail window
+ *   (SeriesCredits, /api/admin/credits-settings); a line under the list
+ *   says where it went;
+ * - Scanner: "Scanner les dossiers" above; "Retirer les films disparus"
+ *   (/api/admin/cleanup-missing) in the "Rarement utile" line at the bottom,
+ *   after a preview by the route's simulation (GET) and a confirmation
+ *   inside the page;
+ * - Demandes: the section above (ADMIN-4B).
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -32,6 +45,7 @@ import { ImportSection } from '@/components/admin/components/ImportSection'
 import { LibraryRequests } from '@/components/admin/views/LibraryRequests'
 import { MediaDetailModal } from '@/components/admin/components/MediaDetailModal'
 import { PosterEditModal } from '@/components/admin/components/PosterEditModal'
+import { SeriesCredits } from '@/components/admin/components/SeriesCredits'
 import { useLibraryList } from '@/components/admin/hooks/useLibraryList'
 import { useMediaEdit } from '@/components/admin/hooks/useMediaEdit'
 import { useSeriesScanProgress } from '@/components/admin/hooks/useSeriesScanProgress'
@@ -39,12 +53,22 @@ import type { MediaItem } from '@/components/admin/hooks/useLibrarySearch'
 import type { TMDBResult } from '@/components/admin/hooks/usePosterUpdate'
 import type { CatalogReading } from '@/lib/admin-overview'
 import {
+  CREDITS_HINT,
   LIBRARY_TITLE,
+  MISSING_FILES_ACTION,
+  MISSING_FILES_LOOKING,
+  MISSING_FILES_UNAVAILABLE,
   catalogSentence,
   deleteConsequences,
   deleteQuestion,
   emptySentence,
   hasMore,
+  missingFilesConfirmLabel,
+  missingFilesCount,
+  missingFilesDetail,
+  missingFilesOutcome,
+  missingFilesQuestion,
+  missingPostersLabel,
   scanProgressSentence,
   scanSentence,
   shownSentence,
@@ -53,6 +77,7 @@ import {
   type DeletePreviewReading,
   type LibraryKind,
   type LibraryRow,
+  type MissingFilesAnswer,
   type ScanOutcome,
 } from '@/lib/admin-library'
 import styles from './LibraryScreen.module.css'
@@ -62,6 +87,8 @@ export const MEDIA_INFO_URL = '/api/admin/update-media-info'
 export const TMDB_SEARCH_URL = '/api/admin/search-tmdb'
 export const SCAN_FILMS_URL = '/api/scan'
 export const SCAN_SERIES_URL = '/api/scan-series?background=true'
+/** GET simulates (nothing removed), POST removes the films whose file disappeared */
+export const MISSING_FILES_URL = '/api/admin/cleanup-missing'
 
 interface LibraryScreenProps {
   /** Catalogue figures of GET /api/admin/overview (null while unknown) */
@@ -78,6 +105,13 @@ interface PendingDelete {
   preview: DeletePreviewReading | null
   previewFailed: boolean
   deleteSource: boolean
+  busy: boolean
+}
+
+interface MissingFilesCleanup {
+  /** Simulation of the route, null while it runs */
+  preview: MissingFilesAnswer | null
+  previewFailed: boolean
   busy: boolean
 }
 
@@ -115,8 +149,13 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
 
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
   const [poster, setPoster] = useState<PosterEdit | null>(null)
+  const [cleanup, setCleanup] = useState<MissingFilesCleanup | null>(null)
+  const [cleanupNote, setCleanupNote] = useState<string | null>(null)
 
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const cleanupTriggerRef = useRef<HTMLButtonElement>(null)
+  const cleanupCancelRef = useRef<HTMLButtonElement>(null)
+  const cleanupReturnFocus = useRef(false)
   const returnFocusTo = useRef<string | null>(null)
   const mounted = useRef(true)
 
@@ -140,9 +179,22 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
     }
   }, [confirmingId])
 
-  const rowsMatchSelection = list.kind === list.selectedKind
+  // The confirmation of the clean-up takes the focus; cancelled, back to its button
+  const cleanupOpen = cleanup !== null
+  useEffect(() => {
+    if (cleanupOpen) {
+      cleanupCancelRef.current?.focus()
+    } else if (cleanupReturnFocus.current) {
+      cleanupTriggerRef.current?.focus()
+      cleanupReturnFocus.current = false
+    }
+  }, [cleanupOpen])
+
+  const rowsMatchSelection = list.kind === list.selectedKind && list.missingOnly === list.selectedMissingOnly
   const rows = rowsMatchSelection ? list.rows : []
   const kindLabel = list.selectedKind === 'movie' ? 'films' : 'séries'
+  // The count answers the kind of the rows shown; unknown while the other kind loads
+  const missingPosters = list.kind === list.selectedKind ? list.missingPosters : null
 
   // ─── Scan ─────────────────────────────────────────────────────────────────
 
@@ -343,14 +395,63 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
     }
   }
 
+  // ─── Rarement utile: films whose file disappeared ─────────────────────────
+
+  function askCleanup() {
+    setCleanupNote(null)
+    setCleanup({ preview: null, previewFailed: false, busy: false })
+    void (async () => {
+      let preview: MissingFilesAnswer | null = null
+      try {
+        // GET is the route's simulation: it removes nothing
+        const response = await fetch(MISSING_FILES_URL, { credentials: 'include', cache: 'no-store' })
+        const data = (await response.json()) as MissingFilesAnswer
+        if (response.ok && missingFilesCount(data) !== null) preview = data
+      } catch (error) {
+        console.warn('[ADMIN] Missing files preview unavailable:', error)
+      }
+      if (!mounted.current) return
+      setCleanup((previous) => previous && { ...previous, preview, previewFailed: preview === null })
+    })()
+  }
+
+  function cancelCleanup() {
+    cleanupReturnFocus.current = true
+    setCleanup(null)
+  }
+
+  async function confirmCleanup() {
+    if (!cleanup?.preview || cleanup.busy) return
+    setCleanup({ ...cleanup, busy: true })
+    let answer: MissingFilesAnswer | null = null
+    try {
+      const response = await fetch(MISSING_FILES_URL, { method: 'POST', credentials: 'include' })
+      const data = (await response.json().catch(() => null)) as MissingFilesAnswer | null
+      answer = response.ok ? data : null
+    } catch (error) {
+      console.error('[ADMIN] Missing files clean-up failed:', error)
+    }
+    if (!mounted.current) return
+    cleanupReturnFocus.current = true
+    setCleanup(null)
+    setCleanupNote(missingFilesOutcome(answer))
+    if ((answer?.result?.deleted ?? 0) > 0) {
+      onCatalogChange?.()
+      void list.reload()
+    }
+  }
+
   // ─── Render ───────────────────────────────────────────────────────────────
 
   const scanText = scanning ? scanProgressSentence(seriesScanProgress) : scanResult
   const firstLoad = list.status === 'loading' && rows.length === 0
   const switching = !rowsMatchSelection && list.status !== 'failed'
 
+  const cleanupMissing = cleanup?.preview ? missingFilesCount(cleanup.preview) ?? 0 : 0
+
   return (
     <div className={styles.screen}>
+      <h1 className={styles.visuallyHidden}>Médiathèque</h1>
       <div className={styles.top}>
         <p className={styles.headline}>
           <span className={styles.headlineStrong}>{LIBRARY_TITLE}</span>{' '}
@@ -389,21 +490,34 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
       <LibraryRequests onRequestsChange={onRequestsChange} />
 
       <div className={styles.filters}>
-        <div className={styles.kinds} role="group" aria-label="Films ou séries">
-          {KINDS.map(({ kind, label }) => (
-            <button
-              key={kind}
-              type="button"
-              className={styles.kind}
-              aria-pressed={list.selectedKind === kind}
-              onClick={() => {
-                setPendingDelete(null)
-                list.setKind(kind)
-              }}
-            >
-              {label}
-            </button>
-          ))}
+        <div className={styles.kindsRow}>
+          <div className={styles.kinds} role="group" aria-label="Films ou séries">
+            {KINDS.map(({ kind, label }) => (
+              <button
+                key={kind}
+                type="button"
+                className={styles.kind}
+                aria-pressed={list.selectedKind === kind}
+                onClick={() => {
+                  setPendingDelete(null)
+                  list.setKind(kind)
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className={styles.missing}
+            aria-pressed={list.selectedMissingOnly}
+            onClick={() => {
+              setPendingDelete(null)
+              list.setMissingOnly(!list.selectedMissingOnly)
+            }}
+          >
+            {missingPostersLabel(missingPosters)}
+          </button>
         </div>
         <label className={styles.searchField}>
           <span className={styles.searchLabel}>Rechercher</span>
@@ -517,7 +631,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
           <p className={styles.placeholder} role="status">La liste est indisponible pour le moment.</p>
         )}
         {list.status === 'ready' && rowsMatchSelection && rows.length === 0 && (
-          <p className={styles.placeholder}>{emptySentence(list.kind, list.query)}</p>
+          <p className={styles.placeholder}>{emptySentence(list.kind, list.query, list.missingOnly)}</p>
         )}
 
         {rows.length > 0 && (
@@ -533,10 +647,52 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
               </button>
             )}
             <p className={styles.footerText}>
-              {shownSentence(list.kind, rows.length, list.total)}
+              {shownSentence(list.kind, rows.length, list.total, list.missingOnly)}
               {list.status === 'failed' && ' Dernière lecture impossible.'}
               {list.query && !list.peopleSearched && ' La recherche par personne est indisponible, seuls les titres sont cherchés.'}
             </p>
+          </div>
+        )}
+
+        <p className={styles.hint}>{CREDITS_HINT}</p>
+      </section>
+
+      <section className={styles.rarely} aria-labelledby="library-rarely">
+        <h2 id="library-rarely" className={styles.rarelyLabel}>Rarement utile</h2>
+        <button
+          ref={cleanupTriggerRef}
+          type="button"
+          className={styles.textButton}
+          aria-expanded={cleanup !== null}
+          disabled={cleanup !== null}
+          onClick={askCleanup}
+        >
+          {MISSING_FILES_ACTION}
+        </button>
+        {cleanupNote && <p className={styles.rarelyNote} role="status">{cleanupNote}</p>}
+
+        {cleanup && (
+          <div className={styles.rarelyConfirm} role="group" aria-label="Confirmer le retrait des films disparus">
+            {cleanup.preview ? (
+              <>
+                <p className={styles.confirmText}>{missingFilesQuestion(cleanup.preview)}</p>
+                {cleanupMissing > 0 && <p className={styles.confirmDetail}>{missingFilesDetail(cleanup.preview)}</p>}
+              </>
+            ) : (
+              <p className={styles.confirmText} role="status">
+                {cleanup.previewFailed ? MISSING_FILES_UNAVAILABLE : MISSING_FILES_LOOKING}
+              </p>
+            )}
+            <div className={styles.confirmActions}>
+              {cleanupMissing > 0 && (
+                <button type="button" className={styles.button} disabled={cleanup.busy} onClick={() => void confirmCleanup()}>
+                  {missingFilesConfirmLabel(cleanupMissing)}
+                </button>
+              )}
+              <button type="button" ref={cleanupCancelRef} className={styles.button} disabled={cleanup.busy} onClick={cancelCleanup}>
+                {cleanup.preview && cleanupMissing === 0 ? 'Fermer' : 'Annuler'}
+              </button>
+            </div>
           </div>
         )}
       </section>
@@ -567,6 +723,9 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
           handleRefreshFromTmdb={edit.handleRefreshFromTmdb}
           handleDelete={deleteFromDetail}
           closeModal={closeDetail}
+          detailsExtra={selectedMedia.type === 'series'
+            ? <SeriesCredits key={`${selectedMedia.id}-${selectedMedia.title}`} seriesId={selectedMedia.id} showName={selectedMedia.title} />
+            : null}
         />
       )}
 

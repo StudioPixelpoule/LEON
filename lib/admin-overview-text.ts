@@ -7,7 +7,7 @@
  * written in figures with the French thousands separator.
  */
 
-import { adminHref, adminLocationForView } from '@/lib/admin-navigation'
+import { REQUESTS_ANCHOR, adminHref, adminLocationForView } from '@/lib/admin-navigation'
 import type {
   CatalogReading,
   FollowUp,
@@ -172,8 +172,8 @@ export interface FollowUpLine {
   action: { label: string; href: string } | null
 }
 
-/** Id of the "Demandes" section of the Médiathèque list (ADMIN-4B) */
-export const REQUESTS_ANCHOR = 'demandes'
+/** Id of the "Demandes" section of the Médiathèque list (ADMIN-4B), defined with the addresses */
+export { REQUESTS_ANCHOR }
 
 /** The pending requests are handled at the top of the Médiathèque list, no longer in the former sub-tab */
 const REQUESTS_HREF = `${adminHref(adminLocationForView('library'))}#${REQUESTS_ANCHOR}`

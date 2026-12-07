@@ -94,6 +94,7 @@
 .button:focus-visible,
 .textButton:focus-visible,
 .kind:focus-visible,
+.missing:focus-visible,
 .search:focus-visible,
 .check input:focus-visible {
   outline: 2px solid var(--admin-ink);
@@ -276,9 +277,44 @@
   border-bottom: var(--admin-hairline) solid var(--admin-rule-strong);
 }
 
+.kindsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 24px;
+}
+
 .kinds {
   display: flex;
   column-gap: 24px;
+}
+
+/* "Sans affiche (N)" (ADMIN-4C): a pill that narrows the list, pressed or not */
+.missing {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  background: transparent;
+  border: var(--admin-hairline) solid var(--admin-rule-strong);
+  border-radius: var(--admin-radius-pill);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--admin-grey);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.missing:hover {
+  color: var(--admin-ink);
+  border-color: var(--admin-stroke);
+}
+
+.missing[aria-pressed='true'] {
+  border-color: var(--admin-ink);
+  color: var(--admin-ink);
+  font-weight: var(--admin-weight-medium);
 }
 
 .kind {
@@ -505,6 +541,47 @@
   color: var(--admin-grey);
 }
 
+.hint {
+  padding: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+/* "Rarement utile" (ADMIN-4C), as on the Transcodage screen */
+
+.rarely {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+  margin-top: 48px;
+  padding-top: 12px;
+  border-top: var(--admin-hairline) solid var(--admin-rule);
+}
+
+.rarelyLabel {
+  margin-right: 8px;
+  font-size: 13px;
+  font-weight: var(--admin-weight-regular);
+  color: var(--admin-grey);
+}
+
+.rarelyNote {
+  flex: 1 0 100%;
+  padding: 4px 0 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-ink);
+}
+
+.rarelyConfirm {
+  flex: 1 0 100%;
+  margin-top: 12px;
+  padding-top: 20px;
+  border-top: var(--admin-hairline) solid var(--admin-rule-strong);
+}
+
 /* Phones: each film becomes a block, its columns stacked */
 @media (max-width: 699px) {
   .top {
@@ -522,6 +599,19 @@
 
   .searchField {
     flex-basis: 100%;
+  }
+
+  .kindsRow {
+    column-gap: 16px;
+  }
+
+  .rarely {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .rarely > .textButton {
+    padding-left: 0;
   }
 
   .table,

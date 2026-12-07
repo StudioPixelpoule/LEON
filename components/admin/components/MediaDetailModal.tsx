@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import TmdbImage from '@/components/TmdbImage/TmdbImage'
 import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import {
@@ -49,6 +49,8 @@ interface MediaDetailModalProps {
   handleRefreshFromTmdb: () => Promise<void>
   handleDelete: () => void
   closeModal: () => void
+  /** Extra section of the details tab, above the deletion zone (the "Générique" of a series, ADMIN-4C) */
+  detailsExtra?: ReactNode
 }
 
 // ─── Composant ───────────────────────────────────────────────────────────────
@@ -77,7 +79,8 @@ export function MediaDetailModal({
   handleSaveEdit,
   handleRefreshFromTmdb,
   handleDelete,
-  closeModal
+  closeModal,
+  detailsExtra
 }: MediaDetailModalProps) {
   return (
     <div className={styles.modal} onClick={closeModal}>
@@ -121,6 +124,7 @@ export function MediaDetailModal({
             setDeleteSourceFiles={setDeleteSourceFiles}
             handleDelete={handleDelete}
             closeModal={closeModal}
+            extra={detailsExtra}
           />
         ) : (
           <EditMode
@@ -158,6 +162,7 @@ interface ViewModeProps {
   setDeleteSourceFiles: (value: boolean) => void
   handleDelete: () => void
   closeModal: () => void
+  extra?: ReactNode
 }
 
 function ViewMode({
@@ -167,7 +172,8 @@ function ViewMode({
   deleteSourceFiles,
   setDeleteSourceFiles,
   handleDelete,
-  closeModal
+  closeModal,
+  extra
 }: ViewModeProps) {
   return (
     <>
@@ -210,6 +216,8 @@ function ViewMode({
           )}
         </div>
       </div>
+
+      {extra}
 
       {/* Zone de suppression */}
       {deletePreview && (
