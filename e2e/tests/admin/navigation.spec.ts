@@ -21,6 +21,16 @@ interface ScreenCheck {
   url: RegExp
   /** Heading the view shows */
   heading: string | RegExp
+  /** Region the view shows, when its heading alone is not distinctive enough */
+  region?: string
+}
+
+/** The Transcodage screen (ADMIN-3B): its heading and its running-conversion block */
+const TRANSCODE_SCREEN: ScreenCheck = {
+  tab: null,
+  url: /\/admin\?vue=transcodage$/,
+  heading: 'Transcodage',
+  region: 'Conversion en cours',
 }
 
 const ENTRIES: { entry: string; screens: ScreenCheck[] }[] = [
@@ -40,7 +50,7 @@ const ENTRIES: { entry: string; screens: ScreenCheck[] }[] = [
   },
   {
     entry: 'Transcodage',
-    screens: [{ tab: null, url: /\/admin\?vue=transcodage$/, heading: 'Pré-transcodage' }],
+    screens: [TRANSCODE_SCREEN],
   },
   {
     entry: 'Personnes',
@@ -69,6 +79,9 @@ async function expectScreen(page: Page, screen: ScreenCheck) {
     .getByRole('heading', { name: screen.heading, exact: typeof screen.heading === 'string' })
     .last()
   await expect(heading).toBeVisible({ timeout: 15_000 })
+  if (screen.region) {
+    await expect(page.getByRole('main').getByRole('region', { name: screen.region, exact: true })).toBeVisible()
+  }
 }
 
 async function openAdmin(page: Page, address = '/admin') {
@@ -144,7 +157,7 @@ test.describe('Navigation admin', () => {
     expect(await transcodage.evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe('none')
 
     await page.keyboard.press('Enter')
-    await expectScreen(page, { tab: null, url: /\/admin\?vue=transcodage$/, heading: 'Pré-transcodage' })
+    await expectScreen(page, TRANSCODE_SCREEN)
   })
 
   test('« Retour à LEON » ramene au site', async ({ page }) => {
