@@ -629,3 +629,13 @@
 - Décision : un film envoyé va à la racine du dossier des films ; un épisode va dans le dossier de saison existant de sa série (reconnu par « SNN » à la fin de son nom, sans tenir compte de la casse), sinon dans un nouveau dossier « <Dossier de la série> SNN » ; une mini-série rangée sans dossier de saison reçoit ses épisodes à la racine de son dossier. Le nom d'un épisode doit contenir la marque « SxxEyy », comme l'exige déjà le watcher. Le fichier en cours d'envoi vit dans un dossier caché `.leon-uploads` de la destination (même montage, pour un déplacement d'un coup), ignoré par le watcher. Aucun fichier existant n'est jamais écrasé.
 - Pourquoi : suivre le rangement actuel du NAS (relevé le 2026-12-08) pour que LEON reconnaisse les fichiers comme s'ils avaient été copiés à la main.
 - Prise par : orchestration, découpage accepté par Lionel.
+
+## 2026-12-08 : détails du serveur d'envoi (TÉLÉVERSEMENT-1)
+- Décision : une nouvelle série dont le nom existe déjà (à la casse ou aux accents près) va dans le dossier existant ; une série vide reçoit « <Série> SNN » ; la destination est recalculée à la fin de l'envoi ; le déplacement final se fait par lien physique, qui ne peut rien écraser ; les fichiers de moins de 50 Mo et les films nommés SxxEyy sont refusés (le watcher les ignorerait ou les prendrait pour des épisodes) ; tout nom contenant « .. » est refusé ; place insuffisante : 507, morceau trop gros : 413.
+- Pourquoi : qu'un fichier envoyé se comporte exactement comme un fichier copié à la main, sans jamais risquer d'écraser un fichier du NAS.
+- Prise par : session AV, acceptée par l'orchestration.
+
+## 2026-12-08 : écran d'envoi (TÉLÉVERSEMENT-2)
+- Décision : dans la Médiathèque, « Ajouter » ouvre deux voies : envoyer depuis l'appareil (nouveau) ou rattacher un fichier déjà sur le NAS (l'ancien « Ajouter un film ») ; l'envoi est géré au niveau de la page de l'admin et continue quand on change d'entrée, avec un indicateur dans le menu ; le nom d'arrivée est modifiable avant l'envoi ; une coupure déclenche de nouveaux essais automatiques ; après un rechargement, on reprend en resélectionnant le même fichier ; l'avertissement standard du navigateur à la fermeture de la page pendant un envoi est la seule boîte du navigateur admise dans l'admin.
+- Pourquoi : un envoi de plusieurs Go dure longtemps ; il ne doit ni s'arrêter parce qu'on regarde un autre écran, ni se perdre parce qu'on ferme l'onglet par mégarde.
+- Prise par : orchestration.
