@@ -50,6 +50,8 @@ interface ImportSectionProps {
   defaultOpen?: boolean
   /** Called after a film was imported */
   onImported?: () => void
+  /** Told when an import starts and ends (the panel does not close on Escape meanwhile) */
+  onBusyChange?: (busy: boolean) => void
 }
 
 /**
@@ -57,7 +59,7 @@ interface ImportSectionProps {
  * et liste des fichiers non importés.
  * Gère son propre état interne (auto-contenu).
  */
-export function ImportSection({ defaultOpen = false, onImported }: ImportSectionProps = {}) {
+export function ImportSection({ defaultOpen = false, onImported, onBusyChange }: ImportSectionProps = {}) {
   const [showImport, setShowImport] = useState(defaultOpen)
   const [importPath, setImportPath] = useState('')
   const [importQuery, setImportQuery] = useState('')
@@ -156,6 +158,10 @@ export function ImportSection({ defaultOpen = false, onImported }: ImportSection
       setImporting(false)
     }
   }
+
+  useEffect(() => {
+    onBusyChange?.(importing)
+  }, [importing, onBusyChange])
 
   // Opened from the start: the files not imported yet are listed at once
   useEffect(() => {

@@ -9,6 +9,7 @@ import {
   Image as ImageIcon
 } from 'lucide-react'
 import styles from './PosterEditModal.module.css'
+import { useAdminDialog } from '../hooks/useAdminDialog'
 import type { TMDBResult } from '@/types/admin'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -48,6 +49,8 @@ export function PosterEditModal({
   onSelect,
   onClose,
 }: PosterEditModalProps) {
+  // Escape closes, except while the poster is saved; the focus stays inside (ADMIN-6D)
+  const dialog = useAdminDialog<HTMLDivElement>({ onClose, busy: saving })
   const hasPoster = posterUrl && !posterUrl.includes('placeholder')
   const placeholder = type === 'movie' ? 'Titre du film...' : 'Titre de la série...'
   const emptyLabel = type === 'movie'
@@ -57,12 +60,14 @@ export function PosterEditModal({
   return (
     <div className={styles.overlay} onClick={onClose}>
       <div
+        ref={dialog.ref}
         className={styles.window}
         role="dialog"
         aria-modal="true"
         aria-labelledby="poster-window-search"
         aria-busy={saving || undefined}
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={dialog.onKeyDown}
       >
         <button type="button" className={styles.close} onClick={onClose} aria-label="Fermer la fenêtre">
           <X size={18} aria-hidden="true" />

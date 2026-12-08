@@ -46,6 +46,7 @@ import { ImportSection } from '@/components/admin/components/ImportSection'
 import { LibraryRequests } from '@/components/admin/views/LibraryRequests'
 import { MediaDetailModal } from '@/components/admin/components/MediaDetailModal'
 import { PosterEditModal } from '@/components/admin/components/PosterEditModal'
+import { useAdminDialog } from '@/components/admin/hooks/useAdminDialog'
 import { SeriesCredits } from '@/components/admin/components/SeriesCredits'
 import { useLibraryList } from '@/components/admin/hooks/useLibraryList'
 import { useMediaEdit } from '@/components/admin/hooks/useMediaEdit'
@@ -143,6 +144,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
   const [now] = useState(() => Date.now())
 
   const [adding, setAdding] = useState(false)
+  const [importBusy, setImportBusy] = useState(false)
   const [scanning, setScanning] = useState(false)
   const [scanResult, setScanResult] = useState<string | null>(null)
   const { seriesScanProgress, startPolling, stopPolling } = useSeriesScanProgress()
@@ -158,6 +160,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
   const [cleanupNote, setCleanupNote] = useState<string | null>(null)
 
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const addButtonRef = useRef<HTMLButtonElement>(null)
   const cleanupTriggerRef = useRef<HTMLButtonElement>(null)
   const cleanupCancelRef = useRef<HTMLButtonElement>(null)
   const cleanupReturnFocus = useRef(false)
@@ -194,6 +197,29 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
       cleanupReturnFocus.current = false
     }
   }, [cleanupOpen])
+
+  // Escape closes the "Ajouter un film" panel (not while importing) and cancels a confirmation (ADMIN-6D)
+  const addPanel = useAdminDialog<HTMLElement>({
+    open: adding,
+    onClose: closeAddPanel,
+    busy: importBusy,
+    trapFocus: false,
+    returnFocus: addButtonRef,
+  })
+  const deleteKeys = useAdminDialog<HTMLDivElement>({
+    open: pendingDelete !== null,
+    onClose: cancelDelete,
+    busy: pendingDelete?.busy ?? false,
+    trapFocus: false,
+    manageFocus: false,
+  })
+  const cleanupKeys = useAdminDialog<HTMLDivElement>({
+    open: cleanup !== null,
+    onClose: cancelCleanup,
+    busy: cleanup?.busy ?? false,
+    trapFocus: false,
+    manageFocus: false,
+  })
 
   const rowsMatchSelection = list.kind === list.selectedKind && list.missingOnly === list.selectedMissingOnly
   const rows = rowsMatchSelection ? list.rows : []
@@ -248,6 +274,11 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
     setScanResult(scanSentence({ films, series }))
     onCatalogChange?.()
     await list.reload()
+  }
+
+  function closeAddPanel() {
+    setAdding(false)
+    setImportBusy(false)
   }
 
   function handleImported() {
@@ -479,11 +510,12 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
             Scanner les dossiers
           </button>
           <button
+            ref={addButtonRef}
             type="button"
             className={`${styles.button} ${styles.buttonFilled}`}
             aria-expanded={adding}
             aria-controls="library-add-panel"
-            onClick={() => setAdding((open) => !open)}
+            onClick={() => (adding ? closeAddPanel() : setAdding(true))}
           >
             Ajouter un film
           </button>
@@ -493,12 +525,18 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
       {scanText && <p className={styles.note} role="status">{scanText}</p>}
 
       {adding && (
-        <section id="library-add-panel" className={styles.panel} aria-labelledby="library-add-title">
+        <section
+          id="library-add-panel"
+          ref={addPanel.ref}
+          className={styles.panel}
+          aria-labelledby="library-add-title"
+          onKeyDown={addPanel.onKeyDown}
+        >
           <div className={styles.panelHead}>
             <h2 id="library-add-title" className={styles.panelTitle}>Ajouter un film</h2>
-            <button type="button" className={styles.textButton} onClick={() => setAdding(false)}>Fermer</button>
+            <button type="button" className={styles.textButton} onClick={closeAddPanel}>Fermer</button>
           </div>
-          <ImportSection defaultOpen onImported={handleImported} />
+          <ImportSection defaultOpen onImported={handleImported} onBusyChange={setImportBusy} />
         </section>
       )}
 
@@ -592,7 +630,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
                   confirming && (
                     <tr key={`${row.id}-confirm`} role="row" className={styles.confirmRow}>
                       <td role="cell" colSpan={4} className={styles.confirmCell}>
-                        <div role="group" aria-label={`Confirmer la suppression de ${row.title}`}>
+                        <div role="group" aria-label={`Confirmer la suppression de ${row.title}`} onKeyDown={deleteKeys.onKeyDown}>
                           <p className={styles.confirmText}>{deleteQuestion(row)}</p>
                           <p className={styles.confirmDetail} role="status">
                             {confirming.preview
@@ -687,7 +725,12 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
         {cleanupNote && <p className={styles.rarelyNote} role="status">{cleanupNote}</p>}
 
         {cleanup && (
-          <div className={styles.rarelyConfirm} role="group" aria-label="Confirmer le retrait des films disparus">
+          <div
+            className={styles.rarelyConfirm}
+            role="group"
+            aria-label="Confirmer le retrait des films disparus"
+            onKeyDown={cleanupKeys.onKeyDown}
+          >
             {cleanup.preview ? (
               <>
                 <p className={styles.confirmText}>{missingFilesQuestion(cleanup.preview)}</p>

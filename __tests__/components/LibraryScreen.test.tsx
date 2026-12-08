@@ -698,3 +698,106 @@ describe('Générique on the detail window (ADMIN-4C)', () => {
     expect(routes.writes()).toHaveLength(0)
   })
 })
+
+describe('windows and panels at the keyboard (ADMIN-6D)', () => {
+  /** Clicks as a browser does: the button takes the focus, then the click */
+  function press(button: HTMLElement) {
+    button.focus()
+    fireEvent.click(button)
+  }
+
+  function escape() {
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+  }
+
+  it('"Fiche": the focus goes to its title, Escape closes it and the focus goes back to its button', async () => {
+    stubRoutes(() => answer([DUNE], 522))
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    const open = within(rowOf('Dune : Deuxième partie')).getByRole('button', { name: 'Fiche' })
+    press(open)
+    const dialog = await screen.findByRole('dialog')
+    expect(document.activeElement).toBe(within(dialog).getByRole('heading', { level: 3 }))
+
+    // Tab after the last control comes back to the first one of the window
+    const controls = Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])'))
+    controls.at(-1)?.focus()
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Tab' })
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Fermer la fiche' }))
+
+    escape()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(open)
+  })
+
+  it('"Choisir sur TMDB" in the Fiche: Escape closes the image choice only', async () => {
+    stubRoutes(() => answer([DUNE], 522), {
+      'GET /api/admin/tmdb-images': () => ({ success: true, backdrops: [] }),
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    press(within(rowOf('Dune : Deuxième partie')).getByRole('button', { name: 'Fiche' }))
+    await screen.findByText('693134')
+    press(screen.getByRole('button', { name: 'Modifier' }))
+    const choose = await screen.findByRole('button', { name: 'Choisir sur TMDB' })
+    press(choose)
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: "Choisir l'image de fond" }))
+
+    escape()
+    expect(screen.queryByRole('heading', { name: "Choisir l'image de fond" })).toBeNull()
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(document.activeElement).toBe(choose)
+  })
+
+  it('"Affiche": the focus goes to the search field, Escape closes and gives it back', async () => {
+    stubRoutes(() => answer([DUNE], 522))
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    const open = within(rowOf('Dune : Deuxième partie')).getByRole('button', { name: 'Affiche' })
+    press(open)
+    expect(document.activeElement).toBe(screen.getByPlaceholderText('Titre du film...'))
+    escape()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(open)
+  })
+
+  it('"Ajouter un film": the focus goes to the path field, Escape closes the panel and gives it back', async () => {
+    stubRoutes(() => answer([DUNE], 522))
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    const add = screen.getByRole('button', { name: 'Ajouter un film' })
+    press(add)
+    expect(document.activeElement).toBe(screen.getByLabelText('Chemin du fichier (relatif ou absolu)'))
+    escape()
+    expect(screen.queryByRole('region', { name: 'Ajouter un film' })).toBeNull()
+    expect(add.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(add)
+  })
+
+  it('Escape cancels the confirmations inside the page, removing nothing', async () => {
+    const routes = stubRoutes(() => answer([DUNE], 522), {
+      'GET /api/admin/cleanup-missing': () => ({ success: true, dryRun: true, result: { checked: 522, missing: 1, details: [{ id: 'id-heat', title: 'Heat' }] } }),
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    const remove = within(rowOf('Dune : Deuxième partie')).getByRole('button', { name: 'Supprimer' })
+    press(remove)
+    await screen.findByText(/^LEON retire le film/)
+    escape()
+    expect(screen.queryByRole('group', { name: 'Confirmer la suppression de Dune : Deuxième partie' })).toBeNull()
+    expect(document.activeElement).toBe(remove)
+
+    const trigger = screen.getByRole('button', { name: 'Retirer les films disparus' })
+    press(trigger)
+    await screen.findByRole('button', { name: 'Retirer 1 film' })
+    escape()
+    expect(screen.queryByRole('group', { name: 'Confirmer le retrait des films disparus' })).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    expect(routes.writes()).toHaveLength(0)
+  })
+})
