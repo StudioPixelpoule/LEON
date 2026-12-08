@@ -105,15 +105,16 @@ export function ImportSection({ defaultOpen = false, onImported }: ImportSection
     }
   }
 
-  async function handleImportByPath() {
-    if (!importPath.trim()) return
+  /** Imports the given file: the path field, or the line clicked under "Fichiers non importés" */
+  async function handleImportByPath(filepath: string) {
+    if (!filepath.trim() || importing) return
     setImporting(true)
     setImportResult(null)
     try {
       const response = await sessionFetch('/api/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'filepath', filepath: importPath }),
+        body: JSON.stringify({ mode: 'filepath', filepath }),
         credentials: 'include'
       })
       const data = await response.json()
@@ -196,7 +197,7 @@ export function ImportSection({ defaultOpen = false, onImported }: ImportSection
           <button
             type="button"
             className={`${styles.button} ${styles.buttonFilled}`}
-            onClick={handleImportByPath}
+            onClick={() => void handleImportByPath(importPath)}
             disabled={importing || pathMissing}
           >
             {importing ? <RefreshCw size={16} className={styles.spin} aria-hidden="true" /> : <Upload size={16} aria-hidden="true" />}
@@ -328,9 +329,11 @@ export function ImportSection({ defaultOpen = false, onImported }: ImportSection
                   className={styles.button}
                   onClick={(e) => {
                     e.stopPropagation()
+                    // The file of this line, not what the path field held before the click
                     setImportPath(file.filepath)
-                    handleImportByPath()
+                    void handleImportByPath(file.filepath)
                   }}
+                  disabled={importing}
                 >
                   Import auto
                 </button>
