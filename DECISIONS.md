@@ -608,3 +608,8 @@
 - Décision : ADMIN-6C traite seule la connexion expirée dans l'admin (point unique de LECTURE-3B, retour après connexion avec les paramètres de l'adresse) ; ADMIN-6D regroupe quatre petites corrections : retrait des films disparus limité aux films de l'aperçu, vrais titres dans « Terminés récemment », « Import auto » qui lit le bon chemin, fenêtres fermées par Échap avec un focus bien placé.
 - Pourquoi : la connexion est un changement sensible qui doit pouvoir être relu, essayé et annulé seul ; les quatre corrections sont petites et sans lien avec elle.
 - Prise par : orchestration.
+
+## 2026-12-07 : codes de réponse et retour après connexion (ADMIN-6C)
+- Décision : les routes appelées par l'admin répondent 401 pour une connexion absente ou expirée et 403 pour un non-administrateur, jamais un 403 fixe ; aucune route ne répond 401 pour autre chose (l'erreur d'un service extérieur devient 502) ; une demande qui modifie quelque chose n'est renvoyée qu'après un 401 ; l'adresse de retour après connexion garde chemin et paramètres pour tout le site, 1 024 caractères au plus, et refuse tout ce qui pourrait mener hors de LEON.
+- Pourquoi : avec un 403 fixe, une connexion expirée passait pour un refus et l'admin restait vide ; revenir sur l'écran exact évite de chercher où l'on était.
+- Prise par : session AT, acceptée par l'orchestration.
