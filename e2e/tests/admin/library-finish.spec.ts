@@ -272,7 +272,16 @@ test.describe('Mediatheque sans sous-onglets (ADMIN-4C)', () => {
     const writes = await guardWrites(page, {
       success: true,
       dryRun: true,
-      result: { checked: 522, missing: 2, deleted: 0, errors: 0, details: [{ title: 'Film e2e A' }, { title: 'Film e2e B' }] },
+      result: {
+        checked: 522,
+        missing: 2,
+        deleted: 0,
+        errors: 0,
+        details: [
+          { id: '00000000-0000-4000-8000-00000000e2ea', title: 'Film e2e A' },
+          { id: '00000000-0000-4000-8000-00000000e2eb', title: 'Film e2e B' },
+        ],
+      },
     })
     const dialogs = forbidDialogs(page)
     await open(page)
@@ -298,6 +307,10 @@ test.describe('Mediatheque sans sous-onglets (ADMIN-4C)', () => {
     expect(writes).toHaveLength(1)
     expect(writes[0].method()).toBe('POST')
     expect(new URL(writes[0].url()).pathname).toBe(CLEANUP_ROUTE)
+    // Only the films of the preview, by their ids (ADMIN-6D)
+    expect(writes[0].postDataJSON()).toEqual({
+      ids: ['00000000-0000-4000-8000-00000000e2ea', '00000000-0000-4000-8000-00000000e2eb'],
+    })
     expect(dialogs).toHaveLength(0)
   })
 

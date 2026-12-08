@@ -14,8 +14,10 @@ import {
   missingFilesConfirmLabel,
   missingFilesCount,
   missingFilesDetail,
+  missingFilesIds,
   missingFilesOutcome,
   missingFilesQuestion,
+  missingFilesRefusal,
   missingPostersLabel,
   missingTitles,
   shownSentence,
@@ -178,5 +180,31 @@ describe('films whose file disappeared', () => {
     expect(missingFilesOutcome({ success: true, result: { deleted: 0, errors: 3 } })).toBe("Nettoyage terminé : aucun film retiré. 3 films n'ont pas pu être retirés.")
     expect(missingFilesOutcome(null)).toBe("Le nettoyage a échoué : rien n'a été retiré.")
     expect(missingFilesOutcome({ success: false })).toBe("Le nettoyage a échoué : rien n'a été retiré.")
+  })
+
+  // ADMIN-6D: the removal sends the ids of the preview, and says what came back
+  it('reads the ids of the preview, null when it does not name every film it counts', () => {
+    const named = { success: true, result: { missing: 2, details: [{ id: 'a', title: 'Heat' }, { id: 'b', title: 'Ronin' }] } }
+    expect(missingFilesIds(named)).toEqual(['a', 'b'])
+    expect(missingFilesIds({ success: true, result: { missing: 0, details: [] } })).toEqual([])
+    expect(missingFilesIds({ success: true, result: { missing: 2, details: [{ title: 'Heat' }, { title: 'Ronin' }] } })).toBeNull()
+    expect(missingFilesIds({ success: true, result: { missing: 3, details: named.result.details } })).toBeNull()
+    expect(missingFilesIds(null)).toBeNull()
+  })
+
+  it('says a refusal of the route as the route words it', () => {
+    const refusal = { success: false, refused: 'threshold' as const, error: '30 films semblent disparus…' }
+    expect(missingFilesRefusal(refusal)).toBe('30 films semblent disparus…')
+    expect(missingFilesRefusal({ success: false, refused: 'folder' as const }))
+      .toBe("Le retrait des films disparus a été refusé par sécurité : rien n'a été retiré.")
+    expect(missingFilesRefusal(SIMULATION)).toBeNull()
+    expect(missingFilesOutcome(refusal)).toBe('30 films semblent disparus…')
+  })
+
+  it('names the films kept because their file came back', () => {
+    expect(missingFilesOutcome({ success: true, result: { deleted: 1, kept: 1, details: [{ title: 'Dune', status: 'deleted' }, { title: 'Heat', status: 'kept' }] } }))
+      .toBe("Nettoyage terminé : 1 film retiré. 1 film (« Heat ») est revenu sur le NAS depuis l'aperçu : il est gardé.")
+    expect(missingFilesOutcome({ success: true, result: { deleted: 0, kept: 2, details: [{ title: 'Heat', status: 'kept' }, { title: 'Ronin', status: 'kept' }] } }))
+      .toBe("Nettoyage terminé : aucun film retiré. 2 films (« Heat » et « Ronin ») sont revenus sur le NAS depuis l'aperçu : ils sont gardés.")
   })
 })

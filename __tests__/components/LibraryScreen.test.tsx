@@ -540,7 +540,7 @@ describe('Rarement utile (ADMIN-4C)', () => {
   const SIMULATION = {
     success: true,
     dryRun: true,
-    result: { checked: 522, missing: 2, deleted: 0, errors: 0, details: [{ title: 'Heat' }, { title: 'Ronin' }] },
+    result: { checked: 522, missing: 2, deleted: 0, errors: 0, details: [{ id: 'id-heat', title: 'Heat' }, { id: 'id-ronin', title: 'Ronin' }] },
   }
 
   function rarely() {
@@ -589,6 +589,8 @@ describe('Rarement utile (ADMIN-4C)', () => {
     expect(await within(rarely()).findByText('Nettoyage terminé : 2 films retirés.')).toBeTruthy()
     expect(routes.to('POST', '/api/admin/cleanup-missing')).toHaveLength(1)
     expect(routes.to('POST', '/api/admin/cleanup-missing')[0].url.search).toBe('')
+    // ADMIN-6D: only the films of the preview, by their ids
+    expect(routes.to('POST', '/api/admin/cleanup-missing')[0].body).toEqual({ ids: ['id-heat', 'id-ronin'] })
     expect(within(rarely()).queryByRole('group')).toBeNull()
     expect(onCatalogChange).toHaveBeenCalled()
     await waitFor(() => expect(routes.lists().length).toBe(listsBefore + 1))
@@ -620,6 +622,48 @@ describe('Rarement utile (ADMIN-4C)', () => {
     expect(await within(rarely()).findByText('La recherche des films disparus est indisponible : rien ne sera retiré. Réessayez dans un instant.')).toBeTruthy()
     expect(within(rarely()).queryByRole('button', { name: /^Retirer \d/ })).toBeNull()
     expect(routes.to('POST', '/api/admin/cleanup-missing')).toHaveLength(0)
+  })
+  it('shows the refusal of the route and offers nothing to remove (ADMIN-6D)', async () => {
+    const refusal = "30 films semblent disparus sur 522 films vérifiés, plus que la limite de sécurité (10 % du catalogue ou 25 films) : rien n'est retiré."
+    const routes = stubRoutes(() => answer([DUNE], 522), {
+      'GET /api/admin/cleanup-missing': () => ({ success: false, refused: 'threshold', error: refusal }),
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(within(rarely()).getByRole('button', { name: 'Retirer les films disparus' }))
+    expect(await within(rarely()).findByRole('alert')).toHaveProperty('textContent', refusal)
+    expect(within(rarely()).queryByRole('button', { name: /^Retirer \d/ })).toBeNull()
+    fireEvent.click(within(rarely()).getByRole('button', { name: 'Fermer' }))
+    expect(routes.to('POST', '/api/admin/cleanup-missing')).toHaveLength(0)
+  })
+
+  it('removes nothing when the preview does not name the films by their ids (ADMIN-6D)', async () => {
+    const routes = stubRoutes(() => answer([DUNE], 522), {
+      'GET /api/admin/cleanup-missing': () => ({ ...SIMULATION, result: { ...SIMULATION.result, details: [{ title: 'Heat' }, { title: 'Ronin' }] } }),
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(within(rarely()).getByRole('button', { name: 'Retirer les films disparus' }))
+    expect(await within(rarely()).findByText('La recherche des films disparus est indisponible : rien ne sera retiré. Réessayez dans un instant.')).toBeTruthy()
+    expect(within(rarely()).queryByRole('button', { name: /^Retirer \d/ })).toBeNull()
+    expect(routes.to('POST', '/api/admin/cleanup-missing')).toHaveLength(0)
+  })
+
+  it('says which films came back and were kept, and a refusal at removal time (ADMIN-6D)', async () => {
+    stubRoutes(() => answer([DUNE], 522), {
+      'GET /api/admin/cleanup-missing': () => SIMULATION,
+      'POST /api/admin/cleanup-missing': () => ({
+        success: true,
+        result: { checked: 2, missing: 1, deleted: 1, kept: 1, errors: 0, details: [{ id: 'id-ronin', title: 'Ronin', status: 'kept' }, { id: 'id-heat', title: 'Heat', status: 'deleted' }] },
+      }),
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+    fireEvent.click(within(rarely()).getByRole('button', { name: 'Retirer les films disparus' }))
+    fireEvent.click(await within(rarely()).findByRole('button', { name: 'Retirer 2 films' }))
+    expect(await within(rarely()).findByText("Nettoyage terminé : 1 film retiré. 1 film (« Ronin ») est revenu sur le NAS depuis l'aperçu : il est gardé.")).toBeTruthy()
   })
 })
 

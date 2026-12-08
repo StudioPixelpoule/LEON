@@ -34,7 +34,9 @@
  * - Scanner: "Scanner les dossiers" above; "Retirer les films disparus"
  *   (/api/admin/cleanup-missing) in the "Rarement utile" line at the bottom,
  *   after a preview by the route's simulation (GET) and a confirmation
- *   inside the page;
+ *   inside the page; the removal sends the ids of the preview, and a
+ *   refusal of the route (folder unreadable, too many films missing) is
+ *   shown instead of the question (ADMIN-6D);
  * - Demandes: the section above (ADMIN-4B).
  */
 
@@ -64,8 +66,10 @@ import {
   missingFilesConfirmLabel,
   missingFilesCount,
   missingFilesDetail,
+  missingFilesIds,
   missingFilesOutcome,
   missingFilesQuestion,
+  missingFilesRefusal,
   missingPostersLabel,
   scanProgressSentence,
   scanSentence,
@@ -111,6 +115,8 @@ interface MissingFilesCleanup {
   /** Simulation of the route, null while it runs */
   preview: MissingFilesAnswer | null
   previewFailed: boolean
+  /** The route refused to look (folder unreadable or empty, too many films missing) */
+  refusal: string | null
   busy: boolean
 }
 
@@ -398,19 +404,22 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
 
   function askCleanup() {
     setCleanupNote(null)
-    setCleanup({ preview: null, previewFailed: false, busy: false })
+    setCleanup({ preview: null, previewFailed: false, refusal: null, busy: false })
     void (async () => {
       let preview: MissingFilesAnswer | null = null
+      let refusal: string | null = null
       try {
         // GET is the route's simulation: it removes nothing
         const response = await sessionFetch(MISSING_FILES_URL, { credentials: 'include', cache: 'no-store' })
         const data = (await response.json()) as MissingFilesAnswer
-        if (response.ok && missingFilesCount(data) !== null) preview = data
+        refusal = missingFilesRefusal(data)
+        // Usable only when it names every film it counts: the removal sends their ids
+        if (!refusal && response.ok && missingFilesIds(data) !== null) preview = data
       } catch (error) {
         console.warn('[ADMIN] Missing files preview unavailable:', error)
       }
       if (!mounted.current) return
-      setCleanup((previous) => previous && { ...previous, preview, previewFailed: preview === null })
+      setCleanup((previous) => previous && { ...previous, preview, refusal, previewFailed: preview === null && refusal === null })
     })()
   }
 
@@ -420,13 +429,20 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
   }
 
   async function confirmCleanup() {
-    if (!cleanup?.preview || cleanup.busy) return
+    const ids = missingFilesIds(cleanup?.preview ?? null)
+    if (!cleanup?.preview || cleanup.busy || !ids || ids.length === 0) return
     setCleanup({ ...cleanup, busy: true })
     let answer: MissingFilesAnswer | null = null
     try {
-      const response = await sessionFetch(MISSING_FILES_URL, { method: 'POST', credentials: 'include' })
+      // Only the films of the preview: the route removes those still missing, keeps the others
+      const response = await sessionFetch(MISSING_FILES_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+        credentials: 'include',
+      })
       const data = (await response.json().catch(() => null)) as MissingFilesAnswer | null
-      answer = response.ok ? data : null
+      answer = response.ok || missingFilesRefusal(data) ? data : null
     } catch (error) {
       console.error('[ADMIN] Missing files clean-up failed:', error)
     }
@@ -677,6 +693,8 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
                 <p className={styles.confirmText}>{missingFilesQuestion(cleanup.preview)}</p>
                 {cleanupMissing > 0 && <p className={styles.confirmDetail}>{missingFilesDetail(cleanup.preview)}</p>}
               </>
+            ) : cleanup.refusal ? (
+              <p className={styles.confirmText} role="alert">{cleanup.refusal}</p>
             ) : (
               <p className={styles.confirmText} role="status">
                 {cleanup.previewFailed ? MISSING_FILES_UNAVAILABLE : MISSING_FILES_LOOKING}
@@ -689,7 +707,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
                 </button>
               )}
               <button type="button" ref={cleanupCancelRef} className={styles.button} disabled={cleanup.busy} onClick={cancelCleanup}>
-                {cleanup.preview && cleanupMissing === 0 ? 'Fermer' : 'Annuler'}
+                {(cleanup.preview && cleanupMissing === 0) || cleanup.refusal ? 'Fermer' : 'Annuler'}
               </button>
             </div>
           </div>
