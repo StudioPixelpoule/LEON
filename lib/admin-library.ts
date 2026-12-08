@@ -244,7 +244,7 @@ export const MISSING_POSTER_PARAM = 'missing'
 
 /**
  * The rule of the former Affiches screen ("À valider", needsPosterValidation
- * in components/admin/hooks/usePostersData): no poster, a placeholder poster,
+ * in components/admin/hooks/needsPosterValidation.ts): no poster, a placeholder poster,
  * or no TMDB id.
  */
 export function lacksPoster(item: { poster_url?: string | null; tmdb_id?: number | null }): boolean {
@@ -347,12 +347,18 @@ export function scanProgressSentence(progress: { processedSeries: number; totalS
 /** What GET (simulation) and POST /api/admin/cleanup-missing answer */
 export interface MissingFilesAnswer {
   success?: boolean
+  /** The route refused to act (folder unreadable or empty, too many films missing): nothing removed */
+  refused?: 'folder' | 'threshold'
+  /** French sentence of a refusal */
+  error?: string
   result?: {
     checked?: number
     missing?: number
     deleted?: number
+    /** Films of the preview whose file came back: kept (ADMIN-6D) */
+    kept?: number
     errors?: number
-    details?: Array<{ title: string }>
+    details?: Array<{ id?: string; title: string; status?: 'deleted' | 'error' | 'kept' }>
   }
 }
 
@@ -363,6 +369,24 @@ export const MISSING_FILES_ACTION = 'Retirer les films disparus'
 export const MISSING_FILES_LOOKING = "Recherche des films dont le fichier n'existe plus…"
 export const MISSING_FILES_UNAVAILABLE =
   'La recherche des films disparus est indisponible : rien ne sera retiré. Réessayez dans un instant.'
+
+/** Sentence of a refusal of the route, null when it did not refuse */
+export function missingFilesRefusal(answer: MissingFilesAnswer | null): string | null {
+  if (!answer?.refused) return null
+  return answer.error?.trim() || "Le retrait des films disparus a été refusé par sécurité : rien n'a été retiré."
+}
+
+/**
+ * Ids of the films of the preview, the only ones the removal may touch;
+ * null when the preview does not name every film it counts.
+ */
+export function missingFilesIds(answer: MissingFilesAnswer | null): string[] | null {
+  const missing = missingFilesCount(answer)
+  const details = answer?.result?.details ?? []
+  if (missing === null || details.length !== missing) return null
+  const ids = details.map((detail) => detail.id)
+  return ids.every((id): id is string => typeof id === 'string' && id.length > 0) ? ids : null
+}
 
 /** Number of films the simulation would remove, null when it gave no usable answer */
 export function missingFilesCount(answer: MissingFilesAnswer | null): number | null {
@@ -405,16 +429,28 @@ export function missingFilesConfirmLabel(missing: number): string {
 
 /** "Nettoyage terminé : 3 films retirés." */
 export function missingFilesOutcome(answer: MissingFilesAnswer | null): string {
+  const refusal = missingFilesRefusal(answer)
+  if (refusal) return refusal
   if (!answer?.success || !answer.result) return "Le nettoyage a échoué : rien n'a été retiré."
   const deleted = answer.result.deleted ?? 0
   const errors = answer.result.errors ?? 0
-  const done = deleted === 0
+  const kept = answer.result.kept ?? 0
+  const sentences = [deleted === 0
     ? 'Nettoyage terminé : aucun film retiré.'
-    : `Nettoyage terminé : ${countLabel(deleted, 'film retiré', 'films retirés')}.`
-  if (errors === 0) return done
-  return errors === 1
-    ? `${done} 1 film n'a pas pu être retiré.`
-    : `${done} ${formatCount(errors)} films n'ont pas pu être retirés.`
+    : `Nettoyage terminé : ${countLabel(deleted, 'film retiré', 'films retirés')}.`]
+  if (kept > 0) {
+    const titles = (answer.result.details ?? []).filter((detail) => detail.status === 'kept')
+    const named = titles.length === kept ? ` (${missingTitles(titles)})` : ''
+    sentences.push(kept === 1
+      ? `1 film${named} est revenu sur le NAS depuis l'aperçu : il est gardé.`
+      : `${formatCount(kept)} films${named} sont revenus sur le NAS depuis l'aperçu : ils sont gardés.`)
+  }
+  if (errors > 0) {
+    sentences.push(errors === 1
+      ? "1 film n'a pas pu être retiré."
+      : `${formatCount(errors)} films n'ont pas pu être retirés.`)
+  }
+  return sentences.join(' ')
 }
 
 // ─── Search by person ───────────────────────────────────────────────────────

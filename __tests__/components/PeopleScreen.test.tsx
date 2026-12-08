@@ -311,3 +311,34 @@ describe('Personnes: lectures en cours', () => {
       .toEqual([['DELETE', '/api/users', LEA_ID, DUNE_ID]])
   })
 })
+
+describe('Personnes at the keyboard (ADMIN-6D)', () => {
+  it('« Inviter une personne »: the focus goes to the address, Escape closes and gives it back', async () => {
+    stubRoutes()
+    renderScreen()
+    await ready()
+
+    const open = screen.getByRole('button', { name: 'Inviter une personne' })
+    open.focus()
+    fireEvent.click(open)
+    expect(document.activeElement).toBe(screen.getByLabelText('Adresse courriel'))
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    expect(screen.queryByRole('region', { name: 'Inviter une personne' })).toBeNull()
+    expect(document.activeElement).toBe(open)
+  })
+
+  it('Escape cancels the deletion of an account inside the page, deleting nothing', async () => {
+    const routes = stubRoutes()
+    renderScreen()
+    await ready()
+
+    const remove = within(rowOf('Léa')).getByRole('button', { name: 'Supprimer le compte' })
+    remove.focus()
+    fireEvent.click(remove)
+    const group = await screen.findByRole('group', { name: 'Supprimer le compte de Léa ?' })
+    await within(group).findByText(/C'est irréversible\./)
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    expect(screen.queryByRole('group', { name: 'Supprimer le compte de Léa ?' })).toBeNull()
+    expect(routes.writes()).toHaveLength(0)
+  })
+})

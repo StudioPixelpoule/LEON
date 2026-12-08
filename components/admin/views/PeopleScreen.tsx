@@ -24,6 +24,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useAdminToast } from '@/components/admin/Toast/Toast'
 import { InviteUserForm } from '@/components/admin/components/InviteUserForm'
+import { useAdminDialog } from '@/components/admin/hooks/useAdminDialog'
 import { usePeople } from '@/components/admin/hooks/usePeople'
 import {
   PEOPLE_FOOTER,
@@ -77,6 +78,7 @@ export function PeopleScreen({ onPeopleChange }: PeopleScreenProps) {
   const [openPositions, setOpenPositions] = useState<string | null>(null)
   const [pendingPosition, setPendingPosition] = useState<PendingPosition | null>(null)
 
+  const [inviteBusy, setInviteBusy] = useState(false)
   const inviteButtonRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const headlineRef = useRef<HTMLParagraphElement>(null)
@@ -99,12 +101,29 @@ export function PeopleScreen({ onPeopleChange }: PeopleScreenProps) {
     }
   }, [confirmingKey])
 
+  // Escape closes the invitation panel (not while sending) and cancels a confirmation (ADMIN-6D)
+  const invitePanel = useAdminDialog<HTMLElement>({
+    open: inviting,
+    onClose: closeInvite,
+    busy: inviteBusy,
+    trapFocus: false,
+    returnFocus: inviteButtonRef,
+  })
+  const deletionKeys = useAdminDialog<HTMLDivElement>({
+    open: pending !== null,
+    onClose: cancelDeletion,
+    busy: pending?.busy ?? false,
+    trapFocus: false,
+    manageFocus: false,
+  })
+
   const rows = visiblePeople(people.users)
 
   // ─── Invitation ───────────────────────────────────────────────────────────
 
   function closeInvite() {
     setInviting(false)
+    setInviteBusy(false)
     inviteButtonRef.current?.focus()
   }
 
@@ -225,8 +244,14 @@ export function PeopleScreen({ onPeopleChange }: PeopleScreenProps) {
       </div>
 
       {inviting && (
-        <section id="people-invite-panel" className={styles.panel} aria-label="Inviter une personne">
-          <InviteUserForm onSubmit={handleInvite} onCancel={closeInvite} />
+        <section
+          id="people-invite-panel"
+          ref={invitePanel.ref}
+          className={styles.panel}
+          aria-label="Inviter une personne"
+          onKeyDown={invitePanel.onKeyDown}
+        >
+          <InviteUserForm onSubmit={handleInvite} onCancel={closeInvite} onBusyChange={setInviteBusy} />
         </section>
       )}
 
@@ -318,7 +343,7 @@ export function PeopleScreen({ onPeopleChange }: PeopleScreenProps) {
                     {confirming && (
                       <tr role="row" className={styles.subRow}>
                         <td role="cell" colSpan={4} className={styles.subCell}>
-                          <div role="group" aria-label={deletionQuestion(name, confirming.mode)}>
+                          <div role="group" aria-label={deletionQuestion(name, confirming.mode)} onKeyDown={deletionKeys.onKeyDown}>
                             <p className={styles.confirmText}>{deletionQuestion(name, confirming.mode)}</p>
                             <p className={styles.confirmDetail} role="status">
                               {confirming.preview

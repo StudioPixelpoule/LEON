@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import styles from './MediaDetailModal.module.css'
 import { BackdropEditModal } from './BackdropEditModal'
+import { useAdminDialog } from '../hooks/useAdminDialog'
 import type { MediaItem } from '@/types/admin'
 import type { ModalMode } from '../hooks/useMediaEdit'
 import { sourceFilesLabel, type DeletePreviewReading } from '@/lib/admin-library'
@@ -82,14 +83,19 @@ export function MediaDetailModal({
   closeModal,
   detailsExtra
 }: MediaDetailModalProps) {
+  // Escape closes, except while saving; the focus stays inside (ADMIN-6D)
+  const dialog = useAdminDialog<HTMLDivElement>({ onClose: closeModal, busy: saving })
+
   return (
     <div className={styles.overlay} onClick={closeModal}>
       <div
+        ref={dialog.ref}
         className={styles.window}
         role="dialog"
         aria-modal="true"
         aria-labelledby="media-detail-title"
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={dialog.onKeyDown}
       >
         <button type="button" className={styles.close} onClick={closeModal} aria-label="Fermer la fiche">
           <X size={18} aria-hidden="true" />

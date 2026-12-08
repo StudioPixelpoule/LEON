@@ -50,6 +50,8 @@ interface ImportSectionProps {
   defaultOpen?: boolean
   /** Called after a film was imported */
   onImported?: () => void
+  /** Told when an import starts and ends (the panel does not close on Escape meanwhile) */
+  onBusyChange?: (busy: boolean) => void
 }
 
 /**
@@ -57,7 +59,7 @@ interface ImportSectionProps {
  * et liste des fichiers non importés.
  * Gère son propre état interne (auto-contenu).
  */
-export function ImportSection({ defaultOpen = false, onImported }: ImportSectionProps = {}) {
+export function ImportSection({ defaultOpen = false, onImported, onBusyChange }: ImportSectionProps = {}) {
   const [showImport, setShowImport] = useState(defaultOpen)
   const [importPath, setImportPath] = useState('')
   const [importQuery, setImportQuery] = useState('')
@@ -105,15 +107,16 @@ export function ImportSection({ defaultOpen = false, onImported }: ImportSection
     }
   }
 
-  async function handleImportByPath() {
-    if (!importPath.trim()) return
+  /** Imports the given file: the path field, or the line clicked under "Fichiers non importés" */
+  async function handleImportByPath(filepath: string) {
+    if (!filepath.trim() || importing) return
     setImporting(true)
     setImportResult(null)
     try {
       const response = await sessionFetch('/api/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'filepath', filepath: importPath }),
+        body: JSON.stringify({ mode: 'filepath', filepath }),
         credentials: 'include'
       })
       const data = await response.json()
@@ -156,6 +159,10 @@ export function ImportSection({ defaultOpen = false, onImported }: ImportSection
     }
   }
 
+  useEffect(() => {
+    onBusyChange?.(importing)
+  }, [importing, onBusyChange])
+
   // Opened from the start: the files not imported yet are listed at once
   useEffect(() => {
     if (defaultOpen) void loadUnimportedFiles()
@@ -196,7 +203,7 @@ export function ImportSection({ defaultOpen = false, onImported }: ImportSection
           <button
             type="button"
             className={`${styles.button} ${styles.buttonFilled}`}
-            onClick={handleImportByPath}
+            onClick={() => void handleImportByPath(importPath)}
             disabled={importing || pathMissing}
           >
             {importing ? <RefreshCw size={16} className={styles.spin} aria-hidden="true" /> : <Upload size={16} aria-hidden="true" />}
@@ -328,9 +335,11 @@ export function ImportSection({ defaultOpen = false, onImported }: ImportSection
                   className={styles.button}
                   onClick={(e) => {
                     e.stopPropagation()
+                    // The file of this line, not what the path field held before the click
                     setImportPath(file.filepath)
-                    handleImportByPath()
+                    void handleImportByPath(file.filepath)
                   }}
+                  disabled={importing}
                 >
                   Import auto
                 </button>

@@ -5,6 +5,7 @@ import TmdbImage from '@/components/TmdbImage/TmdbImage'
 import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import { X, RefreshCw, ImageIcon } from 'lucide-react'
 import styles from './BackdropEditModal.module.css'
+import { useAdminDialog } from '../hooks/useAdminDialog'
 import { sessionFetch } from '@/lib/session-client'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -42,6 +43,8 @@ export function BackdropEditModal({
   onSelect,
   onClose,
 }: BackdropEditModalProps) {
+  // Opened inside the Fiche: Escape closes this window only (ADMIN-6D)
+  const dialog = useAdminDialog<HTMLDivElement>({ onClose })
   const [backdrops, setBackdrops] = useState<BackdropOption[]>([])
   const [loading, setLoading] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -75,11 +78,13 @@ export function BackdropEditModal({
   return (
     <div className={styles.overlay} onClick={onClose}>
       <div
+        ref={dialog.ref}
         className={styles.window}
         role="dialog"
         aria-modal="true"
         aria-labelledby="backdrop-window-title"
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={dialog.onKeyDown}
       >
         <button type="button" className={styles.close} onClick={onClose} aria-label="Fermer le choix d'image">
           <X size={18} aria-hidden="true" />

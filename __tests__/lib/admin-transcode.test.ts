@@ -3,6 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
+import { titleFromFilename } from '@/lib/admin-overview'
 import {
   QUEUE_PREVIEW_SIZE,
   REFRESH_ACTIVE_MS,
@@ -150,6 +151,24 @@ describe('state shown', () => {
   it('a finished job without its start has no duration', () => {
     const screen = toTranscodeScreen(reading({}, { completed: [{ id: 'c', filename: 'A.mkv', completedAt: '2026-12-06T10:00:00Z' }] }), NOW)
     expect(screen.recent[0].elapsedMs).toBeNull()
+  })
+
+  // ADMIN-6D: the route gives the catalogue title of a finished conversion
+  it('shows the catalogue title of a finished conversion, the file name without it', () => {
+    const screen = toTranscodeScreen(reading({}, {
+      completed: [
+        { id: 'film', filename: 'Dune.Part.Two.2024.mkv', title: 'Dune : Deuxième partie', completedAt: '2026-12-06T10:00:00Z' },
+        { id: 'episode', filename: 'Kaamelott.S01E03.mkv', title: 'Kaamelott (S1E3)', completedAt: '2026-12-06T09:00:00Z' },
+        { id: 'blank', filename: 'Heat.1995.mkv', title: '  ', completedAt: '2026-12-06T08:00:00Z' },
+        { id: 'none', filename: 'Ronin.1998.mkv', completedAt: '2026-12-06T07:00:00Z' },
+      ],
+    }), NOW)
+    expect(screen.recent.map((line) => line.title)).toEqual([
+      'Dune : Deuxième partie',
+      'Kaamelott (S1E3)',
+      titleFromFilename('Heat.1995.mkv'),
+      titleFromFilename('Ronin.1998.mkv'),
+    ])
   })
 
   it('folder watching: from the watcher, else from the stats', () => {

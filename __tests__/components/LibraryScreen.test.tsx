@@ -540,7 +540,7 @@ describe('Rarement utile (ADMIN-4C)', () => {
   const SIMULATION = {
     success: true,
     dryRun: true,
-    result: { checked: 522, missing: 2, deleted: 0, errors: 0, details: [{ title: 'Heat' }, { title: 'Ronin' }] },
+    result: { checked: 522, missing: 2, deleted: 0, errors: 0, details: [{ id: 'id-heat', title: 'Heat' }, { id: 'id-ronin', title: 'Ronin' }] },
   }
 
   function rarely() {
@@ -589,6 +589,8 @@ describe('Rarement utile (ADMIN-4C)', () => {
     expect(await within(rarely()).findByText('Nettoyage terminé : 2 films retirés.')).toBeTruthy()
     expect(routes.to('POST', '/api/admin/cleanup-missing')).toHaveLength(1)
     expect(routes.to('POST', '/api/admin/cleanup-missing')[0].url.search).toBe('')
+    // ADMIN-6D: only the films of the preview, by their ids
+    expect(routes.to('POST', '/api/admin/cleanup-missing')[0].body).toEqual({ ids: ['id-heat', 'id-ronin'] })
     expect(within(rarely()).queryByRole('group')).toBeNull()
     expect(onCatalogChange).toHaveBeenCalled()
     await waitFor(() => expect(routes.lists().length).toBe(listsBefore + 1))
@@ -621,6 +623,48 @@ describe('Rarement utile (ADMIN-4C)', () => {
     expect(within(rarely()).queryByRole('button', { name: /^Retirer \d/ })).toBeNull()
     expect(routes.to('POST', '/api/admin/cleanup-missing')).toHaveLength(0)
   })
+  it('shows the refusal of the route and offers nothing to remove (ADMIN-6D)', async () => {
+    const refusal = "30 films semblent disparus sur 522 films vérifiés, plus que la limite de sécurité (10 % du catalogue ou 25 films) : rien n'est retiré."
+    const routes = stubRoutes(() => answer([DUNE], 522), {
+      'GET /api/admin/cleanup-missing': () => ({ success: false, refused: 'threshold', error: refusal }),
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(within(rarely()).getByRole('button', { name: 'Retirer les films disparus' }))
+    expect(await within(rarely()).findByRole('alert')).toHaveProperty('textContent', refusal)
+    expect(within(rarely()).queryByRole('button', { name: /^Retirer \d/ })).toBeNull()
+    fireEvent.click(within(rarely()).getByRole('button', { name: 'Fermer' }))
+    expect(routes.to('POST', '/api/admin/cleanup-missing')).toHaveLength(0)
+  })
+
+  it('removes nothing when the preview does not name the films by their ids (ADMIN-6D)', async () => {
+    const routes = stubRoutes(() => answer([DUNE], 522), {
+      'GET /api/admin/cleanup-missing': () => ({ ...SIMULATION, result: { ...SIMULATION.result, details: [{ title: 'Heat' }, { title: 'Ronin' }] } }),
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(within(rarely()).getByRole('button', { name: 'Retirer les films disparus' }))
+    expect(await within(rarely()).findByText('La recherche des films disparus est indisponible : rien ne sera retiré. Réessayez dans un instant.')).toBeTruthy()
+    expect(within(rarely()).queryByRole('button', { name: /^Retirer \d/ })).toBeNull()
+    expect(routes.to('POST', '/api/admin/cleanup-missing')).toHaveLength(0)
+  })
+
+  it('says which films came back and were kept, and a refusal at removal time (ADMIN-6D)', async () => {
+    stubRoutes(() => answer([DUNE], 522), {
+      'GET /api/admin/cleanup-missing': () => SIMULATION,
+      'POST /api/admin/cleanup-missing': () => ({
+        success: true,
+        result: { checked: 2, missing: 1, deleted: 1, kept: 1, errors: 0, details: [{ id: 'id-ronin', title: 'Ronin', status: 'kept' }, { id: 'id-heat', title: 'Heat', status: 'deleted' }] },
+      }),
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+    fireEvent.click(within(rarely()).getByRole('button', { name: 'Retirer les films disparus' }))
+    fireEvent.click(await within(rarely()).findByRole('button', { name: 'Retirer 2 films' }))
+    expect(await within(rarely()).findByText("Nettoyage terminé : 1 film retiré. 1 film (« Ronin ») est revenu sur le NAS depuis l'aperçu : il est gardé.")).toBeTruthy()
+  })
 })
 
 describe('Générique on the detail window (ADMIN-4C)', () => {
@@ -651,6 +695,109 @@ describe('Générique on the detail window (ADMIN-4C)', () => {
       'Saison 21:30, comme la sérieRégler',
     ])
     expect(routes.to('GET', '/api/admin/credits-settings')[0].url.searchParams.get('show_name')).toBe('Dark')
+    expect(routes.writes()).toHaveLength(0)
+  })
+})
+
+describe('windows and panels at the keyboard (ADMIN-6D)', () => {
+  /** Clicks as a browser does: the button takes the focus, then the click */
+  function press(button: HTMLElement) {
+    button.focus()
+    fireEvent.click(button)
+  }
+
+  function escape() {
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+  }
+
+  it('"Fiche": the focus goes to its title, Escape closes it and the focus goes back to its button', async () => {
+    stubRoutes(() => answer([DUNE], 522))
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    const open = within(rowOf('Dune : Deuxième partie')).getByRole('button', { name: 'Fiche' })
+    press(open)
+    const dialog = await screen.findByRole('dialog')
+    expect(document.activeElement).toBe(within(dialog).getByRole('heading', { level: 3 }))
+
+    // Tab after the last control comes back to the first one of the window
+    const controls = Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])'))
+    controls.at(-1)?.focus()
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Tab' })
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Fermer la fiche' }))
+
+    escape()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(open)
+  })
+
+  it('"Choisir sur TMDB" in the Fiche: Escape closes the image choice only', async () => {
+    stubRoutes(() => answer([DUNE], 522), {
+      'GET /api/admin/tmdb-images': () => ({ success: true, backdrops: [] }),
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    press(within(rowOf('Dune : Deuxième partie')).getByRole('button', { name: 'Fiche' }))
+    await screen.findByText('693134')
+    press(screen.getByRole('button', { name: 'Modifier' }))
+    const choose = await screen.findByRole('button', { name: 'Choisir sur TMDB' })
+    press(choose)
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: "Choisir l'image de fond" }))
+
+    escape()
+    expect(screen.queryByRole('heading', { name: "Choisir l'image de fond" })).toBeNull()
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(document.activeElement).toBe(choose)
+  })
+
+  it('"Affiche": the focus goes to the search field, Escape closes and gives it back', async () => {
+    stubRoutes(() => answer([DUNE], 522))
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    const open = within(rowOf('Dune : Deuxième partie')).getByRole('button', { name: 'Affiche' })
+    press(open)
+    expect(document.activeElement).toBe(screen.getByPlaceholderText('Titre du film...'))
+    escape()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(open)
+  })
+
+  it('"Ajouter un film": the focus goes to the path field, Escape closes the panel and gives it back', async () => {
+    stubRoutes(() => answer([DUNE], 522))
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    const add = screen.getByRole('button', { name: 'Ajouter un film' })
+    press(add)
+    expect(document.activeElement).toBe(screen.getByLabelText('Chemin du fichier (relatif ou absolu)'))
+    escape()
+    expect(screen.queryByRole('region', { name: 'Ajouter un film' })).toBeNull()
+    expect(add.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(add)
+  })
+
+  it('Escape cancels the confirmations inside the page, removing nothing', async () => {
+    const routes = stubRoutes(() => answer([DUNE], 522), {
+      'GET /api/admin/cleanup-missing': () => ({ success: true, dryRun: true, result: { checked: 522, missing: 1, details: [{ id: 'id-heat', title: 'Heat' }] } }),
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    const remove = within(rowOf('Dune : Deuxième partie')).getByRole('button', { name: 'Supprimer' })
+    press(remove)
+    await screen.findByText(/^LEON retire le film/)
+    escape()
+    expect(screen.queryByRole('group', { name: 'Confirmer la suppression de Dune : Deuxième partie' })).toBeNull()
+    expect(document.activeElement).toBe(remove)
+
+    const trigger = screen.getByRole('button', { name: 'Retirer les films disparus' })
+    press(trigger)
+    await screen.findByRole('button', { name: 'Retirer 1 film' })
+    escape()
+    expect(screen.queryByRole('group', { name: 'Confirmer le retrait des films disparus' })).toBeNull()
+    expect(document.activeElement).toBe(trigger)
     expect(routes.writes()).toHaveLength(0)
   })
 })

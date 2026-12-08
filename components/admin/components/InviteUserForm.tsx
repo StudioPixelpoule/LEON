@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { RefreshCw } from 'lucide-react'
 import type { ActionResult } from '@/components/admin/hooks/usePeople'
 import styles from './InviteUserForm.module.css'
@@ -10,13 +10,16 @@ const FIRST_NAME_MAX_LENGTH = 50
 interface InviteUserFormProps {
   onSubmit: (email: string, firstName: string) => Promise<ActionResult>
   onCancel: () => void
+  /** Told when sending starts and ends (the panel does not close on Escape meanwhile) */
+  onBusyChange?: (busy: boolean) => void
 }
 
 /**
  * Invitation form of the Personnes screen: invite a person by email.
- * The parent closes it on success; a refusal is shown here.
+ * The parent closes it on success; a refusal is shown here. Escape is
+ * handled by the panel around it (useAdminDialog).
  */
-export function InviteUserForm({ onSubmit, onCancel }: InviteUserFormProps) {
+export function InviteUserForm({ onSubmit, onCancel, onBusyChange }: InviteUserFormProps) {
   const [email, setEmail] = useState('')
   const [firstName, setFirstName] = useState('')
   const [sending, setSending] = useState(false)
@@ -36,19 +39,15 @@ export function InviteUserForm({ onSubmit, onCancel }: InviteUserFormProps) {
     }
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLFormElement>) {
-    if (event.key === 'Escape' && !sending) {
-      event.stopPropagation()
-      onCancel()
-    }
-  }
+  useEffect(() => {
+    onBusyChange?.(sending)
+  }, [sending, onBusyChange])
 
   return (
     <form
       id="invite-user-form"
       className={styles.form}
       onSubmit={handleSubmit}
-      onKeyDown={handleKeyDown}
       aria-labelledby="invite-user-title"
     >
       <h3 id="invite-user-title" className={styles.title}>Inviter une personne</h3>
