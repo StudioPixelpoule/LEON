@@ -39,9 +39,9 @@ interface DeleteResult {
 
 export async function DELETE(request: NextRequest) {
   // Vérification admin OBLIGATOIRE
-  const { user, error: authError } = await requireAdmin(request)
+  const { user, error: authError, status: authStatus } = await requireAdmin(request)
   if (authError || !user) {
-    return authErrorResponse(authError || 'Accès refusé', 403)
+    return authErrorResponse(authError || 'Accès refusé', authStatus ?? 403)
   }
 
   try {
@@ -278,9 +278,9 @@ async function deleteSourceFile(filepath: string): Promise<boolean> {
  * GET: Prévisualiser ce qui serait supprimé
  */
 export async function GET(request: NextRequest) {
-  const { user, error: authError } = await requireAdmin(request)
+  const { user, error: authError, status: authStatus } = await requireAdmin(request)
   if (authError || !user) {
-    return authErrorResponse(authError || 'Accès refusé', 403)
+    return authErrorResponse(authError || 'Accès refusé', authStatus ?? 403)
   }
 
   try {

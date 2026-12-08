@@ -15,9 +15,9 @@ export const dynamic = 'force-dynamic'
 // GET - Liste des paramètres
 export async function GET(request: NextRequest) {
   // Vérification admin OBLIGATOIRE
-  const { user, error: authError } = await requireAdmin(request)
+  const { user, error: authError, status: authStatus } = await requireAdmin(request)
   if (authError || !user) {
-    return authErrorResponse(authError || 'Accès refusé', 403)
+    return authErrorResponse(authError || 'Accès refusé', authStatus ?? 403)
   }
 
   try {
@@ -57,9 +57,9 @@ export async function GET(request: NextRequest) {
 // POST - Créer ou mettre à jour
 export async function POST(request: NextRequest) {
   // Vérification admin OBLIGATOIRE
-  const { user, error: authError } = await requireAdmin(request)
+  const { user, error: authError, status: authStatus } = await requireAdmin(request)
   if (authError || !user) {
-    return authErrorResponse(authError || 'Accès refusé', 403)
+    return authErrorResponse(authError || 'Accès refusé', authStatus ?? 403)
   }
 
   try {
@@ -112,9 +112,9 @@ export async function POST(request: NextRequest) {
 // DELETE - Supprimer un paramètre
 export async function DELETE(request: NextRequest) {
   // Vérification admin OBLIGATOIRE
-  const { user, error: authError } = await requireAdmin(request)
+  const { user, error: authError, status: authStatus } = await requireAdmin(request)
   if (authError || !user) {
-    return authErrorResponse(authError || 'Accès refusé', 403)
+    return authErrorResponse(authError || 'Accès refusé', authStatus ?? 403)
   }
 
   try {

@@ -25,8 +25,8 @@ import * as path from 'path'
 
 // GET: Recherche TMDB pour prévisualisation
 export async function GET(request: NextRequest) {
-  const { error: authError } = await requireAdmin(request)
-  if (authError) return authErrorResponse(authError, 403)
+  const { error: authError, status: authStatus } = await requireAdmin(request)
+  if (authError) return authErrorResponse(authError, authStatus ?? 403)
   
   const searchParams = request.nextUrl.searchParams
   const query = searchParams.get('query')
@@ -60,8 +60,8 @@ export async function GET(request: NextRequest) {
 
 // POST: Importer un film
 export async function POST(request: NextRequest) {
-  const { error: authError } = await requireAdmin(request)
-  if (authError) return authErrorResponse(authError, 403)
+  const { error: authError, status: authStatus } = await requireAdmin(request)
+  if (authError) return authErrorResponse(authError, authStatus ?? 403)
   
   try {
     const body = await request.json()

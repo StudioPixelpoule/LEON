@@ -40,6 +40,7 @@ import {
   type SeriesSeasonsAnswer,
 } from '@/lib/admin-credits'
 import styles from './SeriesCredits.module.css'
+import { sessionFetch } from '@/lib/session-client'
 
 interface SeriesCreditsProps {
   seriesId: string
@@ -78,14 +79,14 @@ export function SeriesCredits({ seriesId, showName }: SeriesCreditsProps) {
     setStatus('loading')
     void (async () => {
       const [settingsAnswer, seriesAnswer] = await Promise.all([
-        fetch(creditsReadUrl(showName), { credentials: 'include', cache: 'no-store' })
+        sessionFetch(creditsReadUrl(showName), { credentials: 'include', cache: 'no-store' })
           .then(async (response) => response.ok ? await response.json() as { success?: boolean; settings?: CreditsSetting[] } : null)
           .catch((error: unknown) => {
             console.warn('[ADMIN] Credits settings unavailable:', error)
             return null
           }),
         // 503 still lists the seasons awaiting their conversion
-        fetch(`/api/series/${encodeURIComponent(seriesId)}`, { credentials: 'include' })
+        sessionFetch(`/api/series/${encodeURIComponent(seriesId)}`, { credentials: 'include' })
           .then(async (response) => await response.json() as SeriesSeasonsAnswer)
           .catch((error: unknown) => {
             console.warn('[ADMIN] Series seasons unavailable:', error)
@@ -145,7 +146,7 @@ export function SeriesCredits({ seriesId, showName }: SeriesCreditsProps) {
     }
     setEditing({ ...editing, error: false, saving: true })
     try {
-      const response = await fetch(CREDITS_SETTINGS_URL, {
+      const response = await sessionFetch(CREDITS_SETTINGS_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(creditsSaveBody(showName, line.season, seconds)),
@@ -168,7 +169,7 @@ export function SeriesCredits({ seriesId, showName }: SeriesCreditsProps) {
     if (!removing || removing.busy) return
     setRemoving({ ...removing, busy: true })
     try {
-      const response = await fetch(creditsDeleteUrl(showName, line.season), { method: 'DELETE', credentials: 'include' })
+      const response = await sessionFetch(creditsDeleteUrl(showName, line.season), { method: 'DELETE', credentials: 'include' })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       setSettings((previous) => withoutSetting(previous, line.season))
       addToast('success', 'Durée retirée', line.season === null ? `${showName}, toute la série` : `${showName}, saison ${line.season}`)

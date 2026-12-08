@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AdminUser } from '@/types/admin'
 import type { DeletionMode, DeletionPreview } from '@/lib/admin-people'
+import { sessionFetch } from '@/lib/session-client'
 
 export const USERS_URL = '/api/users?includeInProgress=true'
 export const INVITATIONS_URL = '/api/admin/invitations'
@@ -51,7 +52,7 @@ export function usePeople() {
     if (fetching.current) return
     fetching.current = true
     try {
-      const response = await fetch(USERS_URL, { cache: 'no-store' })
+      const response = await sessionFetch(USERS_URL, { cache: 'no-store' })
       const data = (await response.json().catch(() => null)) as { success?: boolean; users?: AdminUser[] } | null
       if (!response.ok || !data?.success || !Array.isArray(data.users)) throw new Error(`HTTP ${response.status}`)
       if (!mounted.current) return
@@ -81,7 +82,7 @@ export function usePeople() {
   /** POST to the invitation route (address never logged) */
   const postInvitation = useCallback(async (payload: { email: string; firstName: string } | { userId: string }): Promise<ActionResult> => {
     try {
-      const response = await fetch(INVITATIONS_URL, {
+      const response = await sessionFetch(INVITATIONS_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -106,7 +107,7 @@ export function usePeople() {
   /** Preview of a deletion; null when it cannot be read (then nothing may be deleted) */
   const preview = useCallback(async (userId: string): Promise<DeletionPreview | null> => {
     try {
-      const response = await fetch(`${ACCOUNT_URL}/${encodeURIComponent(userId)}`, { cache: 'no-store' })
+      const response = await sessionFetch(`${ACCOUNT_URL}/${encodeURIComponent(userId)}`, { cache: 'no-store' })
       const data = (await response.json().catch(() => null)) as { success?: boolean; preview?: DeletionPreview } | null
       return response.ok && data?.success && data.preview ? data.preview : null
     } catch (error) {
@@ -118,7 +119,7 @@ export function usePeople() {
   const removeAccount = useCallback(async (userId: string, mode: DeletionMode): Promise<ActionResult> => {
     try {
       const query = mode === 'invitation' ? '?mode=invitation' : ''
-      const response = await fetch(`${ACCOUNT_URL}/${encodeURIComponent(userId)}${query}`, { method: 'DELETE' })
+      const response = await sessionFetch(`${ACCOUNT_URL}/${encodeURIComponent(userId)}${query}`, { method: 'DELETE' })
       const data = await readAnswer(response)
       if (!response.ok || !data?.success) return { ok: false, message: data?.error || FAILED_MESSAGE }
       setUsers((previous) => previous.filter((user) => user.id !== userId))
@@ -133,7 +134,7 @@ export function usePeople() {
   const removePosition = useCallback(async (userId: string, mediaId: string): Promise<ActionResult> => {
     try {
       const params = new URLSearchParams({ userId, mediaId })
-      const response = await fetch(`/api/users?${params.toString()}`, { method: 'DELETE' })
+      const response = await sessionFetch(`/api/users?${params.toString()}`, { method: 'DELETE' })
       const data = await readAnswer(response)
       if (!response.ok || !data?.success) return { ok: false, message: data?.error || FAILED_MESSAGE }
       setUsers((previous) => previous.map((user) => user.id === userId

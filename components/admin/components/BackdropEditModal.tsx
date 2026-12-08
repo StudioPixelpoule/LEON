@@ -5,6 +5,7 @@ import TmdbImage from '@/components/TmdbImage/TmdbImage'
 import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import { X, RefreshCw, ImageIcon } from 'lucide-react'
 import styles from './BackdropEditModal.module.css'
+import { sessionFetch } from '@/lib/session-client'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -48,7 +49,7 @@ export function BackdropEditModal({
   const loadBackdrops = useCallback(async () => {
     setLoading(true)
     try {
-      const response = await fetch(
+      const response = await sessionFetch(
         `/api/admin/tmdb-images?tmdbId=${tmdbId}&type=${type}`,
         { credentials: 'include' }
       )

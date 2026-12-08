@@ -1,12 +1,22 @@
 /**
  * Browser side of lib/session-gate.ts: the one way through for requests from
- * the screens to LEON's own routes.
+ * the screens to LEON's own routes, the admin screens included (ADMIN-6C).
  *
  *   import { sessionFetch } from '@/lib/session-client'
  *   const response = await sessionFetch('/api/media/in-progress')
  *
- * Not for the admin screens, the public password pages, or anything that
- * runs on the server.
+ * Only a 401 counts as an expired session. A 403 is handed back as it is: in
+ * the admin it means "signed in, but not an administrator", which renewing
+ * the session would not change. The admin routes answer 401 or 403 as
+ * requireAdmin (lib/api-auth.ts) decides, never 403 for a missing session.
+ *
+ * Requests that change something (POST, PATCH, DELETE) are sent a second
+ * time only after a 401: the routes check the session before doing anything,
+ * so a 401 says nothing was done. Any other answer, and a network failure
+ * (the request may have reached the server), is handed back without a
+ * second try. See lib/session-gate.ts.
+ *
+ * Not for the public password pages, or anything that runs on the server.
  */
 
 import { createBrowserClient } from '@supabase/ssr'

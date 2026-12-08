@@ -603,3 +603,8 @@
 - Décision : ADMIN-6A retire les anciens écrans de l'admin et les routes qui ne servent plus qu'à eux ; ADMIN-6B passe aux couleurs de l'admin les fenêtres restées à l'ancienne allure, puis retire l'ancienne feuille de style ; ADMIN-6C gère la connexion expirée dans l'admin, limite le retrait des films disparus aux films de l'aperçu et affiche les vrais titres dans « Terminés récemment ».
 - Pourquoi : retirer d'abord ce qui n'est plus atteignable rend la suite plus sûre ; la feuille de style ne peut partir qu'une fois les fenêtres qui l'utilisent refaites.
 - Prise par : orchestration, découpage accepté par Lionel.
+
+## 2026-12-07 : la fin d'ADMIN en deux tâches, la connexion à part
+- Décision : ADMIN-6C traite seule la connexion expirée dans l'admin (point unique de LECTURE-3B, retour après connexion avec les paramètres de l'adresse) ; ADMIN-6D regroupe quatre petites corrections : retrait des films disparus limité aux films de l'aperçu, vrais titres dans « Terminés récemment », « Import auto » qui lit le bon chemin, fenêtres fermées par Échap avec un focus bien placé.
+- Pourquoi : la connexion est un changement sensible qui doit pouvoir être relu, essayé et annulé seul ; les quatre corrections sont petites et sans lien avec elle.
+- Prise par : orchestration.

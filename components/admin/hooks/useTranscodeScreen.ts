@@ -12,6 +12,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { refreshDelay, toTranscodeScreen, type TranscodeReading, type TranscodeScreenState } from '@/lib/admin-transcode'
+import { sessionFetch } from '@/lib/session-client'
 
 export const TRANSCODE_STATE_URL = '/api/transcode?quick=true'
 export const TRANSCODE_URL = '/api/transcode'
@@ -28,7 +29,7 @@ export interface ActionAnswer {
 
 /** POST a JSON body; throws on an HTTP error or a refusal */
 export async function postAction(url: string, body: Record<string, unknown>): Promise<ActionAnswer> {
-  const response = await fetch(url, {
+  const response = await sessionFetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -72,7 +73,7 @@ export function useTranscodeScreen(): TranscodeScreenData {
       const current = new AbortController()
       controller = current
       try {
-        const response = await fetch(TRANSCODE_STATE_URL, { cache: 'no-store', credentials: 'include', signal: current.signal })
+        const response = await sessionFetch(TRANSCODE_STATE_URL, { cache: 'no-store', credentials: 'include', signal: current.signal })
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
         const reading = (await response.json()) as TranscodeReading
         const now = Date.now()

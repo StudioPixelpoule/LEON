@@ -13,6 +13,18 @@
  *   refusal, the browser goes to the login page, which brings back to the
  *   page that was left.
  *
+ * Sending a request twice is safe only because of what a 401 means: LEON's
+ * routes check the session first (the middleware for /api/admin, then
+ * requireAuth or requireAdmin in the route), so a 401 says the request was
+ * refused before anything was done. A request that changes something (POST,
+ * PATCH, DELETE) is therefore sent a second time after a 401 and after
+ * nothing else: not after another error status, which may come after the
+ * change was made, and not after a network failure, where the request may
+ * have reached the server. A route must never answer 401 for anything but a
+ * missing or refused session (an outside service's 401 is answered as 502).
+ * A body given as a stream cannot be sent twice; LEON's screens send JSON
+ * text, which can.
+ *
  * This file holds the logic only: everything it touches (network, session,
  * address bar) is handed over, so it runs in tests as it is. The browser
  * wiring is in lib/session-client.ts.
@@ -125,7 +137,10 @@ export function createSessionGate(deps: SessionGateDeps): SessionGate {
     const secondInput = isRequest ? (input as Request).clone() : input
 
     const renewalsBefore = renewalsDone
+    // A network failure is thrown to the caller as it is: the request may
+    // have been carried out, it is never sent again from here
     const first = await deps.fetch(input, init)
+    // Only an explicit 401 proves that nothing was done (see the top of the file)
     if (first.status !== 401) return first
     // Signed out on purpose: the refusal is the expected answer
     if (endedOnPurpose) return first
