@@ -30,6 +30,8 @@ export const REASON_PREVIEW_CHARS = 120
 export interface TranscodeJobReading {
   id: string
   filename: string
+  /** Catalogue title of a finished conversion, found by the route from its path (ADMIN-6D) */
+  title?: string
   progress?: number
   startedAt?: string
   completedAt?: string
@@ -166,7 +168,7 @@ export function toTranscodeScreen(reading: TranscodeReading, now: number): Trans
       const elapsed = done.startedAt ? Date.parse(done.completedAt as string) - Date.parse(done.startedAt) : NaN
       return {
         id: done.id,
-        title: titleFromFilename(done.filename),
+        title: done.title?.trim() || titleFromFilename(done.filename),
         completedAt: done.completedAt as string,
         elapsedMs: Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : null,
       }

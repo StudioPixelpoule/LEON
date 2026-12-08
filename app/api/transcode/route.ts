@@ -2,6 +2,9 @@
  * API Route: Gestion du transcodage
  * 
  * GET /api/transcode - Obtenir les statistiques et la queue
+ *   Each finished conversion of `completed` carries `title` (ADMIN-6D): its
+ *   catalogue title found by its path (film, or "Série (SxEy)"), read-only;
+ *   absent when no film or episode matches, or when the database is unreachable.
  * POST /api/transcode - Actions: start, pause, resume, stop, scan
  *   'start' and 'resume' answer as soon as the service has taken the order:
  *   the queue keeps being processed in the background.
@@ -13,8 +16,27 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
 import transcodingService from '@/lib/transcoding-service'
 import fileWatcher from '@/lib/file-watcher'
+import { createSupabaseAdmin } from '@/lib/supabase'
+import { catalogTitlesByPath, type CatalogTitlesClient } from '@/lib/catalog-titles'
+import type { TranscodeJob } from '@/lib/transcoding/types'
 
 export const dynamic = 'force-dynamic'
+
+/** Finished conversions with their catalogue title; unchanged when it cannot be read */
+async function withCatalogTitles(jobs: TranscodeJob[]): Promise<Array<TranscodeJob & { title?: string }>> {
+  if (jobs.length === 0) return jobs
+  try {
+    const client = createSupabaseAdmin() as unknown as CatalogTitlesClient
+    const titles = await catalogTitlesByPath(client, jobs.map((job) => job.filepath))
+    return jobs.map((job) => {
+      const title = titles.get(job.filepath)
+      return title ? { ...job, title } : job
+    })
+  } catch (error) {
+    console.warn('[TRANSCODE] Catalogue titles unavailable:', error instanceof Error ? error.message : error)
+    return jobs
+  }
+}
 
 export async function GET(request: NextRequest) {
   // Admins only
@@ -36,7 +58,7 @@ export async function GET(request: NextRequest) {
     const response: Record<string, unknown> = {
       stats,
       queue: queue.slice(0, 50), // Limiter à 50 pour la performance
-      completed: completed.slice(-20), // 20 derniers terminés
+      completed: await withCatalogTitles(completed.slice(-20)), // 20 derniers terminés
       failed: transcodingService.getFailedJobs(),
       watcher: watcherStats
     }
