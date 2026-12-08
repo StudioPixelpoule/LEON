@@ -48,7 +48,7 @@ type Handler = (request: NextRequest, context?: { params: { id: string } }) => P
 interface RouteCase {
   name: string
   load: () => Promise<Record<string, unknown>>
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   path: string
 }
 
@@ -62,6 +62,13 @@ const ROUTES: RouteCase[] = [
   { name: 'media removal', load: () => import('@/app/api/admin/delete-media/route'), method: 'DELETE', path: '/api/admin/delete-media?id=1&type=movie' },
   { name: 'library search', load: () => import('@/app/api/admin/library-search/route'), method: 'GET', path: '/api/admin/library-search' },
   { name: 'TMDB search', load: () => import('@/app/api/admin/search-tmdb/route'), method: 'GET', path: '/api/admin/search-tmdb?query=x' },
+  { name: 'uploads in progress', load: () => import('@/app/api/admin/uploads/route'), method: 'GET', path: '/api/admin/uploads' },
+  { name: 'upload opening', load: () => import('@/app/api/admin/uploads/route'), method: 'POST', path: '/api/admin/uploads' },
+  { name: 'upload destinations', load: () => import('@/app/api/admin/uploads/destinations/route'), method: 'GET', path: '/api/admin/uploads/destinations' },
+  { name: 'upload state', load: () => import('@/app/api/admin/uploads/[id]/route'), method: 'GET', path: '/api/admin/uploads/1' },
+  { name: 'upload chunk', load: () => import('@/app/api/admin/uploads/[id]/route'), method: 'PUT', path: '/api/admin/uploads/1?offset=0' },
+  { name: 'upload abandon', load: () => import('@/app/api/admin/uploads/[id]/route'), method: 'DELETE', path: '/api/admin/uploads/1' },
+  { name: 'upload completion', load: () => import('@/app/api/admin/uploads/[id]/complete/route'), method: 'POST', path: '/api/admin/uploads/1/complete' },
   { name: 'transcoding queue read', load: () => import('@/app/api/admin/transcode-queue/route'), method: 'GET', path: '/api/admin/transcode-queue' },
   { name: 'transcoding queue change', load: () => import('@/app/api/admin/transcode-queue/route'), method: 'POST', path: '/api/admin/transcode-queue' },
   { name: 'media info read', load: () => import('@/app/api/admin/update-media-info/route'), method: 'GET', path: '/api/admin/update-media-info?id=1' },
@@ -82,7 +89,7 @@ const ROUTES: RouteCase[] = [
 ]
 
 function requestFor(route: RouteCase): NextRequest {
-  const hasBody = route.method === 'POST' || route.method === 'PATCH'
+  const hasBody = route.method === 'POST' || route.method === 'PATCH' || route.method === 'PUT'
   return new NextRequest(`http://localhost:3000${route.path}`, {
     method: route.method,
     headers: hasBody ? { 'Content-Type': 'application/json' } : undefined,
