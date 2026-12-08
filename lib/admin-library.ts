@@ -244,7 +244,7 @@ export const MISSING_POSTER_PARAM = 'missing'
 
 /**
  * The rule of the former Affiches screen ("À valider", needsPosterValidation
- * in components/admin/hooks/usePostersData): no poster, a placeholder poster,
+ * in components/admin/hooks/needsPosterValidation.ts): no poster, a placeholder poster,
  * or no TMDB id.
  */
 export function lacksPoster(item: { poster_url?: string | null; tmdb_id?: number | null }): boolean {

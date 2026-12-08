@@ -25,7 +25,7 @@ import {
 } from '@/lib/admin-library'
 import { formatCount } from '@/lib/admin-overview-text'
 import { applyRowChanges, libraryListUrl, type ListState } from '@/components/admin/hooks/useLibraryList'
-import { needsPosterValidation } from '@/components/admin/hooks/usePostersData'
+import { needsPosterValidation } from '@/components/admin/hooks/needsPosterValidation'
 import type { MediaItem } from '@/types/admin'
 
 function row(id: string, overrides: Partial<LibraryRow> = {}): LibraryRow {
