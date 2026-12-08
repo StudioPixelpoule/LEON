@@ -613,3 +613,19 @@
 - Décision : les routes appelées par l'admin répondent 401 pour une connexion absente ou expirée et 403 pour un non-administrateur, jamais un 403 fixe ; aucune route ne répond 401 pour autre chose (l'erreur d'un service extérieur devient 502) ; une demande qui modifie quelque chose n'est renvoyée qu'après un 401 ; l'adresse de retour après connexion garde chemin et paramètres pour tout le site, 1 024 caractères au plus, et refuse tout ce qui pourrait mener hors de LEON.
 - Pourquoi : avec un 403 fixe, une connexion expirée passait pour un refus et l'admin restait vide ; revenir sur l'écran exact évite de chercher où l'on était.
 - Prise par : session AT, acceptée par l'orchestration.
+
+## 2026-12-08 : garde-fous du retrait des films disparus et des fenêtres (ADMIN-6D)
+- Décision : le retrait ne touche que les films montrés dans l'aperçu et encore absents au moment du clic ; il refuse d'agir si le dossier des films est illisible ou vide, ou si plus de 10 % du catalogue ou plus de 25 films semblent disparus ; un fichier est cherché sous les deux écritures des accents. Les fenêtres de l'admin se ferment par Échap ; le focus reste enfermé seulement dans les vraies fenêtres (Fiche, Affiche, Fond), pas dans les panneaux et confirmations de la page.
+- Pourquoi : un disque déconnecté ou un nom accentué ne doit jamais pouvoir vider le catalogue ; enfermer le focus dans un panneau de la page gênerait plus qu'il n'aiderait.
+- Prise par : orchestration (principe), session AU (seuil et détails), acceptés par l'orchestration.
+
+## 2026-12-08 : périmètre du téléversement
+- Décision : la première version envoie des films et des épisodes de séries ; plusieurs fichiers à la suite ; la fiche est trouvée automatiquement après l'envoi, comme pour un fichier copié sur le NAS. Envoi en morceaux d'environ 25 Mo, reprenable, sans nouvelle dépendance ; fichier assemblé à part puis déplacé d'un coup à sa place.
+- Pourquoi : Lionel veut tout ajouter depuis l'admin, de n'importe où ; Cloudflare limite chaque envoi à 100 Mo et 100 secondes ; le watcher ne doit jamais voir un fichier incomplet.
+- Écartées : films seulement ; un fichier à la fois ; choix de la fiche avant l'envoi.
+- Prise par : Lionel (périmètre), orchestration (méthode).
+
+## 2026-12-08 : rangement des fichiers envoyés
+- Décision : un film envoyé va à la racine du dossier des films ; un épisode va dans le dossier de saison existant de sa série (reconnu par « SNN » à la fin de son nom, sans tenir compte de la casse), sinon dans un nouveau dossier « <Dossier de la série> SNN » ; une mini-série rangée sans dossier de saison reçoit ses épisodes à la racine de son dossier. Le nom d'un épisode doit contenir la marque « SxxEyy », comme l'exige déjà le watcher. Le fichier en cours d'envoi vit dans un dossier caché `.leon-uploads` de la destination (même montage, pour un déplacement d'un coup), ignoré par le watcher. Aucun fichier existant n'est jamais écrasé.
+- Pourquoi : suivre le rangement actuel du NAS (relevé le 2026-12-08) pour que LEON reconnaisse les fichiers comme s'ils avaient été copiés à la main.
+- Prise par : orchestration, découpage accepté par Lionel.

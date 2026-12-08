@@ -3,12 +3,16 @@
  * - fs.watch récursif pour détection temps-réel
  * - Polling de secours pour les montages NAS (NFS/SMB)
  * - Scan de répertoire récursif
+ *
+ * The staging folder of the uploads (.leon-uploads, lib/upload-staging.ts)
+ * is never scanned, watched nor reported: a file being sent is incomplete.
  */
 
 import { watch, FSWatcher } from 'fs'
 import { readdir, stat } from 'fs/promises'
 import path from 'path'
 import { VIDEO_EXTENSIONS, MEDIA_DIR, SERIES_DIR } from './types'
+import { UPLOAD_STAGING_DIR, isInUploadStaging } from '@/lib/upload-staging'
 
 /**
  * Scanner récursivement un répertoire pour trouver tous les fichiers vidéo.
@@ -24,6 +28,7 @@ export async function scanDirectory(dir: string): Promise<string[]> {
         const fullPath = path.join(currentDir, entry.name)
 
         if (entry.isDirectory()) {
+          if (entry.name === UPLOAD_STAGING_DIR) continue
           await scan(fullPath)
         } else if (entry.isFile()) {
           const ext = path.extname(entry.name).toLowerCase()
@@ -51,7 +56,7 @@ export async function watchDirectoryRecursive(
   watchers: FSWatcher[],
   onFileEvent: (eventType: string, filepath: string) => void
 ): Promise<void> {
-  if (watchedDirs.has(dir)) return
+  if (watchedDirs.has(dir) || isInUploadStaging(dir)) return
 
   try {
     const watcher = watch(dir, { persistent: true }, (eventType, filename) => {
@@ -70,7 +75,7 @@ export async function watchDirectoryRecursive(
     // Surveiller les sous-répertoires
     const entries = await readdir(dir, { withFileTypes: true })
     for (const entry of entries) {
-      if (entry.isDirectory()) {
+      if (entry.isDirectory() && entry.name !== UPLOAD_STAGING_DIR) {
         await watchDirectoryRecursive(
           path.join(dir, entry.name),
           watchedDirs,
@@ -92,6 +97,7 @@ export function isValidFileEvent(filepath: string, knownFiles: Set<string>): boo
   const ext = path.extname(filepath).toLowerCase()
 
   if (!VIDEO_EXTENSIONS.includes(ext)) return false
+  if (isInUploadStaging(filepath)) return false
   if (filepath.includes('.tmp') || filepath.includes('.part') || filepath.includes('.crdownload')) return false
   if (knownFiles.has(filepath)) return false
 
@@ -111,6 +117,7 @@ export async function findNewFiles(knownFiles: Set<string>): Promise<string[]> {
       for (const entry of entries) {
         const fullPath = path.join(dir, entry.name)
         if (entry.isDirectory()) {
+          if (entry.name === UPLOAD_STAGING_DIR) continue
           await scanDir(fullPath)
         } else if (entry.isFile()) {
           const ext = path.extname(entry.name).toLowerCase()

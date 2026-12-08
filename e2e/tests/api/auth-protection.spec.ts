@@ -9,9 +9,11 @@ import path from 'path'
 const BASE_URL = process.env.TEST_BASE_URL || 'http://localhost:3000'
 const ADMIN_STATE = path.resolve(__dirname, '../../.auth/admin.json')
 const SAMPLE_PATH = encodeURIComponent('/leon/media/films/sample.mkv')
+/** No upload is ever opened by these tests: the id designates nothing */
+const UPLOAD_ID = '00000000-0000-4000-8000-000000000000'
 
 interface ProtectedRoute {
-  method: 'GET' | 'POST' | 'DELETE'
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   url: string
 }
 
@@ -43,12 +45,21 @@ const ADMIN_ROUTES: ProtectedRoute[] = [
   // Under /api/admin the middleware answers first: a refusal, never a redirect to /login
   { method: 'GET', url: '/api/admin/invitations' },
   { method: 'GET', url: '/api/admin/overview' },
+  // Upload of films and episodes (TÉLÉVERSEMENT-1): refusals only, nothing is ever sent
+  { method: 'GET', url: '/api/admin/uploads' },
+  { method: 'POST', url: '/api/admin/uploads' },
+  { method: 'GET', url: '/api/admin/uploads/destinations' },
+  { method: 'GET', url: `/api/admin/uploads/${UPLOAD_ID}` },
+  { method: 'PUT', url: `/api/admin/uploads/${UPLOAD_ID}?offset=0` },
+  { method: 'DELETE', url: `/api/admin/uploads/${UPLOAD_ID}` },
+  { method: 'POST', url: `/api/admin/uploads/${UPLOAD_ID}/complete` },
 ]
 
 function send(context: APIRequestContext, route: ProtectedRoute) {
   const options = { maxRedirects: 0, failOnStatusCode: false }
   const url = `${BASE_URL}${route.url}`
   if (route.method === 'POST') return context.post(url, { ...options, data: {} })
+  if (route.method === 'PUT') return context.put(url, { ...options, data: Buffer.alloc(0) })
   if (route.method === 'DELETE') return context.delete(url, options)
   return context.get(url, options)
 }
