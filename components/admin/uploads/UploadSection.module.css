@@ -427,3 +427,51 @@
   font-weight: var(--admin-weight-medium);
   color: var(--admin-ink);
 }
+
+/* What a reload stopped (TÉLÉVERSEMENT-4): the sentence first, the files on demand */
+.leftovers {
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--admin-ink);
+  overflow-wrap: anywhere;
+}
+
+.leftovers::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  vertical-align: 1px;
+  background: var(--admin-signal);
+}
+
+.details {
+  margin-top: 4px;
+}
+
+.summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--admin-grey);
+  cursor: pointer;
+  border-radius: var(--admin-radius-frame);
+}
+
+.summary:hover {
+  color: var(--admin-ink);
+}
+
+.summary:focus-visible {
+  outline: 2px solid var(--admin-ink);
+  outline-offset: 2px;
+}
+
+.leftoverList {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0;
+}

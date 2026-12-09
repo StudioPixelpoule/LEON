@@ -7,14 +7,20 @@
 
 import { useEffect, useState, useRef } from 'react'
 import Link from 'next/link'
+import dynamic from 'next/dynamic'
 import { usePathname, useRouter } from 'next/navigation'
 import { User, Settings, LogOut, Shield, Heart, MessageSquarePlus } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import HeaderSearch from './HeaderSearch'
 import { MediaRequestModal } from '@/components/MediaRequestModal/MediaRequestModal'
+import { useUploads } from '@/components/admin/uploads/UploadProvider'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
 import type { SeriesSummary } from '@/types/media'
 import styles from './Header.module.css'
+
+// Uploads under way (TÉLÉVERSEMENT-4): loaded on demand, only once an
+// administrator has something being sent or paused; never for other users
+const HeaderUploadIndicator = dynamic(() => import('@/components/admin/uploads/HeaderUploadIndicator'), { ssr: false })
 
 // Liste des emails admin (doit correspondre à middleware.ts)
 const ADMIN_EMAILS = ['theboxoflio@gmail.com']
@@ -31,6 +37,7 @@ export default function Header({ movies, onMovieClick, series, onSeriesClick, on
   const pathname = usePathname()
   const router = useRouter()
   const { user, signOut } = useAuth()
+  const uploadsUnderWay = useUploads()?.snapshot.unfinished ?? false
   const [menuOpen, setMenuOpen] = useState(false)
   const [requestModalOpen, setRequestModalOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -129,6 +136,8 @@ export default function Header({ movies, onMovieClick, series, onSeriesClick, on
               onSearch={onSearch}
             />
           )}
+
+          {uploadsUnderWay && <HeaderUploadIndicator />}
 
           {/* Bouton demande de film/série */}
           <button

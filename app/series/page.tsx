@@ -6,6 +6,7 @@
 'use client'
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
+import Link from 'next/link'
 import Header from '@/components/Header/Header'
 import HeroSection from '@/components/HeroSection/HeroSection'
 import MovieRow from '@/components/MovieRow/MovieRow'
@@ -340,9 +341,10 @@ export default function SeriesPage() {
         <div className={styles.empty}>
           <h1>Aucune série disponible</h1>
           <p>Scannez vos séries pour les voir apparaître ici</p>
-          <a href="/admin" className={styles.adminLink}>
+          {/* A client-side move: a full load would stop the uploads under way (TÉLÉVERSEMENT-4) */}
+          <Link href="/admin" className={styles.adminLink}>
             Aller à l&apos;admin
-          </a>
+          </Link>
         </div>
       </>
     )

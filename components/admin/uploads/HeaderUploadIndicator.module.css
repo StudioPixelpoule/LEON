@@ -1,0 +1,77 @@
+/*
+ * The uploads in the header of the site (TÉLÉVERSEMENT-4): an outlined pill
+ * in a 44px target, like the round buttons beside it. Shared tokens of
+ * styles/tokens.css only; no shadow, no scale, an outline for the focus.
+ */
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0 4px;
+  border-radius: var(--leon-radius-pill);
+  color: var(--leon-text-strong);
+  text-decoration: none;
+}
+
+.pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px 0 10px;
+  overflow: hidden;
+  border: var(--leon-hairline) solid var(--leon-stroke);
+  border-radius: var(--leon-radius-pill);
+  background: var(--leon-veil);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: var(--leon-weight-medium);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pill[data-still='true'] {
+  color: var(--leon-text);
+}
+
+.link:hover .pill {
+  background: var(--leon-rule);
+}
+
+.icon {
+  flex-shrink: 0;
+}
+
+.text {
+  min-width: 0;
+}
+
+/* The progress of the file being sent, along the bottom of the pill */
+.bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--leon-rule-strong);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--leon-text-strong);
+}
+
+/* Same selection mark as the other buttons of the header (keyboard, TV remote) */
+.link:focus {
+  outline: 2px solid var(--leon-text-strong);
+  outline-offset: 2px;
+}
+
+.link:focus:not(:focus-visible) {
+  outline: none;
+}

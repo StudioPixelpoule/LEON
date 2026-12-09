@@ -26,6 +26,18 @@
  *    « Reprendre » asks for the same file again and checks its name, size and
  *    date before going on from the bytes received; « Abandonner » erases it
  *    (confirmed inside the page).
+ * 5. After a reload (TÉLÉVERSEMENT-4): what the page left behind, kept in
+ *    this browser (lib/uploads/kept.ts), said in plain words with what to do
+ *    (« 7 fichiers d'OVNIs n'ont pas été envoyés (dont 1 commencé).
+ *    Redéposez le dossier ou les fichiers pour continuer. »); « Tout oublier »
+ *    clears it and erases the uploads started, confirmed inside the page as
+ *    « Abandonner ».
+ * 6. Files dropped or chosen again (lib/uploads/redrop.ts): the file of an
+ *    interrupted upload goes on by itself from the bytes the NAS holds; a
+ *    file already in the queue is left aside; the others are prepared, then
+ *    the server is asked which ones are already at their destination
+ *    (POST /api/admin/uploads/present): those are left aside as « déjà
+ *    envoyé », without an error.
  *
  * Reads GET /api/admin/uploads/destinations (series folders and seasons)
  * and GET /api/admin/uploads; every request goes through sessionFetch.
@@ -46,6 +58,8 @@ import {
   type EpisodesSetting,
 } from '@/lib/uploads/batch'
 import { folderLabel, ignoredText, readChosenFolder, readDrop, type PickedContent } from '@/lib/uploads/folder'
+import { forgetConfirmText, identityOf, leftoversText, type FileIdentity, type KeptFile } from '@/lib/uploads/kept'
+import { metaOfView, type KeptMeta } from '@/lib/uploads/manager'
 import {
   UPLOAD_ACCEPT,
   destinationOf,
@@ -63,11 +77,22 @@ import {
   type UploadView,
 } from '@/lib/uploads/prepare'
 import { SLOW_MESSAGE, UPLOADS_URL, type QueueItem } from '@/lib/uploads/queue'
+import {
+  PRESENCE_MAX_FILES,
+  presenceQuery,
+  readPresence,
+  triageDropped,
+  triageNotes,
+  type DroppedFile,
+  type PresenceQuery,
+} from '@/lib/uploads/redrop'
 import { progressText, statusText } from '@/lib/uploads/upload-text'
-import { deviceNameOf, forgetDeviceName, useNow, useUploads, type UploadsContextValue } from './UploadProvider'
+import { deviceNameOf, forgetDeviceName } from '@/lib/uploads/device-names'
+import { useNow, useUploads, type UploadsContextValue } from './UploadProvider'
 import styles from './UploadSection.module.css'
 
 export const DESTINATIONS_URL = '/api/admin/uploads/destinations'
+export const PRESENT_URL = '/api/admin/uploads/present'
 
 /** Value of the series list for « Nouvelle série » (a folder name never holds a « / ») */
 const NEW_SERIES = '/nouvelle'
@@ -76,6 +101,26 @@ const TRANSCODE_SECTION = ADMIN_SECTIONS.find((section) => section.slug === 'tra
 const TRANSCODE_HREF = adminHref(sectionLocation(TRANSCODE_SECTION))
 
 type Loading = 'loading' | 'ready' | 'failed'
+
+/** What the last drop became, besides the files to send (lib/uploads/redrop.ts) */
+interface DropOutcome {
+  resumed: Array<{ name: string; received: number }>
+  alreadySent: string[]
+  queued: string[]
+}
+
+const NO_OUTCOME: DropOutcome = { resumed: [], alreadySent: [], queued: [] }
+
+/** What is kept of a draft put in the queue */
+function metaOfDraft(draft: UploadDraft, destination: string): KeptMeta {
+  return {
+    ...identityOf(draft.file),
+    kind: draft.kind,
+    fileName: draft.fileName,
+    series: draft.kind === 'episode' ? (draft.series.mode === 'existing' ? draft.series.folder : draft.series.name.trim()) || null : null,
+    destination,
+  }
+}
 
 interface Interrupted {
   view: UploadView
@@ -92,8 +137,8 @@ export function UploadSection() {
 }
 
 function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
-  const { queue, snapshot } = uploads
-  const items = snapshot.items
+  const { queue, manager, snapshot } = uploads
+  const { items, leftovers } = snapshot
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -165,15 +210,95 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
     setDrafts((current) => refreshSeries(current, destinations))
   }, [destinations, destinationsState])
 
-  /** Files to prepare, with their path inside the folder they came from; the lines stay in order */
-  function addFiles(files: ReadonlyArray<{ file: File; relativePath?: string }>) {
+  /** What the last drop became: resumed, already on the NAS, already in the queue */
+  const [outcome, setOutcome] = useState<DropOutcome>(NO_OUTCOME)
+  /** Drafts not yet checked against what the NAS holds */
+  const [unchecked, setUnchecked] = useState<string[]>([])
+  const [presence, setPresence] = useState<'idle' | 'checking' | 'failed'>('idle')
+  const checkingPresence = useRef(false)
+
+  /**
+   * Files chosen or dropped, with their path inside the folder they came
+   * from: the file of an interrupted upload goes on by itself, a file already
+   * in the queue is left aside, the others are prepared (the lines stay in
+   * order) and checked against what the NAS holds.
+   */
+  function addFiles(files: ReadonlyArray<DroppedFile<File>>) {
     if (files.length === 0) return
-    const added = files.map(({ file, relativePath }) => {
+    const triage = triageDropped(files, {
+      interrupted: waitingResume.map((entry) => ({ view: entry.view, expectedName: expectedName(entry.view) })),
+      queued: manager.queuedFiles(),
+    })
+    const fresh = [...triage.fresh]
+    const resumed: DropOutcome['resumed'] = []
+    for (const { dropped, upload } of triage.resume) {
+      // Without the chunk size the upload is opened again: the server gives it back from the bytes received
+      if (chunkSize === null) {
+        fresh.push(dropped)
+        continue
+      }
+      manager.adopt({ file: dropped.file, upload, chunkSize, destination: destinationOfView(upload), meta: metaOfView(upload, dropped.file.name) })
+      resumed.push({ name: dropped.file.name, received: upload.received })
+    }
+    if (resumed.length > 0) {
+      const ids = new Set(triage.resume.map((entry) => entry.upload.id))
+      setInterrupted((current) => current.filter((entry) => !ids.has(entry.view.id)))
+    }
+    setOutcome({ resumed, alreadySent: [], queued: triage.queued.map(({ file }) => file.name) })
+    if (fresh.length === 0) return
+    const added = fresh.map(({ file, relativePath }) => {
       draftCount.current += 1
       return prepareDraft(`draft-${draftCount.current}`, file, destinations, relativePath)
     })
     setDrafts((current) => sortDrafts([...current, ...added]))
+    setUnchecked((current) => [...current, ...added.map((draft) => draft.key)])
   }
+
+  // The drafts just added are checked against what the NAS holds, once the
+  // series folders are known (the series of an episode decides its folder)
+  useEffect(() => {
+    if (unchecked.length === 0 || destinationsState === 'loading' || checkingPresence.current) return
+    const wanted = new Set(unchecked)
+    // The folders may have arrived in this very render: the series are looked for again as refreshSeries does
+    const asked = refreshSeries(drafts.filter((draft) => wanted.has(draft.key)), destinations)
+      .map((draft) => ({ draft, query: presenceQuery(draft) }))
+      .filter((entry): entry is { draft: UploadDraft; query: PresenceQuery } => entry.query !== null)
+    setUnchecked([])
+    if (asked.length === 0) return
+    checkingPresence.current = true
+    setPresence('checking')
+    void (async () => {
+      let present: boolean[] = []
+      let failed = false
+      try {
+        for (let start = 0; start < asked.length; start += PRESENCE_MAX_FILES) {
+          const part = asked.slice(start, start + PRESENCE_MAX_FILES)
+          const response = await sessionFetch(PRESENT_URL, {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ files: part.map((entry) => entry.query) }),
+          })
+          const answer = response.ok ? readPresence(await response.json(), part.length) : null
+          if (!answer) throw new Error(`HTTP ${response.status}`)
+          present = [...present, ...answer]
+        }
+      } catch (error) {
+        console.warn('[UPLOAD] Files already on the NAS unknown:', error)
+        failed = true
+      }
+      checkingPresence.current = false
+      if (!mounted.current) return
+      setPresence(failed ? 'failed' : 'idle')
+      if (failed) return
+      const sent = asked.filter((_, index) => present[index]).map((entry) => entry.draft)
+      if (sent.length === 0) return
+      const keys = new Set(sent.map((draft) => draft.key))
+      setDrafts((current) => current.filter((draft) => !keys.has(draft.key)))
+      setOutcome((current) => ({ ...current, alreadySent: [...current.alreadySent, ...sent.map((draft) => draft.file.name)] }))
+      manager.resolveLeftovers(sent.map((draft) => identityOf(draft.file)))
+    })()
+  }, [unchecked, destinationsState, drafts, destinations, presence, manager])
 
   /** What a drop or a chosen folder held: loose files as before, the videos of the folders, and what was left aside */
   function addContent(content: PickedContent<File>) {
@@ -255,18 +380,23 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
     [drafts, destinations],
   )
   const blocked = prepared.some((entry) => entry.problems.length > 0)
+  const verifying = unchecked.length > 0 || presence === 'checking'
   const episodes = episodeCount(drafts)
   const firstEpisode = drafts.find((draft) => draft.kind === 'episode') ?? null
 
   function send() {
-    if (blocked || prepared.length === 0) return
+    if (blocked || verifying || prepared.length === 0) return
     // In order (series, season, episode), even after lines were edited: the queue sends them as given
-    queue.add(sortDrafts(drafts).map((draft) => ({
-      file: draft.file,
-      fileName: draft.fileName,
-      target: targetOf(draft),
-      destination: destinationOf(draft, destinations) ?? '',
-    })))
+    manager.add(sortDrafts(drafts).map((draft) => {
+      const destination = destinationOf(draft, destinations) ?? ''
+      return {
+        file: draft.file,
+        fileName: draft.fileName,
+        target: targetOf(draft),
+        destination,
+        meta: metaOfDraft(draft, destination),
+      }
+    }))
     setDrafts([])
   }
 
@@ -344,7 +474,7 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
       changeInterrupted(entry.view.id, { problem: 'Taille des morceaux inconnue : rouvrez le panneau, puis réessayez.' })
       return
     }
-    queue.adopt({ file, upload: entry.view, chunkSize, destination: destinationOfView(entry.view) })
+    manager.adopt({ file, upload: entry.view, chunkSize, destination: destinationOfView(entry.view), meta: metaOfView(entry.view, file.name) })
     setInterrupted((current) => current.filter((candidate) => candidate.view.id !== entry.view.id))
   }
 
@@ -367,7 +497,60 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
       return
     }
     forgetDeviceName(id)
+    manager.detachUpload(id)
     setInterrupted((current) => current.filter((entry) => entry.view.id !== id))
+  }
+
+  // ─── Left behind by a reload ──────────────────────────────────────────
+
+  const [forgetting, setForgetting] = useState(false)
+  const [forgetBusy, setForgetBusy] = useState(false)
+  const [forgetProblem, setForgetProblem] = useState<string | null>(null)
+  const forgetButton = useRef<HTMLButtonElement>(null)
+  const keepLeftovers = useRef<HTMLButtonElement>(null)
+  const forgetKeys = useAdminDialog<HTMLDivElement>({
+    open: forgetting,
+    onClose: () => setForgetting(false),
+    busy: forgetBusy,
+    trapFocus: false,
+    initialFocus: keepLeftovers,
+    returnFocus: forgetButton,
+  })
+  /** The uploads of the leftovers the server still holds: « commencés », erased by « Tout oublier » */
+  const startedViews = interrupted
+    .map((entry) => entry.view)
+    .filter((view) => leftovers.some((file) => file.uploadId === view.id))
+  const startedCount = interruptedState === 'ready' ? startedViews.length : leftovers.filter((file) => file.uploadId !== null).length
+
+  async function forgetAll() {
+    setForgetBusy(true)
+    setForgetProblem(null)
+    // The list of the server unread: every upload id kept is tried, an upload already gone answers 404
+    const ids = interruptedState === 'ready'
+      ? startedViews.map((view) => view.id)
+      : leftovers.map((file) => file.uploadId).filter((id): id is string => id !== null)
+    const failed: string[] = []
+    for (const id of ids) {
+      try {
+        const response = await sessionFetch(`${UPLOADS_URL}/${encodeURIComponent(id)}`, { method: 'DELETE', credentials: 'include' })
+        if (!response.ok && response.status !== 404) throw new Error(`HTTP ${response.status}`)
+        forgetDeviceName(id)
+      } catch (error) {
+        console.warn('[UPLOAD] Abandon of a started upload failed:', error)
+        failed.push(id)
+      }
+    }
+    if (!mounted.current) return
+    const erased = new Set(ids.filter((id) => !failed.includes(id)))
+    setInterrupted((current) => current.filter((entry) => !erased.has(entry.view.id)))
+    // What could not be erased stays listed, with its file
+    const kept: FileIdentity[] = leftovers.filter((file) => file.uploadId === null || !failed.includes(file.uploadId))
+    manager.forgetLeftovers(kept)
+    setForgetBusy(false)
+    setForgetting(false)
+    if (failed.length > 0) {
+      setForgetProblem('Un envoi commencé n\'a pas pu être effacé du NAS : il reste dans la liste. Réessayez dans un instant.')
+    }
   }
 
   // ─── Render ───────────────────────────────────────────────────────────
@@ -427,10 +610,38 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
       {(reading || folderNote) && (
         <p className={styles.note} role="status">{reading ? 'Lecture du dossier…' : folderNote}</p>
       )}
+      {triageNotes(outcome).map((note) => (
+        <p key={note} className={styles.note} role="status">{note}</p>
+      ))}
+      {presence === 'failed' && (
+        <p className={styles.note} role="status">
+          Impossible de vérifier ce qui est déjà sur le NAS : un fichier déjà présent sera refusé à l&apos;envoi, sans rien écraser.
+        </p>
+      )}
       {destinationsState === 'failed' && (
         <p className={styles.note} role="status">
           Liste des séries indisponible : un épisode ira dans la série du nom donné, créée si elle n&apos;existe pas.
         </p>
+      )}
+
+      {leftovers.length > 0 && (
+        <LeftoversBlock
+          leftovers={leftovers}
+          started={startedCount}
+          startedViews={startedViews}
+          confirming={forgetting}
+          busy={forgetBusy}
+          problem={forgetProblem}
+          dialog={forgetKeys}
+          forgetButton={forgetButton}
+          keepButton={keepLeftovers}
+          onAsk={() => {
+            setForgetProblem(null)
+            setForgetting(true)
+          }}
+          onKeep={() => setForgetting(false)}
+          onForget={() => void forgetAll()}
+        />
       )}
 
       {waitingResume.length > 0 && (
@@ -449,7 +660,7 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
                     <p className={styles.meta}>
                       {destinationOfView(view)} · reçu {formatBytes(view.received)} sur {formatBytes(view.size)}
                     </p>
-                    <p className={styles.meta}>Pour reprendre, choisissez à nouveau « {expectedName(view)} » sur cet appareil.</p>
+                    <p className={styles.meta}>Pour reprendre, redéposez « {expectedName(view)} » (ou son dossier), ou choisissez-le à nouveau sur cet appareil.</p>
                     {entry.problem && <p className={styles.refusal} role="status">{entry.problem}</p>}
                     {!entry.confirming && (
                       <div className={styles.actions}>
@@ -531,10 +742,11 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
             ))}
           </ul>
           <div className={styles.sendRow}>
-            <button type="button" className={`${styles.button} ${styles.buttonFilled}`} onClick={send} disabled={blocked}>
+            <button type="button" className={`${styles.button} ${styles.buttonFilled}`} onClick={send} disabled={blocked || verifying}>
               Envoyer
             </button>
-            {blocked && <p className={styles.meta}>Corrigez ou retirez les fichiers signalés pour envoyer.</p>}
+            {verifying && <p className={styles.meta} role="status">Vérification de ce qui est déjà sur le NAS…</p>}
+            {blocked && !verifying && <p className={styles.meta}>Corrigez ou retirez les fichiers signalés pour envoyer.</p>}
           </div>
         </section>
       )}
@@ -564,6 +776,73 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
         </section>
       )}
     </div>
+  )
+}
+
+// ─── Left behind by a reload ────────────────────────────────────────────────
+
+interface LeftoversBlockProps {
+  leftovers: readonly KeptFile[]
+  /** How many of them the server still holds, started */
+  started: number
+  startedViews: readonly UploadView[]
+  confirming: boolean
+  busy: boolean
+  problem: string | null
+  dialog: AdminDialogProps<HTMLDivElement>
+  forgetButton: RefObject<HTMLButtonElement>
+  keepButton: RefObject<HTMLButtonElement>
+  onAsk: () => void
+  onKeep: () => void
+  onForget: () => void
+}
+
+/**
+ * « Pas encore envoyés »: what a reload stopped, in plain words, the files
+ * one by one on demand, and « Tout oublier » confirmed inside the page.
+ */
+function LeftoversBlock({ leftovers, started, startedViews, confirming, busy, problem, dialog, forgetButton, keepButton, onAsk, onKeep, onForget }: LeftoversBlockProps) {
+  const startedIds = new Set(startedViews.map((view) => view.id))
+  const confirm = forgetConfirmText(leftovers, startedViews, formatBytes)
+  return (
+    <section className={styles.block} aria-labelledby="upload-leftovers-title">
+      <h3 id="upload-leftovers-title" className={styles.blockTitle}>Pas encore envoyés</h3>
+      <p className={styles.leftovers} role="status">{leftoversText(leftovers, started)}</p>
+      <p className={styles.meta}>LEON écartera ce qui est déjà sur le NAS et reprendra l&apos;envoi commencé là où il s&apos;est arrêté.</p>
+      <details className={styles.details}>
+        <summary className={styles.summary}>{leftovers.length === 1 ? 'Voir le fichier' : `Voir les ${leftovers.length} fichiers`}</summary>
+        <ul className={styles.leftoverList}>
+          {leftovers.map((file) => (
+            <li key={`${file.deviceName}-${file.size}-${file.lastModified}`} className={styles.meta}>
+              {file.deviceName} · {file.destination}
+              {file.uploadId !== null && startedIds.has(file.uploadId) ? ' · commencé' : ''}
+            </li>
+          ))}
+        </ul>
+      </details>
+      {problem && <p className={styles.refusal} role="status">{problem}</p>}
+      {!confirming && (
+        <div className={styles.actions}>
+          <button ref={forgetButton} type="button" className={styles.textButton} onClick={onAsk}>Tout oublier</button>
+        </div>
+      )}
+      {confirming && (
+        <div
+          ref={dialog.ref}
+          className={styles.confirm}
+          role="group"
+          aria-label="Confirmer l'oubli des fichiers pas encore envoyés"
+          onKeyDown={dialog.onKeyDown}
+        >
+          <p className={styles.confirmText}>{confirm.question}</p>
+          <p className={styles.confirmDetail}>{confirm.detail}</p>
+          <div className={styles.confirmActions}>
+            <button type="button" className={styles.button} onClick={onForget} disabled={busy}>{confirm.action}</button>
+            <button ref={keepButton} type="button" className={styles.button} onClick={onKeep} disabled={busy}>Garder</button>
+          </div>
+        </div>
+      )}
+    </section>
   )
 }
 
