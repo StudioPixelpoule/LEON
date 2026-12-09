@@ -28,6 +28,8 @@ import { LibraryScreen } from '@/components/admin/views/LibraryScreen'
 import { UploadProvider } from '@/components/admin/uploads/UploadProvider'
 import { ADMIN_SECTIONS } from '@/lib/admin-navigation'
 import { createUploadQueue } from '@/lib/uploads/queue'
+import { createUploadManager } from '@/lib/uploads/manager'
+import { KEPT_KEY } from '@/lib/uploads/kept'
 import type { UploadFileLike } from '@/lib/uploads/prepare'
 import type { EntryLike } from '@/lib/uploads/folder'
 
@@ -82,6 +84,8 @@ function stubServer(options: { interrupted?: unknown[] } = {}) {
     if (url.pathname === '/api/media-requests') return Response.json({ success: true, requests: [] })
     if (method === 'GET' && url.pathname === '/api/admin/uploads') return Response.json({ uploads: options.interrupted ?? [], chunkSize: CHUNK })
     if (method === 'GET' && url.pathname === '/api/admin/uploads/destinations') return Response.json(DESTINATIONS)
+    // Nothing is on the NAS yet (TÉLÉVERSEMENT-4)
+    if (method === 'POST' && url.pathname === '/api/admin/uploads/present') return Response.json({ present: (entry.body?.files as unknown[]).map(() => false) })
     const id = url.pathname.split('/')[4]
     if (method === 'POST' && url.pathname === '/api/admin/uploads') {
       ids += 1
@@ -120,7 +124,8 @@ function stubServer(options: { interrupted?: unknown[] } = {}) {
       held = []
       for (const resolve of waiting) resolve()
     },
-    writes: () => sent.filter((entry) => entry.method !== 'GET' && entry.path.startsWith('/api/admin/uploads')),
+    // The question « already on the NAS? » is a read too
+    writes: () => sent.filter((entry) => entry.method !== 'GET' && entry.path.startsWith('/api/admin/uploads') && entry.path !== '/api/admin/uploads/present'),
   }
 }
 
@@ -134,7 +139,7 @@ function renderAdmin() {
   const library = ADMIN_SECTIONS.find((section) => section.slug === 'mediatheque')!
   render(
     <ToastContext.Provider value={{ addToast: vi.fn(() => 'toast') }}>
-      <UploadProvider queue={queue}>
+      <UploadProvider manager={createUploadManager({ queue, storage: window.localStorage, pageId: 'page-test', now: () => Date.now(), every: () => () => undefined })}>
         <AdminShell location={{ section: library, tab: null }}>
           <LibraryScreen catalog={null} />
         </AdminShell>
@@ -155,6 +160,13 @@ function choose(panel: HTMLElement, files: UploadFileLike[], label = 'Fichiers v
   const input = within(panel).getByLabelText(label)
   Object.defineProperty(input, 'files', { configurable: true, value: files })
   fireEvent.change(input)
+}
+
+/** « Envoyer », once the files are checked against what the NAS holds */
+async function clickSend(panel: HTMLElement) {
+  const button = within(panel).getByRole('button', { name: 'Envoyer' })
+  await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false))
+  fireEvent.click(button)
 }
 
 function group(container: HTMLElement, name: string) {
@@ -231,7 +243,8 @@ describe('preparation', () => {
     fireEvent.change(within(dune).getByLabelText('Nom d\'arrivée'), { target: { value: 'Dune (2021).mkv' } })
     fireEvent.click(within(panel).getByRole('button', { name: 'Retirer Court.mkv' }))
     fireEvent.click(within(panel).getByRole('button', { name: 'Retirer Affiche.jpg' }))
-    expect(send.hasAttribute('disabled')).toBe(false)
+    // Once checked against what the NAS holds (TÉLÉVERSEMENT-4)
+    await waitFor(() => expect(send.hasAttribute('disabled')).toBe(false))
     fireEvent.click(send)
 
     await waitFor(() => expect(server.writes()[0]).toBeTruthy())
@@ -336,7 +349,7 @@ describe('a whole season (TÉLÉVERSEMENT-3)', () => {
 
     // Each line stays editable, with its own checks
     fireEvent.change(within(unmarked).getByLabelText('Nom d\'arrivée'), { target: { value: 'Kaamelott S02E02.mkv' } })
-    fireEvent.click(within(panel).getByRole('button', { name: 'Envoyer' }))
+    await clickSend(panel)
 
     // Sent in order: the film, then E01, E02, E10
     await waitFor(() => expect(server.writes().filter((entry) => entry.path === '/api/admin/uploads')).toHaveLength(4), { timeout: 5000 })
@@ -372,7 +385,7 @@ describe('the queue', () => {
     const panel = await openUploadWay()
     server.hold()
     choose(panel, [file('Dune (2021).mkv')])
-    fireEvent.click(within(panel).getByRole('button', { name: 'Envoyer' }))
+    await clickSend(panel)
 
     const queue = within(panel).getByRole('region', { name: 'File d\'envoi' })
     const row = group(queue, 'Dune (2021).mkv')
@@ -405,7 +418,7 @@ describe('the queue', () => {
     renderAdmin()
     const panel = await openUploadWay()
     choose(panel, [file('Gros.mkv'), file('Heat.mkv')])
-    fireEvent.click(within(panel).getByRole('button', { name: 'Envoyer' }))
+    await clickSend(panel)
 
     const queue = within(panel).getByRole('region', { name: 'File d\'envoi' })
     await waitFor(() => expect(within(group(queue, 'Heat.mkv')).getByText('Refusé')).toBeTruthy())
@@ -421,7 +434,7 @@ describe('the queue', () => {
     const panel = await openUploadWay()
     server.hold()
     choose(panel, [file('Dune (2021).mkv')])
-    fireEvent.click(within(panel).getByRole('button', { name: 'Envoyer' }))
+    await clickSend(panel)
     const queue = within(panel).getByRole('region', { name: 'File d\'envoi' })
     const row = group(queue, 'Dune (2021).mkv')
     await waitFor(() => expect(within(row).getByText('Envoi')).toBeTruthy())
@@ -488,6 +501,91 @@ describe('resume after a reload', () => {
   })
 })
 
+describe('after a reload: the message, and the folder dropped again (TÉLÉVERSEMENT-4)', () => {
+  const SIZE = 60 * MB
+  const DATE = 1_765_000_000_000
+  const STARTED = {
+    id: '7a2c3d4e-2222-4333-8444-955566667777', kind: 'episode', fileName: 'OVNIs S01E02.mkv', size: SIZE,
+    lastModified: DATE, received: 25 * MB, destination: 'OVNIs/OVNIs S01/OVNIs S01E02.mkv',
+    createdAt: '2026-12-09T10:00:00.000Z', updatedAt: '2026-12-09T10:05:00.000Z',
+  }
+  const OVNIS = { folder: 'OVNIs', seasons: [{ number: 1, folder: 'OVNIs S01' }], seasonless: false }
+
+  /** What the page reloaded left in this browser: E02 started, E03 waiting its turn */
+  function leftBehind() {
+    const kept = (name: string, uploadId: string | null) => ({
+      deviceName: name, size: SIZE, lastModified: DATE, kind: 'episode', fileName: name, series: 'OVNIs',
+      destination: 'OVNIs / OVNIs S01', uploadId,
+    })
+    window.localStorage.setItem(KEPT_KEY, JSON.stringify({
+      version: 1,
+      pages: { reloaded: { seenAt: Date.now() - 2000, closed: true, files: [kept('OVNIs S01E02.mkv', STARTED.id), kept('OVNIs S01E03.mkv', null)], leftovers: [] } },
+    }))
+  }
+
+  it('says what was not sent; dropped again, the episode on the NAS is set aside, the started one goes on, the new one is sent', async () => {
+    leftBehind()
+    const server = stubServer({ interrupted: [STARTED] })
+    server.uploads.set(STARTED.id, { size: SIZE, received: STARTED.received })
+    server.override((sent) => (sent.path === '/api/admin/uploads/destinations' ? Response.json({ series: [...DESTINATIONS.series, OVNIS] }) : undefined))
+    server.override((sent) => (sent.path === '/api/admin/uploads/present'
+      ? Response.json({ present: (sent.body?.files as Array<{ fileName: string }>).map((entry) => entry.fileName === 'OVNIs S01E01.mkv') })
+      : undefined))
+    renderAdmin()
+    const panel = await openUploadWay()
+
+    const leftovers = await within(panel).findByRole('region', { name: 'Pas encore envoyés' })
+    await waitFor(() => expect(within(leftovers).getByText(
+      '2 fichiers d\'OVNIs n\'ont pas été envoyés (dont 1 commencé). Redéposez le dossier ou les fichiers pour continuer.',
+    )).toBeTruthy())
+
+    drop(panel, [folderEntry('OVNIs', {
+      'OVNIs S01E01.mkv': file('OVNIs S01E01.mkv', SIZE, DATE),
+      'OVNIs S01E02.mkv': file('OVNIs S01E02.mkv', SIZE, DATE),
+      'OVNIs S01E03.mkv': file('OVNIs S01E03.mkv', SIZE, DATE),
+    })])
+
+    await waitFor(() => expect(within(panel).getByText('Envoi interrompu repris tout seul : « OVNIs S01E02.mkv », à partir des 25 Mo déjà reçus par le NAS.')).toBeTruthy())
+    await waitFor(() => expect(within(panel).getByText('Déjà envoyé, écarté : « OVNIs S01E01.mkv » est déjà sur le NAS à sa destination.')).toBeTruthy())
+    expect(draftNames(panel)).toEqual(['OVNIs S01E03.mkv'])
+    // Only the one never started is left to say
+    expect(within(panel).getByText('L\'épisode d\'OVNIs « OVNIs S01E03.mkv » n\'a pas été envoyé. Redéposez le fichier ou son dossier pour continuer.')).toBeTruthy()
+
+    await clickSend(panel)
+    const queue = within(panel).getByRole('region', { name: 'File d\'envoi' })
+    await waitFor(() => expect(within(queue).getAllByText('Terminé')).toHaveLength(2), { timeout: 5000 })
+    expect(within(panel).queryByRole('region', { name: 'Pas encore envoyés' })).toBeNull()
+    // The started one went on from its bytes, never opened again; only E03 was opened; E01 never
+    const writes = server.writes().map((entry) => `${entry.method} ${entry.path}${entry.offset === null ? '' : `?offset=${entry.offset}`}`)
+    expect(writes[0]).toBe(`PUT /api/admin/uploads/${STARTED.id}?offset=${25 * MB}`)
+    expect(server.writes().filter((entry) => entry.method === 'POST' && entry.path === '/api/admin/uploads').map((entry) => entry.body?.fileName)).toEqual(['OVNIs S01E03.mkv'])
+    expect(window.localStorage.getItem(KEPT_KEY)).toBeNull()
+  })
+
+  it('« Tout oublier » asks inside the page, erases the started upload like « Abandonner », and clears the message', async () => {
+    leftBehind()
+    const server = stubServer({ interrupted: [STARTED] })
+    renderAdmin()
+    const panel = await openUploadWay()
+    const leftovers = await within(panel).findByRole('region', { name: 'Pas encore envoyés' })
+    await within(panel).findByRole('region', { name: 'Envois interrompus' })
+
+    fireEvent.click(within(leftovers).getByRole('button', { name: 'Tout oublier' }))
+    const confirm = group(leftovers, 'Confirmer l\'oubli des fichiers pas encore envoyés')
+    expect(within(confirm).getByText('Oublier ces 2 fichiers ?')).toBeTruthy()
+    expect(within(confirm).getByText('L\'envoi commencé de « OVNIs S01E02.mkv » sera effacé du NAS (25 Mo reçus) ; il faudra tout envoyer à nouveau.')).toBeTruthy()
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Garder' }))
+    expect(server.writes()).toEqual([])
+
+    fireEvent.click(within(leftovers).getByRole('button', { name: 'Tout oublier' }))
+    fireEvent.click(within(group(leftovers, 'Confirmer l\'oubli des fichiers pas encore envoyés')).getByRole('button', { name: 'Oublier les fichiers' }))
+    await waitFor(() => expect(within(panel).queryByRole('region', { name: 'Pas encore envoyés' })).toBeNull())
+    expect(within(panel).queryByRole('region', { name: 'Envois interrompus' })).toBeNull()
+    expect(server.writes()).toMatchObject([{ method: 'DELETE', path: `/api/admin/uploads/${STARTED.id}` }])
+    expect(window.localStorage.getItem(KEPT_KEY)).toBeNull()
+  })
+})
+
 describe('the indicator in the column of the shell', () => {
   it('shows where the queue stands, stays when the panel is closed, and opens the panel again', async () => {
     const server = stubServer()
@@ -495,7 +593,7 @@ describe('the indicator in the column of the shell', () => {
     const panel = await openUploadWay()
     server.hold()
     choose(panel, [file('Dune (2021).mkv'), file('Heat (1995).mkv')])
-    fireEvent.click(within(panel).getByRole('button', { name: 'Envoyer' }))
+    await clickSend(panel)
 
     const nav = screen.getByRole('navigation', { name: 'Administration' })
     await waitFor(() => expect(within(nav).getByText('Envoi 1 sur 2, 0 %')).toBeTruthy())

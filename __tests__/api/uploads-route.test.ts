@@ -43,6 +43,7 @@ vi.mock('@/lib/uploads/limits', () => ({
   UPLOAD_MAX_FILE_SIZE: 1024 * 1024 * 1024 * 1024,
   UPLOAD_MAX_NAME_LENGTH: 200,
   UPLOAD_MAX_SERIES_NAME_LENGTH: 100,
+  UPLOAD_PRESENCE_MAX_FILES: 12,
 }))
 
 let base = ''
@@ -60,6 +61,7 @@ async function routes() {
     destinations: await import('@/app/api/admin/uploads/destinations/route'),
     one: await import('@/app/api/admin/uploads/[id]/route'),
     complete: await import('@/app/api/admin/uploads/[id]/complete/route'),
+    present: await import('@/app/api/admin/uploads/present/route'),
   }
 }
 
@@ -84,6 +86,16 @@ async function listUploads() {
 async function destinations() {
   const { destinations } = await routes()
   return result(await destinations.GET(new NextRequest(`${BASE_URL}/destinations`)))
+}
+
+/** POST /api/admin/uploads/present with `body` as is (TÉLÉVERSEMENT-4) */
+async function askPresent(body: unknown) {
+  const { present } = await routes()
+  return result(await present.POST(new NextRequest(`${BASE_URL}/present`, {
+    method: 'POST',
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+    headers: { 'content-type': 'application/json' },
+  })))
 }
 
 async function getUpload(id: string) {
@@ -431,6 +443,72 @@ describe('destinations', () => {
   })
 })
 
+describe('already on the NAS (TÉLÉVERSEMENT-4)', () => {
+  it('says, for each file in order, whether it is at the destination the opening would compute, and nothing else', async () => {
+    await writeFile(path.join(films, 'Amélie.mkv'), 'existing')
+    await mkdir(path.join(series, 'OVNIs', 'OVNIs S01'), { recursive: true })
+    await writeFile(path.join(series, 'OVNIs', 'OVNIs S01', 'OVNIs S01E01.mkv'), 'existing')
+    await mkdir(path.join(series, 'Chernobyl'))
+    await writeFile(path.join(series, 'Chernobyl', 'Chernobyl S01E01.mkv'), 'existing')
+    const before = await tree(base)
+
+    const answer = await askPresent({
+      files: [
+        // Under the other writing of its accents
+        { type: 'film', fileName: 'Amélie.mkv' },
+        { type: 'film', fileName: 'Heat.mkv' },
+        { type: 'episode', fileName: 'OVNIs S01E01.mkv', season: 1, seriesFolder: 'OVNIs' },
+        { type: 'episode', fileName: 'OVNIs S01E02.mkv', season: 1, seriesFolder: 'OVNIs' },
+        // A « new » series that exists with another case, a mini-series kept without season folders
+        { type: 'episode', fileName: 'OVNIs S01E01.mkv', season: 1, newSeriesName: 'ovnis' },
+        { type: 'episode', fileName: 'Chernobyl S01E01.mkv', season: 1, seriesFolder: 'Chernobyl' },
+        // A new series: nothing there
+        { type: 'episode', fileName: 'Severance S01E01.mkv', season: 1, newSeriesName: 'Severance' },
+      ],
+    })
+
+    expect(answer).toEqual({ status: 200, json: { present: [true, false, true, false, true, true, false] } })
+    // Read-only: nothing created, not even a folder
+    expect(await tree(base)).toEqual(before)
+    expect(existsSync(path.join(series, 'Severance'))).toBe(false)
+  })
+
+  it('answers false, never a path, for what the opening would refuse or what lies outside the films and series folders', async () => {
+    await writeFile(path.join(base, 'secret.mkv'), 'outside')
+    await mkdir(path.join(series, 'OVNIs', 'OVNIs S01'), { recursive: true })
+    await writeFile(path.join(series, 'OVNIs', 'OVNIs S01', 'OVNIs S01E01.mkv'), 'existing')
+
+    const answer = await askPresent({
+      files: [
+        { type: 'film', fileName: '../secret.mkv' },
+        { type: 'film', fileName: '..' },
+        { type: 'film', fileName: 'films/../../secret.mkv' },
+        { type: 'episode', fileName: 'secret S01E01.mkv', season: 1, newSeriesName: '..' },
+        { type: 'episode', fileName: 'OVNIs S01E01.mkv', season: 1, seriesFolder: '../series/OVNIs' },
+        { type: 'episode', fileName: 'OVNIs S01E01.mkv', season: 1, seriesFolder: 'Inconnue' },
+        // Season other than the one of the name, film named like an episode, not a video
+        { type: 'episode', fileName: 'OVNIs S01E01.mkv', season: 2, seriesFolder: 'OVNIs' },
+        { type: 'film', fileName: 'OVNIs S01E01.mkv' },
+        { type: 'film', fileName: 'Amélie.txt' },
+        { type: 'other', fileName: 'Heat.mkv' },
+        'Heat.mkv',
+        null,
+      ],
+    })
+
+    expect(answer).toEqual({ status: 200, json: { present: Array(12).fill(false) } })
+    await rm(path.join(base, 'secret.mkv'))
+  })
+
+  it('refuses a body that is not a list, or a list too long', async () => {
+    for (const body of ['pas du JSON', {}, { files: 'Heat.mkv' }, { files: Array(13).fill({ type: 'film', fileName: 'Heat.mkv' }) }]) {
+      expect(await askPresent(body)).toMatchObject({ status: 400, json: { code: 'invalid-body' } })
+    }
+    // The limit itself passes (12 here)
+    expect(await askPresent({ files: Array(12).fill({ type: 'film', fileName: 'Heat.mkv' }) })).toEqual({ status: 200, json: { present: Array(12).fill(false) } })
+  })
+})
+
 describe('never over an existing file', () => {
   it('refuses a film whose name exists under the other writing of its accents', async () => {
     await writeFile(path.join(films, 'Amélie.mkv'), 'existing')
@@ -534,6 +612,7 @@ describe('access', () => {
     ['PUT chunk', () => putChunk(ID, 0, content(4))],
     ['DELETE', () => abortUpload(ID)],
     ['POST complete', () => completeUpload(ID)],
+    ['POST present', () => askPresent({ files: [{ type: 'film', fileName: 'Dune.mkv' }] })],
   ]
 
   it.each(calls)('%s answers 401 without a valid session and writes nothing', async (_name, call) => {

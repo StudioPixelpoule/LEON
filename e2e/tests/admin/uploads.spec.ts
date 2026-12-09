@@ -15,6 +15,7 @@
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test'
 import { mkdir, utimes, writeFile } from 'fs/promises'
 import path from 'path'
+import { dropFromDisk } from '../../helpers/uploads'
 
 const LIST_ADDRESS = '/admin?vue=mediatheque'
 const UPLOADS_PREFIX = '/api/admin/uploads'
@@ -53,6 +54,11 @@ async function fakeUploads(page: Page, options: { interrupted?: unknown[]; chunk
     const request = route.request()
     const url = new URL(request.url())
     const method = request.method()
+    // « Already on the NAS? » (TÉLÉVERSEMENT-4) is a read: nothing is, and it is not recorded with the writes
+    if (method === 'POST' && url.pathname === `${UPLOADS_PREFIX}/present`) {
+      const files = (request.postDataJSON() as { files?: unknown[] } | null)?.files ?? []
+      return route.fulfill({ json: { present: files.map(() => false) } })
+    }
     const offsetParam = url.searchParams.get('offset')
     const body = request.postDataBuffer()
     recorded.push({ method, path: url.pathname, offset: offsetParam === null ? null : Number(offsetParam), bodyLength: body?.length ?? 0 })
@@ -111,24 +117,6 @@ async function writeSeasonFolder(root: string): Promise<string> {
   ]
   for (const [file, size] of files) await writeFile(file, Buffer.alloc(size, 5))
   return series
-}
-
-/**
- * Drops files or folders of the disk on `target` as the system would, through
- * the DevTools protocol: the page sees a real drop, with the entries Chromium
- * makes for a folder (what a synthetic DataTransfer cannot give).
- */
-async function dropFromDisk(page: Page, target: Locator, paths: string[]) {
-  const box = await target.boundingBox()
-  if (!box) throw new Error('Drop target not visible')
-  const x = box.x + box.width / 2
-  const y = box.y + box.height / 2
-  const cdp = await page.context().newCDPSession(page)
-  const data = { items: [], files: paths, dragOperationsMask: 1 }
-  for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
-    await cdp.send('Input.dispatchDragEvent', { type, x, y, data })
-  }
-  await cdp.detach()
 }
 
 /** File names of the lines prepared, in the order shown */
