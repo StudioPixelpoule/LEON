@@ -1,6 +1,10 @@
 /**
- * NextEpisodeOverlay - Overlay pour l'épisode suivant (style Netflix)
+ * NextEpisodeOverlay - Overlay pour l'épisode suivant
  * Affiche le compte à rebours et permet de lancer ou annuler l'épisode suivant
+ *
+ * Look (FRONT-5): a card in the sheets' colour with the episode's 16:9 still
+ * (10px radius, 8 % rule), its title and the countdown; the shared pills:
+ * « Lire maintenant » light with the rust triangle, « Annuler » outlined.
  */
 
 'use client'
@@ -9,7 +13,7 @@ import { memo } from 'react'
 import TmdbImage from '@/components/TmdbImage/TmdbImage'
 import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import styles from './SimpleVideoPlayer.module.css'
-import type { NextEpisodeInfo, PlayerPreferences } from './types'
+import type { NextEpisodeInfo } from './types'
 
 interface NextEpisodeOverlayProps {
   nextEpisode: NextEpisodeInfo
@@ -27,8 +31,10 @@ const NextEpisodeOverlay = memo(function NextEpisodeOverlay({
   onPlayNow,
   onCancel
 }: NextEpisodeOverlayProps) {
+  const code = `S${nextEpisode.seasonNumber} É${nextEpisode.episodeNumber}`
+
   return (
-    <div className={styles.nextEpisodeOverlay}>
+    <section className={styles.nextEpisodeOverlay} aria-label="Épisode suivant">
       <div className={styles.nextEpisodeCard}>
         {nextEpisode.thumbnail && (
           <div className={styles.nextEpisodeThumbnail}>
@@ -36,7 +42,7 @@ const NextEpisodeOverlay = memo(function NextEpisodeOverlay({
               src={nextEpisode.thumbnail}
               kind="still"
               sizes={IMAGE_SIZES.playerNextEpisode}
-              alt={nextEpisode.title}
+              alt=""
               fill
               style={{ objectFit: 'cover' }}
             />
@@ -45,33 +51,35 @@ const NextEpisodeOverlay = memo(function NextEpisodeOverlay({
         <div className={styles.nextEpisodeInfo}>
           <span className={styles.nextEpisodeLabel}>Épisode suivant</span>
           <span className={styles.nextEpisodeTitle}>
-            S{nextEpisode.seasonNumber}E{nextEpisode.episodeNumber} · {nextEpisode.title}
+            {nextEpisode.title ? `${code} · ${nextEpisode.title}` : code}
           </span>
         </div>
       </div>
-      
+
       <div className={styles.nextEpisodeButtons}>
-        <button 
+        <button
+          type="button"
           className={styles.nextEpisodePlay}
           onClick={onPlayNow}
         >
-          <svg viewBox="0 0 24 24" width="20" height="20">
-            <path d="M8 5v14l11-7z" fill="currentColor"/>
+          <svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true">
+            <path d="M0 0l10 6-10 6z" className={styles.playIcon} />
           </svg>
           Lire maintenant
         </button>
-        <button 
+        <button
+          type="button"
           className={styles.nextEpisodeCancel}
           onClick={onCancel}
         >
           Annuler
         </button>
       </div>
-      
-      <div className={styles.nextEpisodeCountdown}>
-        Lecture dans {countdown}s
-      </div>
-    </div>
+
+      <p className={styles.nextEpisodeCountdown}>
+        Lecture dans {countdown} s
+      </p>
+    </section>
   )
 })
 
