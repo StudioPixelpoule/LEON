@@ -160,6 +160,8 @@ export interface UploadView {
   kind: UploadKind
   fileName: string
   size: number
+  /** Modification date of the file, in ms, as the browser gave it: checked before a resume */
+  lastModified: number
   received: number
   /** Final path, relative to the films folder (film) or the series folder (episode) */
   destination: string
@@ -323,6 +325,7 @@ export function createUploadStore(options: UploadStoreOptions) {
       kind: record.kind,
       fileName: record.fileName,
       size: record.size,
+      lastModified: record.lastModified,
       received: located.received,
       destination: record.relativePath,
       createdAt: record.createdAt,

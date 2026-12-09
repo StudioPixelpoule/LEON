@@ -208,6 +208,7 @@ describe('a film sent in several chunks', () => {
     expect((await getUpload(id)).status).toBe(404)
   })
 
+  // lastModified is listed so that the screen checks the file chosen again before resuming (TÉLÉVERSEMENT-2)
   it('is listed while in progress, to be resumed after a page reload', async () => {
     const opened = await openUpload(film('Dune.mkv', 40))
     const id = (opened.json.upload as Json).id as string
@@ -215,7 +216,7 @@ describe('a film sent in several chunks', () => {
 
     const listed = await listUploads()
     expect(listed.status).toBe(200)
-    expect(listed.json).toMatchObject({ chunkSize: CHUNK, uploads: [{ id, fileName: 'Dune.mkv', size: 40, received: 16 }] })
+    expect(listed.json).toMatchObject({ chunkSize: CHUNK, uploads: [{ id, fileName: 'Dune.mkv', size: 40, lastModified: 1_700_000_000_000, received: 16 }] })
   })
 })
 
