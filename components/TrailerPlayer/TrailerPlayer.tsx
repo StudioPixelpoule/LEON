@@ -26,6 +26,8 @@ declare namespace YT {
     getVolume(): number
     destroy(): void
     getPlayerState(): number
+    // Not in the documented API: may be missing, always check before calling
+    unloadModule?(module: string): void
   }
   interface PlayerOptions {
     height?: string | number
@@ -176,6 +178,21 @@ const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(({
     }
   }, [youtubeKey])
 
+  // The trailer is a muted backdrop: YouTube's captions (often automatic ones)
+  // would print a dark band of text under the page's own text and buttons.
+  // The captions module loads with playback, hence a call on each start.
+  // unloadModule is undocumented: if it goes away, the captions simply stay.
+  const hideCaptions = useCallback(() => {
+    const player = playerRef.current
+    if (!player || !playerUsableRef.current || typeof player.unloadModule !== 'function') return
+    try {
+      player.unloadModule('captions')
+      player.unloadModule('cc')
+    } catch (error) {
+      console.warn('[TRAILER] Sous-titres YouTube non retirés', error)
+    }
+  }, [])
+
   const handlePlayerReady = useCallback(() => {
     playerUsableRef.current = true
     setPlayerReady(true)
@@ -189,6 +206,10 @@ const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(({
   }, [onReady])
 
   const handleStateChange = useCallback((event: YT.OnStateChangeEvent) => {
+    // YT.PlayerState.PLAYING = 1
+    if (event.data === 1) {
+      hideCaptions()
+    }
     // YT.PlayerState.ENDED = 0
     if (event.data === 0) {
       // Vidéo terminée - revenir à l'image
@@ -196,7 +217,7 @@ const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(({
       setIsPlaying(false)
       onEnded?.()
     }
-  }, [onEnded])
+  }, [onEnded, hideCaptions])
 
   const handleError = useCallback(() => {
     // En cas d'erreur, afficher l'image

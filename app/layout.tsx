@@ -9,7 +9,8 @@ import { AuthProvider } from '@/contexts/AuthContext'
  * - Geist, variable font from the `geist` package, for all text (--font-geist-sans)
  * - Archivo Expanded Black (width 125, weight 900, SIL OFL, licence next to the
  *   file), Latin subset, for the featured film title and very large titles only.
- *   Not preloaded: no page uses it yet (FRONT-2 will).
+ *   Preloaded (14 KB): the featured film title is the first thing on Films and
+ *   Séries, and must not flash from the fallback font to Archivo.
  * styles/tokens.css turns them into --font-sans and --font-display.
  */
 const archivoExpanded = localFont({
@@ -17,7 +18,7 @@ const archivoExpanded = localFont({
   weight: '900',
   style: 'normal',
   display: 'swap',
-  preload: false,
+  preload: true,
   variable: '--font-archivo-expanded',
 })
 

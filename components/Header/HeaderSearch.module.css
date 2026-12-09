@@ -1,4 +1,8 @@
-/* HeaderSearch - Recherche intégrée style Netflix/Apple TV+ */
+/*
+ * HeaderSearch: round 44px button that opens into a pill field.
+ * Same identity as the header (styles/tokens.css), literal colour first for TV
+ * browsers that do not read CSS variables.
+ */
 
 .search {
   position: relative;
@@ -9,89 +13,128 @@
 .inputWrapper {
   display: flex;
   align-items: center;
+  height: 44px;
+  border: 0.5px solid transparent;
+  border: var(--leon-hairline) solid transparent;
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
   background: transparent;
-  border: 1px solid transparent;
-  padding: 0;
-  transition: all 300ms cubic-bezier(0.4, 0, 0.2, 1);
-  width: auto;
+  transition: background-color 200ms ease, border-color 200ms ease;
 }
 
 /* État ouvert */
 .search.open .inputWrapper {
-  background: rgba(0, 0, 0, 0.75);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  background-color: #000;
-  padding: 4px 8px;
+  padding-right: 6px;
+  border-color: rgba(255, 255, 255, 0.26);
+  border-color: var(--leon-stroke);
+  background: rgba(8, 9, 10, 0.4);
+  background: var(--leon-veil);
+}
+
+/* The field itself has no outline: the whole open pill carries the selection mark */
+.search.open .inputWrapper:focus-within {
+  outline: 2px solid #f7f8f8;
+  outline: 2px solid var(--leon-text-strong);
+  outline-offset: 2px;
+}
+
+.search.open .searchButton:focus {
+  outline: none;
 }
 
 .searchButton {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 0 6px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: white;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
+  background: transparent;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  cursor: pointer;
+  transition: background-color 150ms ease;
 }
 
-.icon {
-  width: 24px;
-  height: 24px;
-  color: white;
-  stroke-width: 2.5px;
+.search:not(.open) .searchButton:hover {
+  background: rgba(255, 255, 255, 0.08);
+  background: var(--leon-rule);
 }
 
 .input {
   width: 0;
-  opacity: 0;
+  padding: 0;
   border: none;
   outline: none;
   background: transparent;
-  font-size: 14px;
-  color: white;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
   font-family: inherit;
-  transition: all 300ms cubic-bezier(0.4, 0, 0.2, 1);
-  padding: 0;
-  margin-left: 0;
+  font-size: 15px;
+  opacity: 0;
+  /* Hidden fields take no focus: the remote never lands on an invisible box */
+  visibility: hidden;
+  transition: width 250ms cubic-bezier(0.4, 0, 0.2, 1), opacity 250ms ease;
 }
 
 .search.open .input {
   width: 240px;
+  padding: 0 8px 0 0;
   opacity: 1;
-  padding: 0 8px;
-  margin-left: 4px;
+  visibility: visible;
 }
 
 .input::placeholder {
-  color: rgba(255, 255, 255, 0.5);
+  color: #8a8f98;
+  color: var(--leon-text);
 }
 
 /* Bouton Clear */
 .clear {
-  width: 0;
-  opacity: 0;
-  background: none;
-  border: none;
-  color: rgba(255, 255, 255, 0.7);
-  cursor: pointer;
-  padding: 0;
-  display: flex;
+  display: none;
   align-items: center;
   justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
+  background: none;
+  color: #8a8f98;
+  color: var(--leon-text);
   font-size: 20px;
   line-height: 1;
-  transition: all 200ms;
+  cursor: pointer;
 }
 
 .search.open .clear {
-  width: 20px;
-  opacity: 1;
-  margin-right: 4px;
+  display: inline-flex;
 }
 
 .clear:hover {
-  color: white;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+}
+
+/* Selection mark for the keyboard and the TV remote (see Header.module.css) */
+.searchButton:focus,
+.clear:focus,
+.closeButton:focus {
+  outline: 2px solid #f7f8f8;
+  outline: 2px solid var(--leon-text-strong);
+  outline-offset: 2px;
+}
+
+.searchButton:focus:not(:focus-visible),
+.clear:focus:not(:focus-visible),
+.closeButton:focus:not(:focus-visible) {
+  outline: none;
 }
 
 /* Bouton fermer (visible uniquement sur mobile) */
@@ -104,85 +147,54 @@
   .search {
     position: static;
   }
-  
-  .searchButton {
-    padding: 6px;
-  }
-  
-  .icon {
-    width: 22px;
-    height: 22px;
-  }
-  
+
   /* Recherche ouverte en barre fixe sur mobile (les résultats sont dans la page en dessous) */
   .search.open {
     position: fixed;
     top: 0;
     left: 0;
     right: 0;
-    background: rgba(0, 0, 0, 0.97);
     z-index: 2000;
-    padding: env(safe-area-inset-top, 16px) 16px 16px;
     display: flex;
     align-items: center;
-    justify-content: center;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+    gap: 8px;
+    /* Covers the first header line exactly; the catalogue links stay below */
+    padding: 8px 16px 0;
+    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+    background: #08090a;
+    background: var(--leon-bg);
   }
-  
+
   .search.open .inputWrapper {
     flex: 1;
-    width: 100%;
-    padding: 12px 16px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.12);
-    border-color: rgba(255, 255, 255, 0.3);
+    min-width: 0;
+    background: #0f1011;
+    background: var(--leon-surface);
   }
-  
+
   .search.open .input {
-    width: 100%;
+    flex: 1;
+    width: auto;
+    min-width: 0;
     font-size: 16px; /* Évite le zoom sur iOS */
-    padding: 0 12px;
   }
-  
-  .search.open .searchButton {
-    padding: 0;
-  }
-  
-  .search.open .clear {
-    width: 28px;
-    height: 28px;
-    font-size: 24px;
-  }
-  
+
   /* Bouton fermer sur mobile — positionné à droite via order */
   .search.open .closeButton {
-    display: flex;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     order: 1;
-    background: none;
-    border: none;
-    color: rgba(255, 255, 255, 0.7);
-    padding: 8px;
-    margin-left: 8px;
-    cursor: pointer;
+    width: 44px;
+    height: 44px;
     flex-shrink: 0;
-    transition: color 150ms;
-  }
-  
-  .search.open .closeButton:hover {
-    color: white;
-  }
-}
-
-/* Très petits écrans */
-@media (max-width: 375px) {
-  .icon {
-    width: 20px;
-    height: 20px;
-  }
-  
-  .searchButton {
-    padding: 4px;
+    padding: 0;
+    border: none;
+    border-radius: 9999px;
+    border-radius: var(--leon-radius-pill);
+    background: none;
+    color: #f7f8f8;
+    color: var(--leon-text-strong);
+    cursor: pointer;
   }
 }

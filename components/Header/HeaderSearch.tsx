@@ -1,10 +1,12 @@
 /**
- * Recherche intégrée dans le Header - Style Netflix/Apple TV+
+ * Recherche intégrée dans le Header : un bouton rond qui s'ouvre en champ
+ * (en barre plein écran sur téléphone, les résultats s'affichent dans la page).
  */
 
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import { Search, X } from 'lucide-react'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
 import styles from './HeaderSearch.module.css'
 
@@ -75,9 +77,7 @@ export default function HeaderSearch({ movies, onMovieClick, isSeries = false, o
           onClick={closeSearch}
           aria-label="Fermer la recherche"
         >
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-            <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
+          <X size={22} strokeWidth={1.5} aria-hidden="true" />
         </button>
       )}
       
@@ -87,9 +87,7 @@ export default function HeaderSearch({ movies, onMovieClick, isSeries = false, o
           onClick={toggleSearch}
           aria-label="Rechercher"
         >
-          <svg className={styles.icon} width="24" height="24" viewBox="0 0 24 24" fill="none">
-            <path d="M21 21L15 15M17 10C17 13.866 13.866 17 10 17C6.13401 17 3 13.866 3 10C3 6.13401 6.13401 3 10 3C13.866 3 17 6.13401 17 10Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
+          <Search size={20} strokeWidth={1.5} aria-hidden="true" />
         </button>
         
         <input

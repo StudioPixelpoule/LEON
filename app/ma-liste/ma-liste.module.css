@@ -215,6 +215,8 @@
 @media (max-width: 768px) {
   .main {
     padding: 80px var(--spacing-md) var(--spacing-lg);
+    /* Starts below the fixed header (FRONT-2: two-line header on phones) */
+    padding-top: calc(var(--leon-header-height) + 24px);
   }
 
   .title {
