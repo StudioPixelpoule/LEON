@@ -104,7 +104,7 @@ test.describe('Bibliotheque admin', () => {
     await expect(main(page).getByText('Médiathèque.', { exact: true })).toBeVisible({ timeout: 15_000 })
     await expect(main(page).getByText(/^[\d\s]+ films?, [\d\s]+ séries? et [\d\s]+ épisodes?\.$/)).toBeVisible({ timeout: 15_000 })
     await expect(main(page).getByRole('button', { name: 'Scanner les dossiers' })).toBeVisible()
-    await expect(main(page).getByRole('button', { name: 'Ajouter un film' })).toBeVisible()
+    await expect(main(page).getByRole('button', { name: 'Ajouter', exact: true })).toBeVisible()
     await expect(main(page).getByRole('button', { name: 'Films', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(main(page).getByRole('searchbox', { name: 'Rechercher' })).toHaveAttribute('placeholder', 'un titre, une personne')
 
@@ -313,9 +313,18 @@ test.describe('Bibliotheque admin', () => {
     expect(dialogs).toHaveLength(0)
   })
 
-  test('« Scanner les dossiers » et « Ajouter un film » passent par les routes existantes', async ({ page }) => {
+  test('« Scanner les dossiers » et « Ajouter » passent par les routes existantes', async ({ page }) => {
     const actions = await blockActions(page)
     const dialogs = forbidDialogs(page)
+    // The upload way (TÉLÉVERSEMENT-2, its own spec uploads.spec.ts) reads the
+    // uploads in progress and the series folders: answered here, never sent
+    const uploadRequests: string[] = []
+    await page.route((url) => url.pathname.startsWith('/api/admin/uploads'), (route) => {
+      const request = route.request()
+      uploadRequests.push(`${request.method()} ${new URL(request.url()).pathname}`)
+      if (new URL(request.url()).pathname.endsWith('/destinations')) return route.fulfill({ json: { series: [] } })
+      return route.fulfill({ json: { uploads: [], chunkSize: 26214400 } })
+    })
     await openList(page)
     await expect(films(page)).toBeVisible({ timeout: 15_000 })
 
@@ -324,10 +333,11 @@ test.describe('Bibliotheque admin', () => {
     expect(actions.map((request) => `${request.method()} ${new URL(request.url()).pathname}`).sort())
       .toEqual(['POST /api/scan', 'POST /api/scan-series'])
 
-    const add = main(page).getByRole('button', { name: 'Ajouter un film' })
+    const add = main(page).getByRole('button', { name: 'Ajouter', exact: true })
     await add.click()
     await expect(add).toHaveAttribute('aria-expanded', 'true')
-    const panel = main(page).getByRole('region', { name: 'Ajouter un film' })
+    const panel = main(page).getByRole('region', { name: 'Ajouter' })
+    await panel.getByRole('button', { name: 'Rattacher un fichier déjà sur le NAS' }).click()
     await expect(panel.getByPlaceholder('/leon/media/films/MonFilm.mkv')).toBeVisible()
     // Opening the form only lists the files not imported yet
     await expect.poll(() => actions.length).toBe(3)
@@ -337,6 +347,7 @@ test.describe('Bibliotheque admin', () => {
     await panel.getByRole('button', { name: 'Fermer', exact: true }).click()
     await expect(panel).toBeHidden()
     expect(actions).toHaveLength(3)
+    expect(uploadRequests.every((request) => request.startsWith('GET '))).toBe(true)
     expect(dialogs).toHaveLength(0)
   })
 
