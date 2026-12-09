@@ -50,6 +50,11 @@ describe('root layout fonts', () => {
     expect(read('styles/tokens.css')).not.toMatch(/fonts\.(googleapis|gstatic)\.com/)
   })
 
+  it('preloads Archivo Expanded, so the featured film title does not flash (FRONT-2)', () => {
+    const archivo = layout.slice(layout.indexOf('const archivoExpanded'), layout.indexOf('})', layout.indexOf('const archivoExpanded')))
+    expect(archivo).toMatch(/preload: true/)
+  })
+
   it('does not load Geist a second time for the admin', () => {
     expect(read('app/admin/layout.tsx')).not.toMatch(/from 'geist\//)
   })
@@ -67,6 +72,7 @@ describe('shared tokens', () => {
       '--leon-rule': 'rgba(255, 255, 255, 0.08)',
       '--leon-rule-strong': 'rgba(255, 255, 255, 0.12)',
       '--leon-rust': '#ec4624',
+      '--leon-veil': 'rgba(8, 9, 10, 0.4)',
       '--leon-hairline': '0.5px',
       '--leon-radius': '10px',
       '--leon-weight-regular': '400',
