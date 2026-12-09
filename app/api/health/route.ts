@@ -1,13 +1,14 @@
 /**
  * API Route: Health Check
  * GET /api/health
- * Lightweight public probe: server health, build version and whether a
- * playback is in progress (read by scripts/pre-update.sh before an update).
- * Must never expose anything about users or media.
+ * Lightweight public probe: server health, build version and whether LEON
+ * is busy, a playback or an upload in progress (read by scripts/pre-update.sh
+ * before an update, see lib/server-activity.ts). Must never expose anything
+ * about users, media or files, nor which activity makes LEON busy.
  */
 
 import { NextResponse } from 'next/server'
-import { getPlaybackActivityTracker } from '@/lib/playback-activity'
+import { getActivityTracker } from '@/lib/server-activity'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +18,7 @@ export async function GET() {
     timestamp: Date.now(),
     uptime: process.uptime(),
     version: process.env.NEXT_PUBLIC_BUILD_SHA || 'dev',
-    busy: getPlaybackActivityTracker().isBusy(),
+    busy: getActivityTracker().isBusy(),
   }, {
     headers: {
       'Cache-Control': 'no-store, no-cache, must-revalidate',

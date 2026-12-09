@@ -48,6 +48,13 @@
  * the removal of missing films never look into .leon-uploads. Nothing is
  * written to the database.
  *
+ * UPDATES (MISE-À-JOUR-1): opening (or resuming) an upload, each chunk
+ * received and the completion are reported to `onActivity`, which the
+ * routes' store wires to the activity tracker (lib/server-activity.ts):
+ * Watchtower postpones an update for 3 minutes after the last of them. An
+ * upload paused or waiting to be resumed, and the read-only routes (lists,
+ * destinations, presence), report nothing.
+ *
  * CLEANUP: an upload with no activity (modification of either file) for
  * more than 48 hours is erased, when an upload is opened or listed.
  *
@@ -60,6 +67,7 @@ import type { Dirent } from 'fs'
 import { link, mkdir, open, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'fs/promises'
 import path from 'path'
 import { validateMediaPath } from '@/lib/path-validator'
+import { getActivityTracker } from '@/lib/server-activity'
 import { UPLOAD_STAGING_DIR } from '@/lib/upload-staging'
 import { MEDIA_DIR, SERIES_DIR } from '@/lib/watcher/types'
 import { freeBytes as volumeFreeBytes } from './disk-space'
@@ -195,6 +203,8 @@ export interface UploadStoreOptions {
   staleAfterMs: number
   freeBytes: (dir: string) => Promise<number>
   now: () => number
+  /** Called when an upload is opened or resumed, on each chunk received and on completion */
+  onActivity?: () => void
 }
 
 interface Located {
@@ -314,6 +324,7 @@ async function fileExistsIn(dir: string, fileName: string): Promise<boolean> {
 
 export function createUploadStore(options: UploadStoreOptions) {
   const { filmsRoot, seriesRoot, chunkSize, freeSpaceMargin, staleAfterMs, freeBytes, now } = options
+  const reportActivity = (): void => options.onActivity?.()
   const roots = [filmsRoot, seriesRoot]
 
   const rootOf = (kind: UploadKind): string => (kind === 'film' ? filmsRoot : seriesRoot)
@@ -548,6 +559,7 @@ export function createUploadStore(options: UploadStoreOptions) {
         }
         if (same) {
           console.log(`[UPLOAD] Envoi repris: id=${same.record.id} fichier="${same.record.fileName}" reçu=${same.received}/${same.record.size}`)
+          reportActivity()
           return { upload: view(same), chunkSize, resumed: true }
         }
         const other = inProgress.find((upload) => sameDestination(upload.record, identity))
@@ -572,6 +584,7 @@ export function createUploadStore(options: UploadStoreOptions) {
         await writeFile(partOf(destination.root, id), '', { flag: 'wx' })
         await writeFile(recordOf(destination.root, id), JSON.stringify(record, null, 2), { flag: 'wx' })
         console.log(`[UPLOAD] Envoi ouvert: id=${id} type=${record.kind} fichier="${record.fileName}" taille=${record.size} destination="${record.relativePath}"`)
+        reportActivity()
         return { upload: view(await locate(id)), chunkSize, resumed: false }
       })
     },
@@ -599,6 +612,8 @@ export function createUploadStore(options: UploadStoreOptions) {
         }
         if (!body) return { received: upload.received }
 
+        // A chunk accepted: a 25 MiB chunk on a slow connection may take up to Cloudflare's 100 s
+        reportActivity()
         const handle = await open(upload.partPath, 'r+')
         const reader = body.getReader()
         let written = 0
@@ -634,6 +649,7 @@ export function createUploadStore(options: UploadStoreOptions) {
         } finally {
           await handle.close()
         }
+        reportActivity()
         return { received: offset + written }
       } finally {
         busy.delete(id)
@@ -668,6 +684,8 @@ export function createUploadStore(options: UploadStoreOptions) {
           if (upload.received !== record.size) {
             throw new UploadError('size-mismatch', `Fichier incomplet : ${upload.received} octets reçus sur ${record.size}.`, upload.received)
           }
+          // Flushing several GB then moving them must not be cut by a restart either
+          reportActivity()
 
           const handle = await open(upload.partPath, 'r+')
           try {
@@ -696,6 +714,7 @@ export function createUploadStore(options: UploadStoreOptions) {
           }
           await rm(upload.recordPath, { force: true })
           console.log(`[UPLOAD] Envoi terminé: id=${id} fichier="${record.fileName}" chemin="${destination.relativePath}"`)
+          reportActivity()
           return { path: destination.relativePath, kind: record.kind }
         } finally {
           busy.delete(id)
@@ -754,6 +773,8 @@ export function getUploadStore(): UploadStore {
     staleAfterMs: UPLOAD_STALE_AFTER_MS,
     freeBytes: volumeFreeBytes,
     now: () => Date.now(),
+    // LEON is busy for the updates while an upload goes on (MISE-À-JOUR-1)
+    onActivity: () => getActivityTracker().record('upload'),
   })
   return defaultStore
 }
