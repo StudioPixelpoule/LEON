@@ -47,10 +47,12 @@ describe('HeroSection', () => {
     expect(lead.parentElement?.textContent).toBe(movie.overview)
   })
 
-  it('keeps a one-sentence synopsis whole', () => {
+  it('keeps a one-sentence synopsis whole, with nothing set apart (FRONT-4)', () => {
     render(<HeroSection movie={{ ...movie, overview: 'Une seule phrase' }} onInfoClick={vi.fn()} />)
 
-    expect(screen.getByText('Une seule phrase').parentElement?.textContent).toBe('Une seule phrase')
+    const synopsis = screen.getByText('Une seule phrase')
+    expect(synopsis.tagName).toBe('P')
+    expect(synopsis.querySelector('span')).toBeNull()
   })
 
   it('wires « Lire » and « Plus d’infos » to their handlers', () => {

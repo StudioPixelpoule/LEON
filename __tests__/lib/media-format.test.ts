@@ -39,13 +39,28 @@ describe('formatEpisodeLabel', () => {
 })
 
 describe('splitLeadSentence', () => {
-  it('splits after the first sentence', () => {
+  it('sets the first sentence apart', () => {
     expect(splitLeadSentence('Paul rejoint les Fremen. Il doit choisir.')).toEqual(['Paul rejoint les Fremen.', 'Il doit choisir.'])
-    expect(splitLeadSentence('Qui est-il ? Personne ne le sait…')).toEqual(['Qui est-il ?', 'Personne ne le sait…'])
+    expect(splitLeadSentence('Qui est vraiment cet homme ? Personne ne le sait…'))
+      .toEqual(['Qui est vraiment cet homme ?', 'Personne ne le sait…'])
   })
 
-  it('keeps a single sentence whole', () => {
-    expect(splitLeadSentence('Une seule phrase.')).toEqual(['Une seule phrase.', ''])
-    expect(splitLeadSentence('Sans point final')).toEqual(['Sans point final', ''])
+  it('takes a date with the sentence that follows it', () => {
+    expect(splitLeadSentence('1978. Un ingénieur spatial voit son rêve partir en fumée. Il est muté au GEPAN.'))
+      .toEqual(['1978. Un ingénieur spatial voit son rêve partir en fumée.', 'Il est muté au GEPAN.'])
+  })
+
+  it('does not stop at an abbreviation or a short first sentence', () => {
+    expect(splitLeadSentence('M. Smith arrive dans une petite ville. Rien ne s\'y passe comme prévu.'))
+      .toEqual(['M. Smith arrive dans une petite ville.', 'Rien ne s\'y passe comme prévu.'])
+    expect(splitLeadSentence('Paris, 1940. La ville est occupée depuis un mois. Une résistante entre en scène.'))
+      .toEqual(['Paris, 1940. La ville est occupée depuis un mois.', 'Une résistante entre en scène.'])
+  })
+
+  it('sets nothing apart when nothing follows the lead', () => {
+    expect(splitLeadSentence('Une seule phrase, sans rien derrière.')).toEqual(['', 'Une seule phrase, sans rien derrière.'])
+    expect(splitLeadSentence('Sans aucun point final')).toEqual(['', 'Sans aucun point final'])
+    // The short first sentence takes the only other one: nothing left after it
+    expect(splitLeadSentence('2049. Le monde a changé.')).toEqual(['', '2049. Le monde a changé.'])
   })
 })
