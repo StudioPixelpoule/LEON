@@ -29,6 +29,7 @@ import { UploadProvider } from '@/components/admin/uploads/UploadProvider'
 import { ADMIN_SECTIONS } from '@/lib/admin-navigation'
 import { createUploadQueue } from '@/lib/uploads/queue'
 import type { UploadFileLike } from '@/lib/uploads/prepare'
+import type { EntryLike } from '@/lib/uploads/folder'
 
 const MB = 1024 * 1024
 const GB = 1024 * MB
@@ -235,6 +236,132 @@ describe('preparation', () => {
 
     await waitFor(() => expect(server.writes()[0]).toBeTruthy())
     expect(server.writes()[0]).toMatchObject({ method: 'POST', path: '/api/admin/uploads', body: { type: 'film', fileName: 'Dune (2021).mkv', size: 60 * MB } })
+  })
+})
+
+/** A stand-in for the entry of a dropped folder: `tree` maps names to sub-trees, or to a file (UploadFileLike) */
+type Tree = { [name: string]: Tree | UploadFileLike }
+
+function folderEntry(name: string, tree: Tree, parent = ''): EntryLike<UploadFileLike> {
+  const fullPath = `${parent}/${name}`
+  return {
+    isFile: false,
+    isDirectory: true,
+    name,
+    fullPath,
+    createReader: () => {
+      let given = false
+      return {
+        readEntries: (success) => {
+          const entries = given ? [] : Object.entries(tree).map(([childName, child]) => (
+            'slice' in child
+              ? { isFile: true, isDirectory: false, name: childName, fullPath: `${fullPath}/${childName}`, file: (done: (file: UploadFileLike) => void) => done(child as UploadFileLike) }
+              : folderEntry(childName, child as Tree, fullPath)
+          ))
+          given = true
+          success(entries)
+        },
+      }
+    },
+  }
+}
+
+function fileEntry(item: UploadFileLike): EntryLike<UploadFileLike> {
+  return { isFile: true, isDirectory: false, name: item.name, fullPath: `/${item.name}`, file: (done) => done(item) }
+}
+
+function drop(panel: HTMLElement, entries: EntryLike<UploadFileLike>[]) {
+  fireEvent.drop(within(panel).getByText(/Glissez-les ici/), {
+    dataTransfer: { types: ['Files'], files: [], items: entries.map((entry) => ({ kind: 'file', webkitGetAsEntry: () => entry })) },
+  })
+}
+
+function draftNames(panel: HTMLElement): string[] {
+  // The lines of the list, not the problems listed inside them
+  const lines = within(panel).getByRole('region', { name: 'À envoyer' }).querySelectorAll(':scope > ul > li')
+  return Array.from(lines).map((line) => line.querySelector('p')?.textContent ?? '')
+}
+
+describe('a whole season (TÉLÉVERSEMENT-3)', () => {
+  it('a dropped folder prepares its videos in order; « Pour tous les épisodes » sets series and season; the late list of folders leaves them alone', async () => {
+    const server = stubServer()
+    let releaseFolders = () => {}
+    const foldersHeld = new Promise<void>((resolve) => { releaseFolders = resolve })
+    server.override((sent) => (
+      sent.path === '/api/admin/uploads/destinations' ? foldersHeld.then(() => Response.json(DESTINATIONS)) : undefined
+    ))
+    renderAdmin()
+    const panel = await openUploadWay()
+
+    drop(panel, [
+      fileEntry(file('Dune (2021).mkv', 4 * GB)),
+      folderEntry('Kaamelott', {
+        'Saison 2': {
+          'Kaamelott S02E10.mkv': file('Kaamelott S02E10.mkv'),
+          'Kaamelott S02E01.mkv': file('Kaamelott S02E01.mkv'),
+          'Episode 2.mkv': file('Episode 2.mkv'),
+          'Kaamelott S02E01.srt': file('Kaamelott S02E01.srt'),
+          '.DS_Store': file('.DS_Store'),
+        },
+      }),
+    ])
+
+    await waitFor(() => expect(within(panel).getByText('3 vidéos ajoutées. 2 fichiers ignorés : 1 sous-titre, 1 fichier caché.')).toBeTruthy())
+    // Film first, then the episodes: E01, then « Episode 2 » (no mark, after the numbered ones), E10
+    expect(draftNames(panel)).toEqual(['Dune (2021).mkv', 'Kaamelott S02E01.mkv', 'Kaamelott S02E10.mkv', 'Episode 2.mkv'])
+    const unmarked = group(panel, 'Episode 2.mkv')
+    expect(within(group(unmarked, 'Film ou épisode')).getByRole('button', { name: 'Épisode' }).getAttribute('aria-pressed')).toBe('true')
+    expect((within(unmarked).getByLabelText('Saison') as HTMLInputElement).value).toBe('2')
+    expect(within(unmarked).getByText(/Kaamelott \/ Saison 2/)).toBeTruthy()
+
+    // One setting for the three episodes, while the list of folders is still on its way
+    const setting = group(panel, 'Pour tous les épisodes')
+    fireEvent.change(within(setting).getByLabelText('Nom de la nouvelle série'), { target: { value: 'Kaamelott (intégrale)' } })
+    fireEvent.change(within(setting).getByLabelText('Saison'), { target: { value: 'deux' } })
+    expect(within(setting).getByRole('button', { name: 'Appliquer' }).hasAttribute('disabled')).toBe(true)
+    fireEvent.change(within(setting).getByLabelText('Saison'), { target: { value: '2' } })
+    fireEvent.click(within(setting).getByRole('button', { name: 'Appliquer' }))
+    expect(within(setting).getByText('Réglé sur les 3 épisodes.')).toBeTruthy()
+
+    releaseFolders()
+    await waitFor(() => expect(within(group(panel, 'Kaamelott S02E01.mkv')).getByRole('option', { name: 'Kaamelott' })).toBeTruthy())
+    for (const name of ['Kaamelott S02E01.mkv', 'Kaamelott S02E10.mkv', 'Episode 2.mkv']) {
+      const line = group(panel, name)
+      expect((within(line).getByLabelText('Série') as HTMLSelectElement).value).toBe('/nouvelle')
+      expect((within(line).getByLabelText('Nom de la nouvelle série') as HTMLInputElement).value).toBe('Kaamelott (intégrale)')
+      expect(within(line).getByText('Kaamelott (intégrale) / Kaamelott (intégrale) S02')).toBeTruthy()
+    }
+    // The film is left alone
+    expect(within(group(group(panel, 'Dune (2021).mkv'), 'Film ou épisode')).getByRole('button', { name: 'Film' }).getAttribute('aria-pressed')).toBe('true')
+
+    // Each line stays editable, with its own checks
+    fireEvent.change(within(unmarked).getByLabelText('Nom d\'arrivée'), { target: { value: 'Kaamelott S02E02.mkv' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Envoyer' }))
+
+    // Sent in order: the film, then E01, E02, E10
+    await waitFor(() => expect(server.writes().filter((entry) => entry.path === '/api/admin/uploads')).toHaveLength(4), { timeout: 5000 })
+    expect(server.writes().filter((entry) => entry.path === '/api/admin/uploads').map((entry) => entry.body?.fileName)).toEqual([
+      'Dune (2021).mkv', 'Kaamelott S02E01.mkv', 'Kaamelott S02E02.mkv', 'Kaamelott S02E10.mkv',
+    ])
+  })
+
+  it('« Choisir un dossier » prepares the videos of the folder chosen, with what their path says', async () => {
+    const server = stubServer()
+    renderAdmin()
+    const panel = await openUploadWay()
+    await waitFor(() => expect(server.sent.some((entry) => entry.path === '/api/admin/uploads/destinations')).toBe(true))
+    const inFolder = (relativePath: string) => ({ ...file(relativePath.split('/').pop() ?? ''), webkitRelativePath: relativePath })
+    choose(panel, [
+      inFolder('Mad Men/Season 01/Mad.Men.S01E02.mkv'),
+      inFolder('Mad Men/Season 01/Mad.Men.S01E01.mkv'),
+      inFolder('Mad Men/Season 01/cover.jpg'),
+    ], 'Dossier à envoyer')
+
+    expect(within(panel).getByText('2 vidéos ajoutées. 1 fichier ignoré : 1 image.')).toBeTruthy()
+    expect(draftNames(panel)).toEqual(['Mad.Men.S01E01.mkv', 'Mad.Men.S01E02.mkv'])
+    expect((within(group(panel, 'Mad.Men.S01E01.mkv')).getByLabelText('Nom de la nouvelle série') as HTMLInputElement).value).toBe('Mad Men')
+    expect(group(panel, 'Pour tous les épisodes')).toBeTruthy()
+    expect(server.writes()).toEqual([])
   })
 })
 
