@@ -12,7 +12,7 @@ vi.mock('next/image', () => ({
 }))
 
 interface FakePlayerOptions {
-  events: { onReady: () => void }
+  events: { onReady: () => void; onStateChange: (event: { data: number }) => void }
 }
 
 /**
@@ -26,6 +26,9 @@ class FakePlayer {
   mute?: () => void
   unMute?: () => void
   setVolume?: (volume: number) => void
+  unloadModule?: (module: string) => void
+  // Set to false to stand for a YouTube API that dropped unloadModule
+  static withUnloadModule = true
 
   constructor(_elementId: string, private options: FakePlayerOptions) {
     FakePlayer.last = this
@@ -35,7 +38,12 @@ class FakePlayer {
     this.mute = vi.fn()
     this.unMute = vi.fn()
     this.setVolume = vi.fn()
+    if (FakePlayer.withUnloadModule) this.unloadModule = vi.fn()
     this.options.events.onReady()
+  }
+
+  changeState(data: number) {
+    this.options.events.onStateChange({ data })
   }
 }
 
@@ -105,5 +113,45 @@ describe('TrailerPlayer before the YouTube player is ready', () => {
     expect(player.destroy).toHaveBeenCalledTimes(1)
     expect(() => handle?.mute()).not.toThrow()
     expect(player.mute).not.toHaveBeenCalled()
+  })
+})
+
+// FRONT-2: automatic YouTube captions printed a dark band of text under the
+// featured film's buttons; the trailer is a muted backdrop and shows none.
+describe('TrailerPlayer captions', () => {
+  beforeEach(() => {
+    FakePlayer.last = null
+    FakePlayer.withUnloadModule = true
+    vi.stubGlobal('YT', { Player: FakePlayer })
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  it('unloads the captions each time playback starts', () => {
+    const { player } = renderTrailer()
+    act(() => player.becomeReady())
+
+    act(() => player.changeState(1))
+    expect(player.unloadModule).toHaveBeenCalledWith('captions')
+    expect(player.unloadModule).toHaveBeenCalledWith('cc')
+  })
+
+  it('leaves the player alone on other states', () => {
+    const { player } = renderTrailer()
+    act(() => player.becomeReady())
+
+    act(() => player.changeState(3))
+    expect(player.unloadModule).not.toHaveBeenCalled()
+  })
+
+  it('keeps playing when YouTube no longer offers unloadModule', () => {
+    FakePlayer.withUnloadModule = false
+    const { player } = renderTrailer()
+    act(() => player.becomeReady())
+
+    expect(() => act(() => player.changeState(1))).not.toThrow()
   })
 })

@@ -2,6 +2,8 @@
 
 .container {
   padding: var(--spacing-xl) var(--spacing-2xl);
+  /* Starts below the fixed header (FRONT-2: two-line header on phones) */
+  padding-top: calc(var(--leon-header-height) + 24px);
   min-height: 80vh;
   animation: fadeIn 0.3s ease;
 }
@@ -152,6 +154,7 @@
 @media (max-width: 768px) {
   .container {
     padding: var(--spacing-lg);
+    padding-top: calc(var(--leon-header-height) + 24px);
   }
   
   .grid {

@@ -1,27 +1,31 @@
-/* HeroSection - Film vedette style Apple TV+ / Netflix */
+/*
+ * HeroSection: featured film, full width, trailer or picture behind.
+ * Pixel Poule identity (styles/tokens.css): title in Archivo Expanded, Geist
+ * elsewhere, pill buttons, no shadow and no scale on hover.
+ *
+ * Colours that matter on screen are declared twice, a literal first, for TV
+ * browsers that do not read CSS variables (same rule as styles/globals.css).
+ */
 
 .hero {
   position: relative;
-  height: 85vh;
-  min-height: 600px;
-  background: var(--color-black);
+  display: flex;
+  flex-direction: column;
+  /* The fixed header lies over the top of the picture; the text sits at the
+     bottom, so the box only grows if the text needs more room */
+  min-height: 720px;
+  min-height: max(720px, 85vh);
+  /* Room for the fixed header: the title never slides under it */
+  padding-top: 104px;
+  padding-top: calc(var(--leon-header-height) + 32px);
   overflow: hidden;
-  padding-top: 52px;
+  background: #0f1011;
+  background: var(--leon-surface);
 }
 
 .backdrop {
   position: absolute;
   inset: 0;
-}
-
-.backdrop img {
-  filter: contrast(1.05);
-  transition: all 800ms ease-out;
-}
-
-.hero:hover .backdrop img {
-  filter: contrast(1.05);
-  transform: scale(1.02);
 }
 
 /* 🎬 Container pour le trailer auto-play */
@@ -31,281 +35,247 @@
   z-index: 1;
 }
 
-.overlay {
+/* Fade to the page colour at the bottom, plus a light veil on the text side */
+.hero::after {
+  content: '';
   position: absolute;
   inset: 0;
   z-index: 2;
-  /* Pas de dégradé en haut à droite pour laisser le bouton son visible */
-  background: linear-gradient(
-    to right,
-    rgba(0, 0, 0, 0.75) 0%,
-    rgba(0, 0, 0, 0.5) 20%,
-    rgba(0, 0, 0, 0.25) 40%,
-    rgba(0, 0, 0, 0.1) 60%,
-    transparent 80%
-  ),
-  linear-gradient(
-    to top,
-    rgba(0, 0, 0, 0.85) 0%,
-    rgba(0, 0, 0, 0.4) 25%,
-    rgba(0, 0, 0, 0.15) 50%,
-    transparent 75%
-  );
-  display: flex;
-  align-items: center;
-  padding: calc(var(--spacing-4xl) * 2) 0;
-  /* Laisser passer les clics sur le bouton son */
+  background:
+    linear-gradient(to top, #08090a 0%, rgba(8, 9, 10, 0.55) 45%, rgba(8, 9, 10, 0) 100%),
+    linear-gradient(to right, rgba(8, 9, 10, 0.5) 0%, rgba(8, 9, 10, 0) 60%);
+  /* Laisser passer les clics vers la bande-annonce */
   pointer-events: none;
 }
 
-.content {
-  max-width: 700px;
-  padding: 0 calc(var(--spacing-xl) * 3);
-  z-index: 1;
-  transition: transform 800ms cubic-bezier(0.22, 0.61, 0.36, 1);
-  pointer-events: auto; /* Réactiver les clics sur le contenu */
+.overlay {
+  position: relative;
+  z-index: 3;
+  margin-top: auto;
+  padding: 0 64px 72px;
 }
 
-.contentCollapsed {
-  transform: translateY(80px);
+/* Text column: about 60 % of the width, so that a long title keeps whole words
+   on each line instead of one word per line */
+.content {
+  width: 60%;
+  max-width: 880px;
 }
 
 .title {
-  font-size: 4.5rem;
-  font-weight: 700;
-  color: var(--color-white);
-  margin: 0 0 var(--spacing-lg) 0;
-  line-height: 1;
-  letter-spacing: -0.03em;
-  text-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
-}
-
-.meta {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  font-size: 1rem;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.95);
-  margin-bottom: var(--spacing-lg);
-}
-
-.separator {
-  color: rgba(255, 255, 255, 0.5);
-  font-size: 0.7rem;
-}
-
-.overview {
-  font-size: 1.15rem;
-  font-weight: 400;
-  color: rgba(255, 255, 255, 0.95);
-  line-height: 1.65;
-  margin: 0 0 var(--spacing-2xl) 0;
-  max-width: 620px;
+  margin: 0 0 20px;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-family: 'Arial Black', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-display);
+  font-size: clamp(36px, 5vw, 72px);
+  font-stretch: 125%;
+  font-weight: 900;
+  font-weight: var(--leon-weight-display);
+  /* A little over 1 so that capital accents (É, À) are not cut by the clamp */
+  line-height: 1.06;
+  text-transform: uppercase;
+  /* Three lines at most, an ellipsis beyond */
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
-  opacity: 1;
+  /* A long single word wraps instead of running off a phone screen */
+  overflow-wrap: break-word;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 15px;
+  line-height: 24px;
+}
+
+.separator {
+  color: #8a8f98;
+  color: var(--leon-text);
+}
+
+.rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.overview {
+  display: -webkit-box;
+  max-width: 560px;
   max-height: 200px;
+  margin: 0 0 28px;
+  overflow: hidden;
+  color: #8a8f98;
+  color: var(--leon-text);
+  font-size: 17px;
+  line-height: 1.5;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  opacity: 1;
   transition: opacity 600ms cubic-bezier(0.22, 0.61, 0.36, 1),
               max-height 600ms cubic-bezier(0.22, 0.61, 0.36, 1),
               margin 600ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
+.overviewLead {
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+}
+
 .overviewHidden {
-  opacity: 0;
   max-height: 0;
   margin: 0;
+  opacity: 0;
 }
 
 .actions {
   display: flex;
-  gap: var(--spacing-md);
+  flex-wrap: wrap;
   align-items: center;
+  gap: 12px;
 }
 
-.playButton {
-  background: var(--color-white);
-  color: var(--color-black);
-  border: none;
-  padding: calc(var(--spacing-md) * 1.25) calc(var(--spacing-xl) * 2);
-  font-size: 1.05rem;
-  font-weight: 600;
-  cursor: pointer;
-  border-radius: 6px;
-  transition: all 250ms cubic-bezier(0.22, 0.61, 0.36, 1);
-  display: flex;
+.playButton,
+.infoButton {
+  display: inline-flex;
   align-items: center;
-  gap: var(--spacing-sm);
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 28px;
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 24px;
   white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+/* Light pill with the rust play triangle */
+.playButton {
+  gap: 10px;
+  border: none;
+  background: #f7f8f8;
+  background: var(--leon-text-strong);
+  color: #08090a;
+  color: var(--leon-bg);
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
 }
 
 .playButton:hover {
-  background: rgba(255, 255, 255, 0.9);
-  transform: scale(1.03);
+  background: #ffffff;
+}
+
+.playIcon {
+  fill: #ec4624;
+  fill: var(--leon-rust);
+}
+
+/* Outlined pills over the picture: "Plus d'infos" and the round sound button */
+.infoButton,
+.muteButton {
+  border: 0.5px solid rgba(255, 255, 255, 0.26);
+  border: var(--leon-hairline) solid var(--leon-stroke);
+  background: rgba(8, 9, 10, 0.4);
+  background: var(--leon-veil);
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
 }
 
 .infoButton {
-  background: rgba(109, 109, 110, 0.6);
-  color: var(--color-white);
-  border: none;
-  padding: calc(var(--spacing-md) * 1.25) calc(var(--spacing-xl) * 2);
-  font-size: 1.05rem;
-  font-weight: 600;
-  cursor: pointer;
-  border-radius: 6px;
-  backdrop-filter: blur(10px);
-  transition: all 250ms cubic-bezier(0.22, 0.61, 0.36, 1);
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  white-space: nowrap;
+  font-weight: 400;
+  font-weight: var(--leon-weight-regular);
 }
 
-.infoButton:hover {
-  background: rgba(109, 109, 110, 0.7);
-  transform: scale(1.03);
+.infoButton:hover,
+.muteButton:hover {
+  border-color: #f7f8f8;
+  border-color: var(--leon-text-strong);
 }
 
-/* 🔊 Bouton son - même style que infoButton mais rond */
 .muteButton {
-  width: 48px;
-  height: 48px;
-  min-width: 48px;
-  border-radius: 50%;
-  border: none;
-  background: rgba(109, 109, 110, 0.6);
-  backdrop-filter: blur(10px);
-  color: rgba(255, 255, 255, 0.9);
-  cursor: pointer;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 250ms cubic-bezier(0.22, 0.61, 0.36, 1);
-  pointer-events: auto;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  padding: 0;
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
+  cursor: pointer;
+  transition: border-color 150ms ease;
 }
 
-.muteButton:hover {
-  background: rgba(109, 109, 110, 0.8);
-  transform: scale(1.05);
+/*
+ * Selection mark for the keyboard and the TV remote. :focus first, so that
+ * browsers without :focus-visible (older TVs) still show it; the second rule,
+ * dropped by those browsers, hides it after a mouse click.
+ */
+.playButton:focus,
+.infoButton:focus,
+.muteButton:focus {
+  outline: 2px solid #f7f8f8;
+  outline: 2px solid var(--leon-text-strong);
+  outline-offset: 3px;
 }
 
-.muteButton:active {
-  transform: scale(0.95);
+.playButton:focus:not(:focus-visible),
+.infoButton:focus:not(:focus-visible),
+.muteButton:focus:not(:focus-visible) {
+  outline: none;
 }
 
-/* Mobile */
+/* Tablet and phone: shorter, so that the first row peeks under the text */
 @media (max-width: 768px) {
   .hero {
-    height: 55vh;
-    min-height: 400px;
-    padding-top: calc(52px + env(safe-area-inset-top, 0));
+    min-height: 560px;
+    min-height: 78vh;
+    min-height: 78svh;
+    padding-top: calc(120px + env(safe-area-inset-top, 0px));
+    padding-top: calc(var(--leon-header-height) + 20px);
   }
-  
+
   .overlay {
-    align-items: flex-end;
-    padding: 0;
-    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0));
-    background: linear-gradient(
-      to top,
-      rgba(0, 0, 0, 0.95) 0%,
-      rgba(0, 0, 0, 0.7) 30%,
-      rgba(0, 0, 0, 0.3) 60%,
-      transparent 100%
-    );
+    padding: 0 16px 24px;
   }
-  
+
   .content {
-    padding: 0 16px;
-    max-width: 100%;
+    width: auto;
   }
-  
-  .contentCollapsed {
-    transform: translateY(0);
-  }
-  
+
   .title {
-    font-size: 1.75rem;
-    margin-bottom: 8px;
-    line-height: 1.1;
+    margin-bottom: 12px;
   }
-  
+
   .meta {
-    font-size: 0.85rem;
-    margin-bottom: 10px;
-    flex-wrap: wrap;
-    gap: 6px;
+    margin-bottom: 12px;
+    font-size: 14px;
   }
-  
+
   .overview {
+    margin-bottom: 20px;
     -webkit-line-clamp: 2;
-    font-size: 0.9rem;
-    margin-bottom: 16px;
-    line-height: 1.5;
   }
-  
+
   .actions {
-    flex-direction: row;
-    flex-wrap: wrap;
     gap: 10px;
   }
-  
-  .playButton {
-    flex: 1;
-    min-width: 0;
-    padding: 12px 16px;
-    font-size: 0.95rem;
-    justify-content: center;
-  }
-  
-  .infoButton {
-    flex: 1;
-    min-width: 0;
-    padding: 12px 16px;
-    font-size: 0.95rem;
-    justify-content: center;
-  }
-  
-  .muteButton {
-    width: 44px;
-    height: 44px;
-    min-width: 44px;
-    flex-shrink: 0;
-  }
-}
 
-/* Très petits écrans (iPhone SE) */
-@media (max-width: 375px) {
-  .hero {
-    height: 50vh;
-    min-height: 350px;
-  }
-  
-  .title {
-    font-size: 1.5rem;
-  }
-  
-  .meta {
-    font-size: 0.8rem;
-  }
-  
-  .overview {
-    font-size: 0.85rem;
-    -webkit-line-clamp: 2;
-  }
-  
   .playButton,
   .infoButton {
-    padding: 10px 12px;
-    font-size: 0.9rem;
-  }
-  
-  .muteButton {
-    width: 40px;
-    height: 40px;
-    min-width: 40px;
+    flex: 1;
+    min-width: 0;
+    padding: 0 16px;
   }
 }
-

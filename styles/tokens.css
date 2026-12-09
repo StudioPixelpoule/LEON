@@ -26,11 +26,18 @@
   --leon-rule-strong: rgba(255, 255, 255, 0.12);
   --leon-stroke: rgba(255, 255, 255, 0.26);
   --leon-rust: #ec4624;
+  --leon-veil: rgba(8, 9, 10, 0.4); /* behind outlined pills laid over a picture */
 
   /* Lines and shapes */
   --leon-hairline: 0.5px;
   --leon-radius: 10px;
   --leon-radius-pill: 9999px;
+
+  /*
+   * Height of the fixed site header (components/Header/Header.module.css),
+   * for content that must start below it. Two lines on narrow phones.
+   */
+  --leon-header-height: 72px;
 
   /* Weights (Geist variable font) */
   --leon-weight-regular: 400;
@@ -48,4 +55,16 @@
     BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-display: var(--font-archivo-expanded, 'Arial Black'), 'Arial Black',
     'Helvetica Neue', Arial, sans-serif;
+}
+
+@media (max-width: 768px) {
+  :root {
+    --leon-header-height: calc(60px + env(safe-area-inset-top, 0px));
+  }
+}
+
+@media (max-width: 599px) {
+  :root {
+    --leon-header-height: calc(100px + env(safe-area-inset-top, 0px));
+  }
 }

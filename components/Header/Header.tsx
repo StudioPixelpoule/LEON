@@ -8,7 +8,7 @@
 import { useEffect, useState, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { User, Settings, LogOut, Shield, Heart } from 'lucide-react'
+import { User, Settings, LogOut, Shield, Heart, MessageSquarePlus } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import HeaderSearch from './HeaderSearch'
 import { MediaRequestModal } from '@/components/MediaRequestModal/MediaRequestModal'
@@ -33,11 +33,25 @@ export default function Header({ movies, onMovieClick, series, onSeriesClick, on
   const { user, signOut } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
   const [requestModalOpen, setRequestModalOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   
   // Utiliser soit movies soit series selon ce qui est fourni
   const items = movies || series
   const onItemClick = onMovieClick || onSeriesClick
+
+  // Over the featured film the header is see-through; once the page scrolls it
+  // turns opaque so that rows never show through it. Body is the scrolling box
+  // (html and body are height: 100% in globals.css), so listen in capture
+  // and read both scroll positions.
+  useEffect(() => {
+    const updateScrolled = () => {
+      setScrolled(Math.max(window.scrollY, document.body.scrollTop) > 8)
+    }
+    updateScrolled()
+    document.addEventListener('scroll', updateScrolled, { capture: true, passive: true })
+    return () => document.removeEventListener('scroll', updateScrolled, { capture: true })
+  }, [])
 
   // Fermer le menu si on clique en dehors
   useEffect(() => {
@@ -75,64 +89,66 @@ export default function Header({ movies, onMovieClick, series, onSeriesClick, on
   const isAdmin = userEmail && ADMIN_EMAILS.includes(userEmail.toLowerCase())
   
   return (
-    <header className={styles.header}>
+    <header className={`${styles.header} ${scrolled ? styles.scrolled : ''}`}>
       <div className={styles.container}>
-        <div className={styles.leftSection}>
-          <Link href="/films" className={styles.logo}>
-            LEON
-          </Link>
-          
-          {/* Point rouge esthétique */}
-          <div className={styles.recordingDot}>
-            <span className={styles.recordingIndicator}>●</span>
-          </div>
-          
-          {/* Navigation */}
-          <nav className={styles.nav}>
-            <Link href="/films" className={pathname === '/films' ? styles.navLinkActive : styles.navLink}>
-              Films
-            </Link>
-            <Link href="/series" className={pathname === '/series' ? styles.navLinkActive : styles.navLink}>
-              Séries
-            </Link>
-            <Link href="/ma-liste" className={pathname === '/ma-liste' ? styles.navLinkActive : styles.navLink}>
-              Ma liste
-            </Link>
-          </nav>
-        </div>
-        
-        <div className={styles.rightSection}>
-          {/* Bouton demande de film/série */}
-          <button
-            className={styles.requestButton}
-            onClick={() => setRequestModalOpen(true)}
-            aria-label="Demander un film ou une série"
-            title="Demander un film ou une série"
-          >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              <line x1="12" y1="8" x2="12" y2="14" />
-              <line x1="9" y1="11" x2="15" y2="11" />
-            </svg>
-          </button>
+        <Link href="/films" className={styles.logo}>
+          LEON
+          <span className={styles.logoMark} aria-hidden="true" />
+        </Link>
 
+        <nav className={styles.nav} aria-label="Catalogue">
+          <Link
+            href="/films"
+            className={pathname === '/films' ? styles.navLinkActive : styles.navLink}
+            aria-current={pathname === '/films' ? 'page' : undefined}
+          >
+            Films
+          </Link>
+          <Link
+            href="/series"
+            className={pathname === '/series' ? styles.navLinkActive : styles.navLink}
+            aria-current={pathname === '/series' ? 'page' : undefined}
+          >
+            Séries
+          </Link>
+          <Link
+            href="/ma-liste"
+            className={pathname === '/ma-liste' ? styles.navLinkActive : styles.navLink}
+            aria-current={pathname === '/ma-liste' ? 'page' : undefined}
+          >
+            Ma liste
+          </Link>
+        </nav>
+
+        <div className={styles.actions}>
           {items && onItemClick && (
-            <HeaderSearch 
-              movies={items as GroupedMedia[]} 
+            <HeaderSearch
+              movies={items as GroupedMedia[]}
               onMovieClick={onItemClick as (movie: GroupedMedia) => void}
               isSeries={!!series}
               onSearch={onSearch}
             />
           )}
-          
+
+          {/* Bouton demande de film/série */}
+          <button
+            className={styles.iconButton}
+            onClick={() => setRequestModalOpen(true)}
+            aria-label="Demander un film ou une série"
+            title="Demander un film ou une série"
+          >
+            <MessageSquarePlus size={20} strokeWidth={1.5} aria-hidden="true" />
+          </button>
+
           {/* Avatar utilisateur avec menu */}
           <div className={styles.userMenu} ref={menuRef}>
-            <button 
-              className={styles.avatar}
+            <button
+              className={styles.iconButton}
               onClick={() => setMenuOpen(!menuOpen)}
               aria-label="Menu utilisateur"
+              aria-expanded={menuOpen}
             >
-              <User size={28} />
+              <User size={20} strokeWidth={1.5} aria-hidden="true" />
             </button>
 
             {menuOpen && (

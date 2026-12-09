@@ -1,4 +1,13 @@
-/* Header - Navigation principale style Apple TV+ */
+/*
+ * Header: logo, catalogue links, then search, request and account buttons.
+ * Its height (72px, 60px under 768px, two lines of 100px under 600px) is
+ * mirrored by --leon-header-height in styles/tokens.css: change both together.
+ * Pixel Poule identity (styles/tokens.css): Geist, white on #08090a, 0.5px
+ * rules, pill buttons, no shadow and no scale on hover.
+ *
+ * Colours that matter on screen are declared twice, a literal first, for TV
+ * browsers that do not read CSS variables (same rule as styles/globals.css).
+ */
 
 .header {
   position: fixed;
@@ -6,139 +15,149 @@
   left: 0;
   right: 0;
   z-index: 1000;
-  background: rgb(20, 20, 20);
-  transition: background 300ms ease-out;
+  /* See-through over the featured film: a light veil keeps white text readable
+     on a bright picture (--leon-bg at 70 % fading out) */
+  background: linear-gradient(to bottom, rgba(8, 9, 10, 0.7), rgba(8, 9, 10, 0));
+}
+
+/* Once the page scrolls, opaque with a hairline, so rows never show through.
+   The hairline exists only here: a transparent 0.5px border left a visible
+   seam over the picture. The header is fixed, so nothing below moves. */
+.scrolled {
+  background: #08090a;
+  background: var(--leon-bg);
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.08);
+  border-bottom: var(--leon-hairline) solid var(--leon-rule);
 }
 
 .container {
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: var(--spacing-xs) calc(var(--spacing-xl) * 2);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-xl);
-}
-
-.leftSection {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-}
-
-.rightSection {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-md);
+  gap: 40px;
+  min-height: 72px;
+  padding: 0 64px;
 }
 
 .logo {
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: var(--color-white);
-  text-decoration: none;
-  letter-spacing: 0.15em;
-  transition: all 250ms cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-.logo:hover {
-  opacity: 0.8;
-}
-
-/* Point rouge "recording" esthétique */
-.recordingDot {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  pointer-events: none;
-  user-select: none;
+  gap: 8px;
+  min-height: 44px;
+  flex-shrink: 0;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  line-height: 1;
+  text-decoration: none;
 }
 
-.recordingIndicator {
-  font-size: 0.75rem;
-  color: rgba(239, 68, 68, 0.9);
-  animation: recordingPulse 1.5s ease-in-out infinite;
-  filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.6));
-}
-
-@keyframes recordingPulse {
-  0%, 100% { 
-    opacity: 1; 
-    transform: scale(1);
-  }
-  50% { 
-    opacity: 0.4;
-    transform: scale(0.9);
-  }
+/* Solid 6 × 6 rust square after the name: the only rust of the header */
+.logoMark {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  background: #ec4624;
+  background: var(--leon-rust);
 }
 
 .nav {
   display: flex;
-  gap: var(--spacing-lg);
   align-items: center;
-  margin-left: var(--spacing-xl);
+  /* 20px gap + 6px padding on each link: 32px between labels, as in the mock-up */
+  gap: 20px;
+  flex: 1;
+  min-width: 0;
+}
+
+.navLink,
+.navLinkActive {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
+  font-size: 15px;
+  line-height: 24px;
+  letter-spacing: -0.011em;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: color 150ms ease;
 }
 
 .navLink {
-  color: rgba(255, 255, 255, 0.7);
-  text-decoration: none;
-  font-size: var(--font-size-md);
-  font-weight: 500;
-  transition: all 200ms ease;
+  color: #8a8f98;
+  color: var(--leon-text);
+  font-weight: 400;
+  font-weight: var(--leon-weight-regular);
 }
 
 .navLink:hover {
-  color: rgba(255, 255, 255, 1);
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
 }
 
 .navLinkActive {
-  color: rgba(255, 255, 255, 1);
-  text-decoration: none;
-  font-size: var(--font-size-md);
-  font-weight: 700;
-  border-bottom: 2px solid rgba(255, 255, 255, 1);
-  padding-bottom: 2px;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
 }
 
-.navLink {
-  font-size: var(--font-size-base);
-  font-weight: var(--font-weight-regular);
-  color: var(--color-gray-400);
-  text-decoration: none;
-  transition: all var(--transition-fast);
-  padding-bottom: 2px;
-  border-bottom: 2px solid transparent;
-}
-
-.navLink:hover {
-  color: var(--color-white);
-  transform: translateY(-2px);
-}
-
-.navLink.active {
-  color: var(--color-white);
-  font-weight: var(--font-weight-bold);
-  border-bottom-color: var(--color-white);
-}
-
-/* Bouton demande film/série */
-.requestButton {
-  background: none;
-  border: none;
-  padding: 4px;
+.actions {
   display: flex;
   align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  color: rgba(255, 255, 255, 0.7);
+  gap: 4px;
+  flex-shrink: 0;
 }
 
-.requestButton:hover {
-  color: var(--color-white);
-  transform: scale(1.1);
+/* Round 44px buttons: request and account (search has the same look) */
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
+  background: transparent;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.iconButton:hover {
+  background: rgba(255, 255, 255, 0.08);
+  background: var(--leon-rule);
+}
+
+/*
+ * Selection mark for the keyboard and the TV remote. :focus first, so that
+ * browsers without :focus-visible (older TVs) still show it; the second rule,
+ * dropped by those browsers, hides it after a mouse click elsewhere.
+ */
+.logo:focus,
+.navLink:focus,
+.navLinkActive:focus,
+.iconButton:focus,
+.menuItem:focus {
+  outline: 2px solid #f7f8f8;
+  outline: 2px solid var(--leon-text-strong);
+  outline-offset: 2px;
+}
+
+.logo:focus:not(:focus-visible),
+.navLink:focus:not(:focus-visible),
+.navLinkActive:focus:not(:focus-visible),
+.iconButton:focus:not(:focus-visible),
+.menuItem:focus:not(:focus-visible) {
+  outline: none;
 }
 
 /* Menu utilisateur */
@@ -146,46 +165,28 @@
   position: relative;
 }
 
-.avatar {
-  background: none;
-  border: none;
-  padding: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.avatar:hover {
-  color: var(--color-white);
-  transform: scale(1.1);
-}
-
 .dropdown {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
   min-width: 240px;
-  background: rgba(20, 20, 20, 0.98);
-  backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
   padding: 8px;
-  animation: dropdownSlide 0.2s ease-out;
+  background: #0f1011;
+  background: var(--leon-surface);
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  border: var(--leon-hairline) solid var(--leon-rule-strong);
+  border-radius: 10px;
+  border-radius: var(--leon-radius);
+  animation: dropdownFade 150ms ease-out;
   z-index: 1001;
 }
 
-@keyframes dropdownSlide {
+@keyframes dropdownFade {
   from {
     opacity: 0;
-    transform: translateY(-8px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -198,16 +199,18 @@
 }
 
 .avatarLarge {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.06));
-  border: 1px solid rgba(255, 255, 255, 0.15);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(255, 255, 255, 0.9);
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
+  border: 0.5px solid rgba(255, 255, 255, 0.26);
+  border: var(--leon-hairline) solid var(--leon-stroke);
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
 }
 
 .userInfo {
@@ -216,114 +219,85 @@
 }
 
 .userName {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-white);
   margin: 0 0 2px 0;
-  white-space: nowrap;
   overflow: hidden;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 15px;
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
+  line-height: 20px;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .userEmail {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.5);
   margin: 0;
-  white-space: nowrap;
   overflow: hidden;
+  color: #8a8f98;
+  color: var(--leon-text);
+  font-size: 13px;
+  line-height: 20px;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dropdownDivider {
-  height: 1px;
-  background: rgba(255, 255, 255, 0.08);
+  height: 0.5px;
+  height: var(--leon-hairline);
   margin: 4px 0;
+  background: rgba(255, 255, 255, 0.08);
+  background: var(--leon-rule);
 }
 
 .menuItem {
-  width: 100%;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 12px;
-  background: none;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
   border: none;
-  border-radius: 8px;
-  color: rgba(255, 255, 255, 0.8);
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s ease;
+  border-radius: 6px;
+  background: none;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 400;
+  font-weight: var(--leon-weight-regular);
   text-align: left;
   text-decoration: none;
+  cursor: pointer;
+  transition: background-color 150ms ease;
 }
 
 .menuItem:hover {
   background: rgba(255, 255, 255, 0.08);
-  color: var(--color-white);
+  background: var(--leon-rule);
 }
 
 .menuItem svg {
   flex-shrink: 0;
-  opacity: 0.8;
+  color: #8a8f98;
+  color: var(--leon-text);
 }
 
-/* Mobile */
+/* Tablet and phone */
 @media (max-width: 768px) {
   .header {
     /* Support safe area pour iPhone avec notch */
     padding-top: env(safe-area-inset-top, 0);
   }
-  
+
   .container {
-    padding: 8px 12px;
-    gap: 8px;
-  }
-  
-  .leftSection {
-    gap: 4px;
-    flex: 1;
-    min-width: 0;
-  }
-  
-  .logo {
-    font-size: 1.1rem;
-    letter-spacing: 0.1em;
-    flex-shrink: 0;
-  }
-  
-  .recordingDot {
-    width: 16px;
-    height: 16px;
-  }
-  
-  .recordingIndicator {
-    font-size: 0.6rem;
-  }
-  
-  .nav {
-    gap: 12px;
-    margin-left: 8px;
-  }
-  
-  .navLink,
-  .navLinkActive {
-    font-size: 13px;
-    padding-bottom: 1px;
-  }
-  
-  .rightSection {
-    gap: 8px;
-    flex-shrink: 0;
+    gap: 16px;
+    min-height: 60px;
+    padding: 0 16px;
   }
 
-  .avatar {
-    padding: 6px;
-  }
-  
-  .avatar svg {
-    width: 24px;
-    height: 24px;
+  .nav {
+    gap: 8px;
   }
 
   .dropdown {
@@ -333,56 +307,53 @@
     left: 0;
     right: 0;
     min-width: 100%;
-    border-radius: 16px 16px 0 0;
     padding: 12px;
     padding-bottom: calc(12px + env(safe-area-inset-bottom, 0));
-    animation: dropdownSlideUp 0.25s ease-out;
+    border-radius: 10px 10px 0 0;
+    border-radius: var(--leon-radius) var(--leon-radius) 0 0;
   }
-  
-  @keyframes dropdownSlideUp {
-    from {
-      opacity: 0;
-      transform: translateY(100%);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-  
+
   .dropdownHeader {
     padding: 16px 12px;
   }
-  
-  .menuItem {
-    padding: 14px 12px;
-    font-size: 15px;
-  }
 }
 
-/* Très petits écrans (iPhone SE) */
-@media (max-width: 375px) {
+/*
+ * Narrow phones: logo and buttons on the first line, the three catalogue links
+ * on a second line, so that every target keeps its 44px and nothing overlaps.
+ */
+@media (max-width: 599px) {
+  /* The links' line sits on the picture: a denser veil keeps the grey readable */
+  .header:not(.scrolled) {
+    background: linear-gradient(
+      to bottom,
+      rgba(8, 9, 10, 0.85) 0%,
+      rgba(8, 9, 10, 0.6) 70%,
+      rgba(8, 9, 10, 0) 100%
+    );
+  }
+
   .container {
-    padding: 6px 10px;
+    flex-wrap: wrap;
+    row-gap: 0;
+    column-gap: 8px;
+    min-height: 0;
+    padding: 8px 16px 4px;
   }
-  
+
   .logo {
-    font-size: 1rem;
+    margin-right: auto;
   }
-  
+
   .nav {
-    gap: 8px;
-    margin-left: 6px;
+    order: 3;
+    flex-basis: 100%;
+    gap: 12px;
+    /* Labels line up with the logo above */
+    margin-left: -6px;
   }
-  
-  .navLink,
-  .navLinkActive {
-    font-size: 12px;
-  }
-  
-  .recordingDot {
-    display: none;
+
+  .actions {
+    gap: 0;
   }
 }
-
-
