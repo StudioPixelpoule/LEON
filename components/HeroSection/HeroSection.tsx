@@ -10,20 +10,13 @@ import TmdbImage from '@/components/TmdbImage/TmdbImage'
 import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import type { Media } from '@/lib/supabase'
 import TrailerPlayer, { TrailerPlayerRef, IconVolumeOff, IconVolumeOn } from '@/components/TrailerPlayer/TrailerPlayer'
-import { formatRating } from '@/lib/media-format'
+import { formatRating, splitLeadSentence } from '@/lib/media-format'
 import { useFitTitle } from './useFitTitle'
 import styles from './HeroSection.module.css'
 
 // Type partiel pour accepter Media et GroupedMedia
 type HeroMovie = Pick<Media, 'id' | 'title' | 'overview' | 'backdrop_url' | 'poster_url' | 'rating' | 'year' | 'genres' | 'formatted_runtime'> & {
   trailerKey?: string | null // ID YouTube du trailer
-}
-
-// The synopsis opens with its first sentence brighter than the rest (mock-up).
-// Splits after the first sentence end followed by a space; one part if none.
-function splitLeadSentence(text: string): [string, string] {
-  const match = text.match(/^([\s\S]+?[.!?…])\s+([\s\S]+)$/)
-  return match ? [match[1], match[2]] : [text, '']
 }
 
 type HeroSectionProps = {
@@ -120,10 +113,11 @@ export default function HeroSection({ movie, onPlayClick, onInfoClick, showPlayB
             )}
           </div>
 
-          {overviewLead && (
+          {(overviewLead || overviewRest) && (
             <p className={`${styles.overview} ${!showOverview ? styles.overviewHidden : ''}`}>
-              <span className={styles.overviewLead}>{overviewLead}</span>
-              {overviewRest && <> {overviewRest}</>}
+              {overviewLead && <span className={styles.overviewLead}>{overviewLead}</span>}
+              {overviewLead && overviewRest && ' '}
+              {overviewRest}
             </p>
           )}
 

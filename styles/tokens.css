@@ -36,6 +36,15 @@
      colour, nearly opaque at the bottom, clear at the top */
   --leon-poster-scrim: linear-gradient(to top, rgba(8, 9, 10, 0.94) 0%,
     rgba(8, 9, 10, 0.72) 40%, rgba(8, 9, 10, 0) 100%);
+  /* Behind a film or series sheet: the page colour at 92 % (mock-up) */
+  --leon-overlay: rgba(8, 9, 10, 0.92);
+  /* Under the title and buttons at the top of a sheet: the sheet's colour,
+     opaque at the bottom, clear at the top, so the picture leads into the text */
+  --leon-sheet-scrim: linear-gradient(to top, #0f1011 0%,
+    rgba(15, 16, 17, 0.6) 30%, rgba(15, 16, 17, 0) 65%);
+  /* A picture's place while it is missing or loading: cast portrait, episode
+     still, top of a sheet (mock-up) */
+  --leon-placeholder: #161718;
 
   /* Lines and shapes */
   --leon-hairline: 0.5px;

@@ -54,8 +54,9 @@ test.describe('Modal Serie', () => {
       const second = seasonButtons.nth(1)
       const label = ((await second.textContent()) ?? '').trim()
       await second.click()
-      await expect(second).toHaveClass(/active/)
-      await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${label} •`) })).toBeVisible()
+      // The chosen season is the pressed pill, and the line under the pills names it (FRONT-4)
+      await expect(second).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.getByRole('dialog').getByText(new RegExp(`^${label} · \\d+ épisodes?$`))).toBeVisible()
     }
   })
 
@@ -80,8 +81,8 @@ test.describe('Modal Serie', () => {
     const modalTitle = page.locator('[class*="modal" i] h1').first()
     await expect(modalTitle).toBeVisible({ timeout: 10_000 })
 
-    // Le bouton close utilise ✕ (U+2715), pas × (U+00D7)
-    const closeButton = page.getByRole('button', { name: /^[×✕✖]$/ }).first()
+    // Round button with a cross, named « Fermer » (FRONT-4)
+    const closeButton = page.getByRole('dialog').getByRole('button', { name: 'Fermer', exact: true })
     await expect(closeButton).toBeVisible()
     await closeButton.click()
 

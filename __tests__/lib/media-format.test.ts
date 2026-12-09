@@ -1,8 +1,9 @@
 /**
  * FRONT-3: texts shared by the featured film and the poster cards.
+ * FRONT-4: the synopsis' first sentence, shared with the film and series sheets.
  */
 import { describe, it, expect } from 'vitest'
-import { formatEpisodeLabel, formatRating, formatRemaining } from '@/lib/media-format'
+import { formatEpisodeLabel, formatRating, formatRemaining, splitLeadSentence } from '@/lib/media-format'
 
 describe('formatRating', () => {
   it('keeps one decimal with a French comma', () => {
@@ -34,5 +35,32 @@ describe('formatRemaining', () => {
 describe('formatEpisodeLabel', () => {
   it('reads « Série, S1 É3 »', () => {
     expect(formatEpisodeLabel('La Série', 1, 3)).toBe('La Série, S1 É3')
+  })
+})
+
+describe('splitLeadSentence', () => {
+  it('sets the first sentence apart', () => {
+    expect(splitLeadSentence('Paul rejoint les Fremen. Il doit choisir.')).toEqual(['Paul rejoint les Fremen.', 'Il doit choisir.'])
+    expect(splitLeadSentence('Qui est vraiment cet homme ? Personne ne le sait…'))
+      .toEqual(['Qui est vraiment cet homme ?', 'Personne ne le sait…'])
+  })
+
+  it('takes a date with the sentence that follows it', () => {
+    expect(splitLeadSentence('1978. Un ingénieur spatial voit son rêve partir en fumée. Il est muté au GEPAN.'))
+      .toEqual(['1978. Un ingénieur spatial voit son rêve partir en fumée.', 'Il est muté au GEPAN.'])
+  })
+
+  it('does not stop at an abbreviation or a short first sentence', () => {
+    expect(splitLeadSentence('M. Smith arrive dans une petite ville. Rien ne s\'y passe comme prévu.'))
+      .toEqual(['M. Smith arrive dans une petite ville.', 'Rien ne s\'y passe comme prévu.'])
+    expect(splitLeadSentence('Paris, 1940. La ville est occupée depuis un mois. Une résistante entre en scène.'))
+      .toEqual(['Paris, 1940. La ville est occupée depuis un mois.', 'Une résistante entre en scène.'])
+  })
+
+  it('sets nothing apart when nothing follows the lead', () => {
+    expect(splitLeadSentence('Une seule phrase, sans rien derrière.')).toEqual(['', 'Une seule phrase, sans rien derrière.'])
+    expect(splitLeadSentence('Sans aucun point final')).toEqual(['', 'Sans aucun point final'])
+    // The short first sentence takes the only other one: nothing left after it
+    expect(splitLeadSentence('2049. Le monde a changé.')).toEqual(['', '2049. Le monde a changé.'])
   })
 })

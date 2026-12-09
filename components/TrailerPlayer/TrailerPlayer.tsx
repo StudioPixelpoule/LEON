@@ -91,6 +91,14 @@ export interface TrailerPlayerRef {
   isMuted: () => boolean
 }
 
+/** Takes the YouTube frame out of the Tab order and away from screen readers */
+function keepOutOfSelection(container: HTMLElement | null): void {
+  const frame = container?.querySelector('iframe')
+  if (!frame) return
+  frame.setAttribute('tabindex', '-1')
+  frame.setAttribute('aria-hidden', 'true')
+}
+
 const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(({ 
   youtubeKey, 
   backdropUrl,
@@ -114,6 +122,38 @@ const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(({
   const playerUsableRef = useRef(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
+
+  // The trailer has no control of its own (the sound goes through LEON's
+  // button): it must never take the keyboard or TV remote selection
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    container.setAttribute('inert', '')
+
+    // Browsers without `inert` (older TVs): if YouTube takes the focus anyway,
+    // give it back to what had it, or at least to the page
+    let lastFocused: HTMLElement | null = null
+    const onFocusIn = (event: FocusEvent) => {
+      if (event.target instanceof HTMLElement && !container.contains(event.target)) lastFocused = event.target
+    }
+    const onWindowBlur = () => {
+      setTimeout(() => {
+        const active = document.activeElement
+        if (!(active instanceof HTMLIFrameElement) || !container.contains(active)) return
+        if (lastFocused?.isConnected) {
+          lastFocused.focus({ preventScroll: true })
+        } else {
+          active.blur()
+        }
+      }, 0)
+    }
+    document.addEventListener('focusin', onFocusIn)
+    window.addEventListener('blur', onWindowBlur)
+    return () => {
+      document.removeEventListener('focusin', onFocusIn)
+      window.removeEventListener('blur', onWindowBlur)
+    }
+  }, [youtubeKey])
 
   // Charger l'API YouTube
   useEffect(() => {
@@ -157,6 +197,7 @@ const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(({
             onError: handleError
           }
         })
+        keepOutOfSelection(containerRef.current)
       }
     }
 
@@ -195,6 +236,7 @@ const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(({
 
   const handlePlayerReady = useCallback(() => {
     playerUsableRef.current = true
+    keepOutOfSelection(containerRef.current)
     setPlayerReady(true)
     onReady?.()
     

@@ -85,6 +85,12 @@ describe('shared tokens', () => {
     expect(tokens.get('--font-display')).toMatch(/^var\(--font-archivo-expanded, 'Arial Black'\),.*sans-serif$/)
   })
 
+  it('holds the sheet colours: veil at 92 %, picture placeholder, fade under the title (FRONT-4)', () => {
+    expect(tokens.get('--leon-overlay')).toBe('rgba(8, 9, 10, 0.92)')
+    expect(tokens.get('--leon-placeholder')).toBe('#161718')
+    expect(tokens.get('--leon-sheet-scrim')).toMatch(/^linear-gradient\(to top, #0f1011 0%,.*rgba\(15, 16, 17, 0\) 65%\)$/)
+  })
+
   it('is imported by the global stylesheet', () => {
     expect(read('styles/globals.css')).toMatch(/@import '\.\/tokens\.css';/)
   })

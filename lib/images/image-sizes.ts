@@ -15,12 +15,10 @@ export const IMAGE_SIZES = {
   searchGridPoster: '(max-width: 768px) 50vw, 270px',
   /** Ma liste grid: minmax(180px, 1fr) columns, minmax(140px, 1fr) on phones. */
   myListPoster: '(max-width: 768px) 50vw, 240px',
-  /** Series modal poster (.heroPoster, hidden on phones). */
-  seriesHeroPoster: '200px',
-  /** Series modal episode still: 160px, full width on phones. */
-  episodeStill: '(max-width: 768px) 100vw, 160px',
-  /** Movie modal cast photo (.castPhoto). */
-  castPhoto: '100px',
+  /** Series sheet episode still (SeriesModal.module.css .episode): 160px, 128px on phones. */
+  episodeStill: '(max-width: 599px) 128px, 160px',
+  /** Sheet cast portrait (components/Sheet .castPhoto). */
+  castPhoto: '104px',
   /** /movie/[id] poster and actor photo. */
   moviePagePoster: '300px',
   moviePageActor: '80px',

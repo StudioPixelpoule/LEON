@@ -110,7 +110,8 @@ test.describe('Rangée Continuer le visionnage', () => {
     await page.keyboard.press('Enter')
     await expect(sheetTitle(page)).toBeVisible({ timeout: 10_000 })
     await expect(playerVideo(page)).toHaveCount(0)
-    await page.locator('[class*="closeButton"]').first().click()
+    // The sheet's round « Fermer » button (FRONT-4)
+    await page.getByRole('dialog').getByRole('button', { name: 'Fermer', exact: true }).click()
     await expect(sheetTitle(page)).toHaveCount(0)
 
     // Poster, with the keyboard: player directly, no sheet

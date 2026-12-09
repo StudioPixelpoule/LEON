@@ -1,558 +1,261 @@
-/* Modal Série - Style Netflix amélioré */
+/*
+ * Series sheet: what the film sheet (components/Sheet/Sheet.module.css) does
+ * not have. Season pills, episode lines, loading and error states.
+ * No mock-up of its own: same language as the film sheet, episode stills
+ * outlined like the poster cards of FRONT-3 (8 %, 26 % on hover and when
+ * selected, no scale nor shadow).
+ *
+ * Values that matter on screen are declared twice, a literal first, for TV
+ * browsers that do not read CSS variables (same rule as styles/globals.css).
+ */
 
-.overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.9);
+/* --- Seasons --- */
+
+/* A row of pills that scrolls sideways; the padding keeps room for the 2px
+   selection outline, the negative margin keeps the pills on the text's line */
+.seasons {
   display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  z-index: 2000;
-  overflow-y: auto;
-  padding: var(--spacing-xl) 0;
-}
-
-.modal {
-  position: relative;
-  width: 90%;
-  max-width: 1000px;
-  background: #181818;
-  border-radius: 8px;
-  overflow: hidden;
-  margin: var(--spacing-xl) 0;
-}
-
-.closeButton {
-  position: absolute;
-  top: var(--spacing-md);
-  right: var(--spacing-md);
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.8);
-  border: none;
-  color: var(--color-white);
-  font-size: 1.5rem;
-  cursor: pointer;
-  z-index: 10;
-  transition: all 150ms ease;
-}
-
-.closeButton:hover {
-  background: rgba(255, 255, 255, 0.1);
-  transform: scale(1.1);
-}
-
-/* Hero Section avec Poster - Agrandi pour mieux voir les trailers */
-.heroSection {
-  position: relative;
-  width: 100%;
-  height: 550px; /* Augmenté de 400px à 550px */
-}
-
-.backdrop {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  overflow: hidden;
-}
-
-.backdropImage {
-  object-fit: cover;
-}
-
-.backdropOverlay {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 200px; /* Réduit pour moins couvrir le trailer */
-  /* Dégradé moins agressif */
-  background: linear-gradient(
-    to top, 
-    #181818 0%, 
-    rgba(24, 24, 24, 0.7) 30%,
-    transparent 100%
-  );
-}
-
-/* 🎬 Container pour le trailer auto-play */
-.trailerContainer {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-}
-
-/* Poster flottant */
-.heroPoster {
-  position: absolute;
-  bottom: -60px;
-  left: var(--spacing-xl);
-  z-index: 5;
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-}
-
-.posterImage {
-  display: block;
-}
-
-/* Contenu */
-.content {
-  padding: var(--spacing-xl);
-  padding-left: 260px; /* Espace pour le poster */
-  margin-top: -60px;
-  position: relative;
-  z-index: 1;
-}
-
-.header {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-  margin-bottom: var(--spacing-lg);
-}
-
-.header h1 {
-  font-size: var(--font-size-3xl);
-  font-weight: 700;
-  margin: 0;
-  color: var(--color-white);
-}
-
-/* Métadonnées */
-.metadata {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-md);
-  font-size: var(--font-size-sm);
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.metadata span {
-  display: flex;
-  align-items: center;
-}
-
-.year {
-  font-weight: 600;
-  color: white;
-}
-
-.seasonCount,
-.episodeCount {
-  padding-left: var(--spacing-md);
-  border-left: 1px solid rgba(255, 255, 255, 0.3);
-}
-
-.ratingBadge {
-  background: rgba(255, 255, 255, 0.1);
-  padding: 4px 8px;
-  border-radius: 4px;
-}
-
-.genres {
-  font-size: var(--font-size-sm);
-  color: rgba(255, 255, 255, 0.6);
-}
-
-/* Bouton Reprendre */
-.resumeSection {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm); /* Réduit pour rapprocher les boutons */
-  margin-bottom: var(--spacing-lg);
-}
-
-/* 🔊 Bouton son - IDENTIQUE au FavoriteButton large */
-.muteButton {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(8px);
-  color: rgba(255, 255, 255, 0.7);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 200ms ease;
-  pointer-events: auto;
-  position: relative;
-  z-index: 10;
-  padding: 0;
-}
-
-.muteButton:hover {
-  background: rgba(0, 0, 0, 0.6);
-  border-color: rgba(255, 255, 255, 0.2);
-  color: rgba(255, 255, 255, 0.9);
-  transform: scale(1.05);
-}
-
-.muteButton:active {
-  transform: scale(0.95);
-}
-
-.resumeButton {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: 12px 24px;
-  background: white;
-  border: none;
-  border-radius: 4px;
-  font-size: var(--font-size-md);
-  font-weight: 600;
-  color: black;
-  cursor: pointer;
-  transition: all 150ms ease;
-}
-
-.resumeButton:hover {
-  background: rgba(255, 255, 255, 0.9);
-  transform: scale(1.02);
-}
-
-.resumeEpisode {
-  font-weight: 400;
-  opacity: 0.7;
-}
-
-.overview {
-  font-size: var(--font-size-md);
-  line-height: 1.6;
-  color: rgba(255, 255, 255, 0.8);
-  margin-bottom: var(--spacing-xl);
-}
-
-/* Sélecteur de saison */
-.seasonSelector {
-  display: flex;
-  gap: var(--spacing-sm);
-  margin-bottom: var(--spacing-xl);
-  flex-wrap: wrap;
+  gap: 8px;
+  margin: -6px;
+  padding: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .seasonButton {
-  padding: var(--spacing-sm) var(--spacing-lg);
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 4px;
-  color: var(--color-white);
-  font-size: var(--font-size-md);
-  cursor: pointer;
-  transition: all 150ms ease;
+  composes: pillOutline from '../../styles/actions.module.css';
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 20px;
 }
 
-.seasonButton:hover {
-  background: rgba(255, 255, 255, 0.15);
-  border-color: rgba(255, 255, 255, 0.3);
-}
-
+/* The chosen season: light pill */
 .seasonButton.active {
-  background: var(--color-white);
-  color: #181818;
-  border-color: var(--color-white);
+  border-color: #f7f8f8;
+  border-color: var(--leon-text-strong);
+  background: #f7f8f8;
+  background: var(--leon-text-strong);
+  color: #08090a;
+  color: var(--leon-bg);
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
 }
 
-/* Épisodes */
-.episodes h2 {
-  font-size: var(--font-size-xl);
-  font-weight: 600;
-  margin: 0 0 var(--spacing-lg) 0;
-  color: var(--color-white);
+.seasonCount {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
 }
+
+/* --- Episodes --- */
 
 .episodeList {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-sm);
+  gap: 4px;
+  margin: 0 -12px;
+  padding: 0;
+  list-style: none;
 }
 
 .episode {
-  display: flex;
-  gap: var(--spacing-md);
-  padding: var(--spacing-md);
-  background: rgba(255, 255, 255, 0.03);
-  border-radius: 8px;
+  composes: focusRing from '../../styles/actions.module.css';
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+  padding: 12px;
+  border-radius: 10px;
+  border-radius: var(--leon-radius);
   cursor: pointer;
-  transition: all 150ms ease;
-  border: 1px solid transparent;
 }
 
-.episode:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.1);
+.unplayable {
+  cursor: default;
 }
 
-.episode.completed {
-  opacity: 0.7;
-}
-
-/* Thumbnail wrapper */
-.episodeThumbnailWrapper {
-  flex-shrink: 0;
-  width: 160px;
-}
-
-.episodeThumbnail {
-  position: relative;
-  width: 160px;
-  height: 90px;
-  border-radius: 4px;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.05);
-}
-
+/* 16:9 still, outlined like a poster card */
 .still {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-/* Overlay de lecture sur thumbnail */
-.playOverlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.4);
-  opacity: 0;
-  transition: opacity 150ms ease;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 10px;
+  border-radius: var(--leon-radius);
+  background: #161718;
+  background: var(--leon-placeholder);
 }
 
-.episode:hover .playOverlay {
-  opacity: 1;
+/* The outline is drawn over the picture's edge, not around it */
+.still::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  border: 0.5px solid rgba(255, 255, 255, 0.08);
+  border: var(--leon-hairline) solid var(--leon-rule);
+  border-radius: inherit;
+  pointer-events: none;
+  transition: border-color 150ms ease;
 }
 
-/* Barre de progression */
+.episode:not(.unplayable):hover .still::after,
+.episode:focus .still::after {
+  border-color: rgba(255, 255, 255, 0.26);
+  border-color: var(--leon-stroke);
+}
+
+/* Mouse click: the outline goes back to 8 % once the pointer leaves */
+.episode:focus:not(:focus-visible):not(:hover) .still::after {
+  border-color: rgba(255, 255, 255, 0.08);
+  border-color: var(--leon-rule);
+}
+
+.stillImage {
+  object-fit: cover;
+}
+
+/* No still: the episode number on the dark place */
+.stillNumber {
+  color: #62666d;
+  color: var(--leon-text-faint);
+  font-size: 24px;
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
+}
+
+/* Episode started: 3px bar at the bottom of the still (as on the cards) */
 .progressBar {
   position: absolute;
+  right: 0;
   bottom: 0;
   left: 0;
-  right: 0;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.3);
+  z-index: 1;
+  height: 3px;
+  background: #1c1d1f;
+  background: var(--leon-track);
 }
 
 .progressFill {
   height: 100%;
-  background: #e50914;
-  transition: width 200ms ease;
+  background: #f7f8f8;
+  background: var(--leon-text-strong);
 }
 
-/* Barre de progression visible sous chaque épisode */
-.episodeProgressBar {
-  width: 100%;
-  height: 3px;
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 2px;
-  margin-top: 8px;
-  overflow: hidden;
-}
-
-.episodeProgressFill {
-  height: 100%;
-  background: #e50914;
-  border-radius: 2px;
-  transition: width 200ms ease;
-}
-
-/* Numéro d'épisode (fallback sans thumbnail) */
-.episodeNumber {
-  position: relative;
-  width: 160px;
-  height: 90px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 4px;
-  font-size: 2rem;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.3);
-  overflow: hidden;
-}
-
-/* Info épisode */
 .episodeInfo {
-  flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 4px;
+  min-width: 0;
 }
 
-.episodeHeader {
+.episodeTitle {
   display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 15px;
+  line-height: 24px;
+  overflow-wrap: break-word;
 }
 
-.episodeNum {
-  font-size: var(--font-size-md);
-  font-weight: 600;
-  color: var(--color-white);
-}
-
-.completedBadge {
-  display: flex;
+/* Episode finished: a small check after its title */
+.watched {
+  display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   width: 20px;
   height: 20px;
-  background: rgba(16, 185, 129, 0.2);
-  border-radius: 50%;
-  color: #10b981;
+  margin-top: 2px;
+  border: 0.5px solid rgba(255, 255, 255, 0.26);
+  border: var(--leon-hairline) solid var(--leon-stroke);
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
+  color: #8a8f98;
+  color: var(--leon-text);
 }
 
 .episodeOverview {
-  font-size: var(--font-size-sm);
-  line-height: 1.4;
-  color: rgba(255, 255, 255, 0.6);
-  margin: 0;
   display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 20px;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
-.episodeMeta {
-  display: flex;
-  gap: var(--spacing-md);
-  font-size: var(--font-size-xs);
-  color: rgba(255, 255, 255, 0.5);
+.episodeTime {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
 }
 
-.runtime {
-  color: rgba(255, 255, 255, 0.5);
-}
-
-.airDate {
-  font-size: var(--font-size-xs);
-  color: rgba(255, 255, 255, 0.5);
-}
+/* --- Loading and error --- */
 
 .loading {
-  padding: var(--spacing-2xl);
-  text-align: center;
-  color: rgba(255, 255, 255, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 460px;
+  padding: 40px;
 }
 
-/* Series that could not be loaded: message, "Réessayer", "Fermer".
-   Plain properties only (old TV browsers): margins rather than gap. */
 .loadError {
-  padding: var(--spacing-2xl);
-  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 40px;
 }
 
 .loadErrorMessage {
-  margin: 0 0 var(--spacing-lg);
-  color: var(--color-white);
-  font-size: 1.125rem;
+  margin: 0;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 17px;
+  line-height: 1.4;
 }
 
-.loadErrorButton {
-  margin: 0 8px 8px;
-  padding: 12px 28px;
-  border: 2px solid rgba(255, 255, 255, 0.5);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--color-white);
-  font-size: 1rem;
-  font-weight: 600;
-  cursor: pointer;
+.loadErrorActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .loadErrorPrimary {
-  background: var(--color-white);
-  border-color: var(--color-white);
-  color: #000;
+  composes: pillLight from '../../styles/actions.module.css';
 }
 
-.loadErrorButton:hover {
-  border-color: var(--color-white);
+.loadErrorButton {
+  composes: pillOutline from '../../styles/actions.module.css';
 }
 
-.loadErrorButton:focus {
-  outline: 3px solid #4d9fff;
-  outline-offset: 3px;
-}
+/* --- Phones --- */
 
-/* Mobile */
-@media (max-width: 768px) {
-  .modal {
-    width: 100%;
-    margin: 0;
-    border-radius: 0;
-  }
-
-  .heroSection {
-    height: 300px;
-  }
-
-  .heroPoster {
-    display: none;
-  }
-
-  .content {
-    padding: var(--spacing-md);
-    padding-left: var(--spacing-md);
-    margin-top: -40px;
-  }
-
-  .header h1 {
-    font-size: var(--font-size-2xl);
-  }
-
-  .metadata {
-    flex-wrap: wrap;
-    gap: var(--spacing-sm);
-  }
-
-  .resumeButton {
-    width: 100%;
-    justify-content: center;
+@media (max-width: 599px) {
+  .episodeList {
+    margin: 0 -8px;
   }
 
   .episode {
-    flex-direction: column;
+    grid-template-columns: 128px minmax(0, 1fr);
+    gap: 12px;
+    padding: 8px;
   }
 
-  .episodeThumbnailWrapper {
-    width: 100%;
+  .stillNumber {
+    font-size: 20px;
   }
 
-  .episodeThumbnail,
-  .episodeNumber {
-    width: 100%;
-    height: 180px;
-  }
-
-  .seasonSelector {
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    padding-bottom: var(--spacing-sm);
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .seasonButton {
-    flex-shrink: 0;
+  .loading,
+  .loadError {
+    padding: 24px 16px;
   }
 }
-
-
-
-
