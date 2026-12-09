@@ -8,6 +8,9 @@
  * - Bouton play central
  * - Message d'erreur + retry
  * - Overlay épisode suivant
+ *
+ * Look (FRONT-5): sober Geist text, the shared pills for the buttons, a thin
+ * white loading ring, the rust triangle of « Lire » on the central button.
  */
 
 import styles from './SimpleVideoPlayer.module.css'
@@ -45,49 +48,50 @@ export default function PlayerOverlays({
     <>
       {/* Loader */}
       {(isLoading || isSeeking) && !error && (
-        <div className={styles.loader}>
-          <div className={styles.spinner}></div>
+        <div className={styles.loader} role="status" aria-label="Chargement">
+          <div className={styles.spinner} aria-hidden="true"></div>
           {isRemuxing && (
-            <div className={styles.loaderMessage}>
+            <p className={styles.loaderMessage}>
               Changement de langue en cours... Cela peut prendre quelques minutes.
-            </div>
+            </p>
           )}
         </div>
       )}
       
       {/* Warning de seek */}
       {seekWarning && (
-        <div className={styles.seekWarning}>
-          <span>⏳</span>
-          <span>{seekWarning}</span>
+        <div className={styles.seekWarning} role="status">
+          {seekWarning}
         </div>
       )}
       
       {/* Bouton Play central */}
       {!isPlaying && !isLoading && !error && (
         <button 
+          type="button"
           className={styles.centerPlayButton}
           onClick={onPlayPause}
           aria-label="Lancer la lecture"
         >
-          <svg viewBox="0 0 24 24">
-            <path d="M8 5v14l11-7z" fill="white"/>
+          {/* Same triangle as « Lire » (Sheet.tsx), larger */}
+          <svg className={styles.centerPlayIcon} width="24" height="28" viewBox="0 0 10 12" aria-hidden="true">
+            <path d="M0 0l10 6-10 6z" className={styles.playIcon} />
           </svg>
         </button>
       )}
 
       {/* Erreur */}
       {error && (
-        <div className={styles.error}>
+        <div className={styles.error} role="alert">
           <p>{error}</p>
           <div className={styles.errorButtons}>
-            <button onClick={onRetry}>Réessayer</button>
-            <button onClick={onClose}>Fermer</button>
+            <button type="button" className={styles.errorRetry} onClick={onRetry}>Réessayer</button>
+            <button type="button" className={styles.errorClose} onClick={onClose}>Fermer</button>
           </div>
         </div>
       )}
 
-      {/* Épisode suivant (style Netflix) */}
+      {/* Épisode suivant */}
       {showNextEpisodeUI && nextEpisode && onNextEpisode && (
         <NextEpisodeOverlay
           nextEpisode={nextEpisode}

@@ -24,9 +24,10 @@ export const IMAGE_SIZES = {
   moviePageActor: '80px',
   /** SmartSearch result thumbnail (.resultPoster). */
   searchThumbnail: '50px',
-  /** Player episode picker and next-episode overlay. */
-  playerEpisodeThumbnail: '150px',
-  playerNextEpisode: '200px',
+  /** Player episode list: the lines of the series sheet (same as episodeStill). */
+  playerEpisodeThumbnail: '(max-width: 599px) 128px, 160px',
+  /** Player next-episode card (SimpleVideoPlayer.module.css .nextEpisodeOverlay): 288px, the card's width on phones. */
+  playerNextEpisode: '(max-width: 768px) calc(100vw - 64px), 288px',
 
   // Admin screens (fixed-width thumbnails, values are their CSS widths)
   adminThumb40: '40px',

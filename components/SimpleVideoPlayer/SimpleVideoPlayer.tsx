@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react'
 import Hls from 'hls.js'
+import { X } from 'lucide-react'
 import styles from './SimpleVideoPlayer.module.css'
 import { usePlaybackPosition } from '@/lib/hooks/usePlaybackPosition'
 import { useNetworkResilience } from '@/lib/hooks/useNetworkResilience'
@@ -22,6 +23,7 @@ import { useVideoCore } from './hooks/useVideoCore'
 import EpisodesModal from './EpisodesModal'
 import PlayerOverlays from './PlayerOverlays'
 import PlayerControls from './PlayerControls'
+import { playerHeading } from './utils/playerHeading'
 
 // Types centralisés (source unique de vérité)
 import type {
@@ -327,6 +329,14 @@ export default function SimpleVideoPlayer({
     }
   }, [showSettingsMenu])
 
+  // Any key shows the controls again, like a mouse move: the keyboard and the
+  // TV remote see what they select. The key keeps its own effect.
+  useEffect(() => {
+    const revealControls = () => handleMouseMove()
+    document.addEventListener('keydown', revealControls)
+    return () => document.removeEventListener('keydown', revealControls)
+  }, [handleMouseMove])
+
   // Raccourcis clavier
   useKeyboardShortcuts({
     videoRef: videoRef as React.RefObject<HTMLVideoElement>,
@@ -364,17 +374,14 @@ export default function SimpleVideoPlayer({
       onMouseMove={handleMouseMove}
       onMouseLeave={() => !showSettingsMenu && setShowControls(false)}
     >
-      {/* Barre de titre */}
+      {/* Barre de titre : « Titre », ou « Série · S1 É3 · Titre » */}
       <div className={`${styles.titleBar} ${showControls ? styles.visible : ''}`}>
-        <button className={styles.closeButton} onClick={onClose}>
-          <svg viewBox="0 0 24 24">
-            <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
-          </svg>
-        </button>
         <div className={styles.titleInfo}>
-          <h2>{title}</h2>
-          {subtitle && <span>{subtitle}</span>}
+          <h2 className={styles.title}>{playerHeading(title, subtitle, mediaType)}</h2>
         </div>
+        <button type="button" className={styles.closeButton} onClick={onClose} aria-label="Fermer le lecteur">
+          <X size={22} strokeWidth={1.5} aria-hidden="true" />
+        </button>
       </div>
 
       {/* Vidéo */}

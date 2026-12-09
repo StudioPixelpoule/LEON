@@ -15,3 +15,14 @@ export function formatTime(time: number): string {
   }
   return `${minutes}:${seconds.toString().padStart(2, '0')}`
 }
+
+/**
+ * Time left before the end, after a minus sign (« −1:02:03 »). « 0:00 » while
+ * the duration is not known yet.
+ */
+export function formatRemaining(currentTime: number, duration: number): string {
+  if (!isFinite(duration) || duration <= 0) return '0:00'
+  const left = Math.max(0, duration - (isFinite(currentTime) ? currentTime : 0))
+  // U+2212 MINUS SIGN: as wide as the digits, unlike the hyphen
+  return `−${formatTime(left)}`
+}

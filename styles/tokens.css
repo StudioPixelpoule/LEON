@@ -45,6 +45,13 @@
   /* A picture's place while it is missing or loading: cast portrait, episode
      still, top of a sheet (mock-up) */
   --leon-placeholder: #161718;
+  /* Under the video player's controls and over its title: the page colour,
+     nearly opaque at the edge of the screen, clear towards the picture, so the
+     white text and icons read on any frame, light or dark */
+  --leon-player-scrim: linear-gradient(to top, rgba(8, 9, 10, 0.88) 0%,
+    rgba(8, 9, 10, 0.6) 45%, rgba(8, 9, 10, 0) 100%);
+  --leon-player-scrim-top: linear-gradient(to bottom, rgba(8, 9, 10, 0.8) 0%,
+    rgba(8, 9, 10, 0) 100%);
 
   /* Lines and shapes */
   --leon-hairline: 0.5px;
