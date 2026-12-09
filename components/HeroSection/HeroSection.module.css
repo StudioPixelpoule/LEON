@@ -80,7 +80,9 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  /* A long single word wraps instead of running off a phone screen */
+  /* Last resort only: useFitTitle shrinks the title (down to 36px) so that its
+     longest word fits; a word still too wide at 36px wraps instead of running
+     off a phone screen */
   overflow-wrap: break-word;
 }
 
