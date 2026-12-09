@@ -9,6 +9,8 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react'
 import type { PlayerPreferences, NextEpisodeInfo, AudioTrack } from '../types'
+// One length for the countdown and for the card's ring (NextEpisodeOverlay)
+import { NEXT_EPISODE_COUNTDOWN_SECONDS } from '../utils/nextEpisodeCard'
 
 interface UseNextEpisodeOptions {
   videoRef: React.RefObject<HTMLVideoElement | null>
@@ -54,7 +56,7 @@ export function useNextEpisode({
   getPreferences
 }: UseNextEpisodeOptions): UseNextEpisodeReturn {
   const [showUI, setShowUI] = useState(false)
-  const [countdown, setCountdown] = useState(5)
+  const [countdown, setCountdown] = useState(NEXT_EPISODE_COUNTDOWN_SECONDS)
   const [isCancelled, setIsCancelled] = useState(false)
 
   const timerRef = useRef<NodeJS.Timeout | null>(null)
@@ -79,7 +81,7 @@ export function useNextEpisode({
   useEffect(() => {
     setShowUI(false)
     setIsCancelled(false)
-    setCountdown(5)
+    setCountdown(NEXT_EPISODE_COUNTDOWN_SECONDS)
   }, [src])
 
   // Gestion de la fin de vidéo (passage direct si countdown pas affiché)
@@ -126,8 +128,8 @@ export function useNextEpisode({
 
     console.log('[PLAYER] Démarrage du compte à rebours 5s (style Netflix)')
 
-    let currentCount = 5
-    setCountdown(5)
+    let currentCount = NEXT_EPISODE_COUNTDOWN_SECONDS
+    setCountdown(NEXT_EPISODE_COUNTDOWN_SECONDS)
 
     timerRef.current = setInterval(() => {
       currentCount -= 1
@@ -206,7 +208,7 @@ export function useNextEpisode({
     if (!shouldShow && isCurrentlyShown) {
       console.log('[PLAYER] Masquage UI épisode suivant (recul)')
       setShowUI(false)
-      setCountdown(5)
+      setCountdown(NEXT_EPISODE_COUNTDOWN_SECONDS)
       if (timerRef.current) {
         clearInterval(timerRef.current)
         timerRef.current = null

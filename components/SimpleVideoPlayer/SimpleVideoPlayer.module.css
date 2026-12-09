@@ -587,19 +587,80 @@
   }
 }
 
-/* --- Next episode: a card at the bottom left --- */
+/*
+ * --- Next episode: a card at the bottom right ---
+ *
+ * « À SUIVRE DANS 5 » and the « Fermer » pill on one line, the card below:
+ * still (16:9, round white button ringed by the countdown), then the series,
+ * « S2 · É2 Titre » and the length. 40px from the edges of the video; moved
+ * up above the controls while they are on screen, so it never covers them.
+ * Full width with 16px margins on phones. Selected or hovered: the card's
+ * rule at 26 % and the white outline with its dark ring (.focusMark). No
+ * scale, no shadow.
+ */
 
 .nextEpisodeOverlay {
   position: absolute;
-  bottom: 136px;
-  left: 40px;
+  right: 40px;
+  bottom: 40px;
   z-index: 25;
   display: flex;
   flex-direction: column;
+  gap: 12px;
+  width: 520px;
+  max-width: calc(100% - 80px);
+  animation: fadeIn 300ms ease-out;
+  transition: transform 300ms ease;
+}
+
+/* Same distance as the controls' fade: they appear, the card makes room */
+.nextEpisodeLifted {
+  transform: translateY(-96px);
+}
+
+.nextEpisodeHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 16px;
-  width: 320px;
-  max-width: calc(100% - 32px);
-  padding: 16px;
+}
+
+/* « À SUIVRE DANS 5 »: the digit does not shake */
+.nextEpisodeCountdown {
+  margin: 0;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+/* « Fermer »: the outlined pill, 44px high, on the darker veil */
+.nextEpisodeClose {
+  composes: pillOutline from '../../styles/actions.module.css';
+  composes: focusMark;
+  flex-shrink: 0;
+  gap: 8px;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 18px 0 14px;
+  background: rgba(8, 9, 10, 0.6);
+  background: var(--leon-veil-strong);
+}
+
+/* The whole card is one button */
+.nextEpisodeCard {
+  composes: focusMark;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  margin: 0;
+  padding: 12px;
   border: 0.5px solid rgba(255, 255, 255, 0.12);
   border: var(--leon-hairline) solid var(--leon-rule-strong);
   border-radius: 10px;
@@ -608,22 +669,47 @@
   background: var(--leon-surface);
   color: #8a8f98;
   color: var(--leon-text);
-  animation: fadeIn 300ms ease-out;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease;
 }
 
-.nextEpisodeCard {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.nextEpisodeCard:hover,
+.nextEpisodeCard:focus {
+  border-color: rgba(255, 255, 255, 0.26);
+  border-color: var(--leon-stroke);
 }
 
-/* 16:9 still, outlined like the episode stills of the series sheet */
+/* Hover marks the card like the selection, even when it holds the selection
+   after a click (where .focusMark hides the mark) */
+.nextEpisodeCard:hover,
+.nextEpisodeCard:hover:focus:not(:focus-visible) {
+  outline: 2px solid #f7f8f8;
+  outline: 2px solid var(--leon-text-strong);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 7px rgba(8, 9, 10, 0.6);
+  box-shadow: 0 0 0 7px var(--leon-veil-strong);
+}
+
+.nextEpisodeCard:focus:not(:focus-visible):not(:hover) {
+  border-color: rgba(255, 255, 255, 0.12);
+  border-color: var(--leon-rule-strong);
+}
+
+/* 16:9 still with its 8 % rule; a dark place when the episode has none */
 .nextEpisodeThumbnail {
   position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 220px;
+  width: 220px;
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  border-radius: 10px;
-  border-radius: var(--leon-radius);
+  border-radius: 8px;
+  border-radius: var(--leon-radius-small);
   background: #161718;
   background: var(--leon-placeholder);
 }
@@ -639,51 +725,100 @@
   pointer-events: none;
 }
 
+/* Round white button (48px) inside the countdown's ring (64px) */
+.nextEpisodeMark {
+  position: relative;
+  z-index: 1;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+}
+
+.nextEpisodeRing {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.nextEpisodeRingTrack {
+  stroke: rgba(255, 255, 255, 0.26);
+  stroke: var(--leon-stroke);
+}
+
+/* One linear second per tick: the ring moves without jolts */
+.nextEpisodeRingFill {
+  stroke: #f7f8f8;
+  stroke: var(--leon-text-strong);
+  transition: stroke-dashoffset 1s linear;
+}
+
+.nextEpisodeDisc {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
+  background: #f7f8f8;
+  background: var(--leon-text-strong);
+}
+
+/* The bar after the rust triangle */
+.nextEpisodeBar {
+  fill: #08090a;
+  fill: var(--leon-bg);
+}
+
 .nextEpisodeInfo {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+  flex: 1;
   min-width: 0;
 }
 
-.nextEpisodeLabel {
-  font-size: 13px;
-  line-height: 20px;
-}
-
-.nextEpisodeTitle {
+.nextEpisodeSeries {
   overflow: hidden;
-  color: #f7f8f8;
-  color: var(--leon-text-strong);
-  font-weight: 510;
-  font-weight: var(--leon-weight-medium);
+  font-size: 14px;
+  line-height: 20px;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.nextEpisodeButtons {
-  display: flex;
-  gap: 12px;
+/* « S2 · É2 Titre », two lines at most */
+.nextEpisodeTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
+  letter-spacing: -0.012em;
+  overflow-wrap: break-word;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
-.nextEpisodePlay {
-  composes: pillLight from '../../styles/actions.module.css';
-  flex: 1;
-  padding: 0 16px;
-}
-
-.nextEpisodeCancel {
-  composes: pillOutline from '../../styles/actions.module.css';
-  flex: 1;
-  padding: 0 16px;
-}
-
-/* « Lecture dans 5 s »: the digits do not shake */
-.nextEpisodeCountdown {
-  margin: 0;
+.nextEpisodeRuntime {
   font-size: 13px;
   line-height: 20px;
-  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nextEpisodeOverlay {
+    animation: none;
+    transition: none;
+  }
+
+  .nextEpisodeRingFill {
+    transition: none;
+  }
 }
 
 @keyframes fadeIn {
@@ -863,16 +998,24 @@
     height: 72px;
   }
 
+  /* Full width with 16px margins, 520px at most, on the right */
   .nextEpisodeOverlay {
     right: 16px;
-    bottom: 112px;
+    bottom: 16px;
     left: 16px;
     width: auto;
-    max-width: none;
+    max-width: 520px;
+    margin-left: auto;
   }
 }
 
 @media (max-width: 599px) {
+  /* Smaller still: about 160px are left for the words on a 360px screen */
+  .nextEpisodeThumbnail {
+    flex-basis: 128px;
+    width: 128px;
+  }
+
   .settingsLabel {
     display: none;
   }
