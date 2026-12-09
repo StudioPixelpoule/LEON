@@ -1,0 +1,71 @@
+/*
+ * Indicator of the uploads, under the entries of the admin shell
+ * (TÉLÉVERSEMENT-2). Reads the tokens of adminTokens.module.css.
+ */
+
+.indicator {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: var(--admin-hairline) solid var(--admin-rule);
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--admin-radius-frame);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--admin-ink);
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.link:hover .text {
+  text-decoration: underline;
+  text-decoration-thickness: var(--admin-hairline);
+  text-underline-offset: 3px;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--admin-ink);
+  outline-offset: 2px;
+}
+
+/* Same square as the active entry: the signal marks what is under way */
+.marker {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  background: var(--admin-grey);
+}
+
+.marker[data-active='true'] {
+  background: var(--admin-signal);
+}
+
+.text {
+  min-width: 0;
+}
+
+.bar {
+  display: block;
+  height: 2px;
+  margin: 0 12px 4px 28px;
+  background: var(--admin-rule-strong);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--admin-ink);
+}
+
+@media (max-width: 799px) {
+  .indicator {
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+}
