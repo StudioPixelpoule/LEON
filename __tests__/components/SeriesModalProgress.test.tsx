@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The series sheet with its real progress hook, button and episodes list:
+ * The series sheet with its real progress hook, top (with the button) and episodes list:
  * which episode it offers, which episodes it marks as watched ("Vu"), and
  * that it shows what was just watched once the player closes.
  * Only the server (fetch), the player and the trailer are replaced.
@@ -38,10 +38,6 @@ vi.mock('@/components/SeriesModal/hooks/useSeriesTrailer', () => ({
     setTrailerEnded: vi.fn(),
     setTrailerMuted: vi.fn(),
   }),
-}))
-
-vi.mock('@/components/SeriesModal/SeriesHero', () => ({
-  SeriesHero: () => <div data-testid="series-sheet" />,
 }))
 
 function makeEpisode(season: number, number: number) {
@@ -97,7 +93,8 @@ function pick<T>(source: Record<string, T>, ids: string[]): Record<string, T> {
 
 async function openSheet() {
   render(<SeriesModal series={{ id: 'series-1', title: 'La Série' }} onClose={vi.fn()} />)
-  await screen.findByTestId('series-sheet')
+  // The sheet's title; the "Reprendre / Commencer" button sits under it (SeriesHero)
+  await screen.findByRole('heading', { level: 1, name: 'La Série' })
 }
 
 /** The "Reprendre / Commencer" button, e.g. "Commencer S1E2" */

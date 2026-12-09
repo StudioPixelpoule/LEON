@@ -1,8 +1,9 @@
 /**
  * FRONT-3: texts shared by the featured film and the poster cards.
+ * FRONT-4: the synopsis' first sentence, shared with the film and series sheets.
  */
 import { describe, it, expect } from 'vitest'
-import { formatEpisodeLabel, formatRating, formatRemaining } from '@/lib/media-format'
+import { formatEpisodeLabel, formatRating, formatRemaining, splitLeadSentence } from '@/lib/media-format'
 
 describe('formatRating', () => {
   it('keeps one decimal with a French comma', () => {
@@ -34,5 +35,17 @@ describe('formatRemaining', () => {
 describe('formatEpisodeLabel', () => {
   it('reads « Série, S1 É3 »', () => {
     expect(formatEpisodeLabel('La Série', 1, 3)).toBe('La Série, S1 É3')
+  })
+})
+
+describe('splitLeadSentence', () => {
+  it('splits after the first sentence', () => {
+    expect(splitLeadSentence('Paul rejoint les Fremen. Il doit choisir.')).toEqual(['Paul rejoint les Fremen.', 'Il doit choisir.'])
+    expect(splitLeadSentence('Qui est-il ? Personne ne le sait…')).toEqual(['Qui est-il ?', 'Personne ne le sait…'])
+  })
+
+  it('keeps a single sentence whole', () => {
+    expect(splitLeadSentence('Une seule phrase.')).toEqual(['Une seule phrase.', ''])
+    expect(splitLeadSentence('Sans point final')).toEqual(['Sans point final', ''])
   })
 })

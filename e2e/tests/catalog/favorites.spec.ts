@@ -1,6 +1,8 @@
 /**
  * Tests E2E : Favoris (Ma Liste)
- * Le FavoriteButton utilise aria-label="Ajouter aux favoris" / "Retirer des favoris"
+ * In a film sheet, the FavoriteButton is the « Ma liste » pill: aria-pressed
+ * tells whether the film is in the list, aria-disabled while the list updates
+ * (FRONT-4; it was a heart labelled « Ajouter aux / Retirer des favoris »).
  *
  * The test toggles a movie twice and checks the button label and the "Ma liste"
  * page after each toggle, so the test account ends as it started, whether the
@@ -11,8 +13,6 @@
 import { test, expect, type Page, type Response } from '@playwright/test'
 
 const RESERVED_MEDIA_ID = process.env.TEST_MEDIA_ID || ''
-const ADD_LABEL = 'Ajouter aux favoris'
-const REMOVE_LABEL = 'Retirer des favoris'
 
 /** Ma liste (favorites tab, the default) shows the movie or not, once loaded */
 async function expectInMyList(list: Page, title: string, present: boolean) {
@@ -56,23 +56,23 @@ test.describe('Favoris', () => {
     expect(mediaId).not.toBe(RESERVED_MEDIA_ID)
     const wasFavorite = ((await checkResponse.json()) as { isFavorite: boolean }).isFavorite
 
-    const favoriteBtn = page.getByRole('button', { name: /^(Ajouter aux|Retirer des) favoris$/ })
-    await expect(favoriteBtn).toBeEnabled({ timeout: 10_000 })
-    await expect(favoriteBtn).toHaveAccessibleName(wasFavorite ? REMOVE_LABEL : ADD_LABEL)
+    const favoriteBtn = page.getByRole('dialog').getByRole('button', { name: 'Ma liste', exact: true })
+    await expect(favoriteBtn).toHaveAttribute('aria-disabled', 'false', { timeout: 10_000 })
+    await expect(favoriteBtn).toHaveAttribute('aria-pressed', String(wasFavorite))
 
     // Second page of the same session: the modal stays open on the first one
     const list = await page.context().newPage()
     try {
       // First toggle: add (or remove, if the movie already was a favorite)
       await favoriteBtn.click()
-      await expect(favoriteBtn).toHaveAccessibleName(wasFavorite ? ADD_LABEL : REMOVE_LABEL, { timeout: 10_000 })
-      await expect(favoriteBtn).toBeEnabled()
+      await expect(favoriteBtn).toHaveAttribute('aria-pressed', String(!wasFavorite), { timeout: 10_000 })
+      await expect(favoriteBtn).toHaveAttribute('aria-disabled', 'false')
       await expectInMyList(list, title, !wasFavorite)
 
       // Second toggle: back to the starting state
       await favoriteBtn.click()
-      await expect(favoriteBtn).toHaveAccessibleName(wasFavorite ? REMOVE_LABEL : ADD_LABEL, { timeout: 10_000 })
-      await expect(favoriteBtn).toBeEnabled()
+      await expect(favoriteBtn).toHaveAttribute('aria-pressed', String(wasFavorite), { timeout: 10_000 })
+      await expect(favoriteBtn).toHaveAttribute('aria-disabled', 'false')
       await expectInMyList(list, title, wasFavorite)
     } finally {
       await list.close()

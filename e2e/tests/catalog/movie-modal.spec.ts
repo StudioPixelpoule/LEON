@@ -58,8 +58,8 @@ test.describe('Modal Film', () => {
     const modalTitle = page.locator('[class*="modal" i] h1').first()
     await expect(modalTitle).toBeVisible({ timeout: 10_000 })
 
-    // Fermer via le bouton close (× pour MovieModal, ✕ pour SeriesModal)
-    const closeButton = page.getByRole('button', { name: /^[×✕✖]$/ }).first()
+    // Round button with a cross, named « Fermer » (FRONT-4)
+    const closeButton = page.getByRole('dialog').getByRole('button', { name: 'Fermer', exact: true })
     await expect(closeButton).toBeVisible()
     await closeButton.click()
 
