@@ -1,0 +1,71 @@
+/*
+ * StatusPage (FRONT-6): page not found and page error. The page's black, the
+ * content centred, the side margin of the catalogue pages.
+ *
+ * Values that matter on screen are declared twice, a literal first, for TV
+ * browsers that do not read CSS variables (same rule as styles/globals.css).
+ */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 48px 64px;
+  padding: 48px var(--leon-page-margin);
+  background: #08090a;
+  background: var(--leon-bg);
+  text-align: center;
+}
+
+/*
+ * The large word: Archivo Expanded 900 in capitals, on one line, never cut
+ * (rule of the featured title, FRONT-3). Its size is the smaller of 96px and
+ * the room between the page margins divided by the word's own width in em
+ * (--status-word-em, set by the component), so it always fits whole.
+ */
+.word {
+  --status-word-em: 10;
+  margin: 0 0 24px;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-family: 'Arial Black', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-size: min(96px, calc((100vw - 2 * var(--leon-page-margin)) / var(--status-word-em)));
+  font-weight: 900;
+  font-weight: var(--leon-weight-display);
+  letter-spacing: 0;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sentence {
+  max-width: 480px;
+  margin: 0 0 32px;
+  color: #8a8f98;
+  color: var(--leon-text);
+  font-size: 17px;
+  line-height: 26px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* The pills of the page, as links or buttons */
+.pillLight {
+  composes: pillLight from '../../styles/actions.module.css';
+  text-decoration: none;
+}
+
+.pillOutline {
+  composes: pillOutline from '../../styles/actions.module.css';
+  text-decoration: none;
+}

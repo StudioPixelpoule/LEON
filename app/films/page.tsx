@@ -28,7 +28,8 @@ export default function FilmsPage() {
   const [autoPlay, setAutoPlay] = useState(false) // Pour lancer la lecture directement
   const [heroMovie, setHeroMovie] = useState<GroupedMedia | null>(null)
   const [heroTrailerKey, setHeroTrailerKey] = useState<string | null>(null) // 🎬 Trailer YouTube
-  const [refreshKey, setRefreshKey] = useState(0) // Pour forcer le re-render
+  // Bumped when a sheet closes or « Continuer le visionnage » asks: reloads that row and Ma liste
+  const [refreshKey, setRefreshKey] = useState(0)
   const [searchQuery, setSearchQuery] = useState('')
   const [filteredMovies, setFilteredMovies] = useState<GroupedMedia[]>([])
   
@@ -331,15 +332,6 @@ export default function FilmsPage() {
                 refreshKey={refreshKey}
               />
               
-              {/* Bouton refresh discret */}
-              <button 
-                onClick={() => setRefreshKey(k => k + 1)}
-                className={styles.refreshButton}
-                title="Recharger et mélanger les films"
-              >
-                ↻
-              </button>
-            
             <div className={styles.rows}>
             {/* Carrousel: À découvrir (aléatoire) */}
             <RandomMoviesRow 

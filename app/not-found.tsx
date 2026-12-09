@@ -1,37 +1,23 @@
 /**
- * Page 404 minimaliste
+ * Page not found (404), FRONT-6.
  */
 
 import Link from 'next/link'
+import StatusPage from '@/components/StatusPage/StatusPage'
+import styles from '@/components/StatusPage/StatusPage.module.css'
 
 export default function NotFound() {
   return (
-    <div className="container" style={{ 
-      display: 'flex', 
-      flexDirection: 'column',
-      alignItems: 'center', 
-      justifyContent: 'center',
-      minHeight: '100vh',
-      textAlign: 'center'
-    }}>
-      <h1 style={{ 
-        fontSize: 'var(--font-size-3xl)', 
-        marginBottom: 'var(--spacing-md)',
-        fontWeight: 'var(--font-weight-bold)'
-      }}>
-        404
-      </h1>
-      <p style={{ 
-        fontSize: 'var(--font-size-lg)',
-        color: 'var(--color-gray-500)',
-        marginBottom: 'var(--spacing-xl)'
-      }}>
-        Page introuvable
-      </p>
-      <Link href="/" className="primaryButton">
-        Retour à l&apos;accueil
+    // « INTROUVABLE » measures 9.62em in Archivo Expanded (Chrome); 9.9 leaves
+    // room for the fallback font shown while Archivo loads
+    <StatusPage
+      word="Introuvable"
+      wordWidthEm={9.9}
+      sentence="Cette page n’existe pas, ou plus."
+    >
+      <Link href="/films" className={styles.pillLight}>
+        Retour aux films
       </Link>
-    </div>
+    </StatusPage>
   )
 }
-

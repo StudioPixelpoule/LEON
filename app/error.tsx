@@ -1,11 +1,15 @@
 /**
- * Page d'erreur globale minimaliste
+ * Page error: shown in place of a page that failed while rendering, inside
+ * the root layout (FRONT-6). The error itself goes to Sentry, never on screen.
  */
 
 'use client'
 
 import { useEffect } from 'react'
+import Link from 'next/link'
 import * as Sentry from '@sentry/nextjs'
+import StatusPage from '@/components/StatusPage/StatusPage'
+import styles from '@/components/StatusPage/StatusPage.module.css'
 
 export default function Error({
   error,
@@ -16,40 +20,23 @@ export default function Error({
 }) {
   useEffect(() => {
     Sentry.captureException(error)
-    console.error('[ERROR] Erreur globale:', error)
+    console.error('[ERROR] Erreur de page:', error)
   }, [error])
 
   return (
-    <div className="container" style={{ 
-      display: 'flex', 
-      flexDirection: 'column',
-      alignItems: 'center', 
-      justifyContent: 'center',
-      minHeight: '100vh',
-      textAlign: 'center'
-    }}>
-      <h1 style={{ 
-        fontSize: 'var(--font-size-2xl)', 
-        marginBottom: 'var(--spacing-md)',
-        fontWeight: 'var(--font-weight-bold)'
-      }}>
-        Une erreur est survenue
-      </h1>
-      <p style={{ 
-        fontSize: 'var(--font-size-base)',
-        color: 'var(--color-gray-500)',
-        marginBottom: 'var(--spacing-xl)',
-        maxWidth: '600px'
-      }}>
-        {error.message || 'Erreur inattendue'}
-      </p>
-      <button onClick={reset} className="primaryButton">
+    // « OUPS » measures 3.74em in Archivo Expanded (Chrome); 3.9 leaves room
+    // for the fallback font shown while Archivo loads
+    <StatusPage
+      word="Oups"
+      wordWidthEm={3.9}
+      sentence="Cette page n’a pas pu s’afficher. L’erreur a été signalée."
+    >
+      <button type="button" onClick={reset} className={styles.pillLight}>
         Réessayer
       </button>
-    </div>
+      <Link href="/films" className={styles.pillOutline}>
+        Retour aux films
+      </Link>
+    </StatusPage>
   )
 }
-
-
-
-

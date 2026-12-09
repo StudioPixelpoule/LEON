@@ -1,27 +1,39 @@
 /**
- * Page Ma Liste - Favoris et En cours de l'utilisateur
- * Utilise le hook partagé useContinueWatching pour la section "En cours"
+ * Page Ma liste - the user's favourite films and the films in progress.
+ * Same poster cards as the rows (PosterCard, FRONT-3), in a grid with the
+ * page margin of Films and Séries (FRONT-6). Films only (decision of Lionel).
+ * The films in progress come from the shared hook useContinueWatching.
  */
 
 'use client'
 
 import { useState, useEffect } from 'react'
-import TmdbImage from '@/components/TmdbImage/TmdbImage'
-import { IMAGE_SIZES } from '@/lib/images/image-sizes'
+import Link from 'next/link'
+import { X } from 'lucide-react'
 import Header from '@/components/Header/Header'
+import PosterCard from '@/components/PosterCard/PosterCard'
 import MovieModal from '@/components/MovieModal/MovieModalWithTV'
 import { useAuth } from '@/contexts/AuthContext'
 import { useContinueWatching } from '@/lib/hooks/useContinueWatching'
+import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
 import styles from './ma-liste.module.css'
 import { sessionFetch } from '@/lib/session-client'
+
+type Tab = 'favorites' | 'in-progress'
+
+/** Progress of a film in progress, when the list item carries it */
+function progressOf(movie: GroupedMedia): number | null {
+  const percent = (movie as { progress_percent?: number }).progress_percent
+  return typeof percent === 'number' && percent > 0 ? percent : null
+}
 
 export default function MaListePage() {
   const { user } = useAuth()
   const [favorites, setFavorites] = useState<GroupedMedia[]>([])
   const [favLoading, setFavLoading] = useState(true)
   const [selectedMovie, setSelectedMovie] = useState<GroupedMedia | null>(null)
-  const [activeTab, setActiveTab] = useState<'favorites' | 'in-progress'>('favorites')
+  const [activeTab, setActiveTab] = useState<Tab>('favorites')
 
   // Hook partagé pour les médias en cours
   const {
@@ -49,15 +61,13 @@ export default function MaListePage() {
         setFavorites(favData.favorites || [])
       }
     } catch (error) {
-      console.error('Erreur chargement favoris:', error)
+      console.error('[API] Erreur chargement favoris:', error)
     } finally {
       setFavLoading(false)
     }
   }
 
-  async function handleRemoveFavorite(mediaId: string, e: React.MouseEvent) {
-    e.stopPropagation()
-
+  async function handleRemoveFavorite(mediaId: string) {
     // Optimistic update
     setFavorites(prev => prev.filter(m => m.id !== mediaId))
 
@@ -66,132 +76,89 @@ export default function MaListePage() {
         method: 'DELETE'
       })
     } catch (error) {
-      console.error('Erreur suppression favori:', error)
+      console.error('[API] Erreur suppression favori:', error)
       loadFavorites()
     }
-  }
-
-  async function handleRemoveProgress(mediaId: string, e: React.MouseEvent) {
-    e.stopPropagation()
-    await removeProgress(mediaId)
   }
 
   const loading = activeTab === 'favorites' ? favLoading : progressLoading
   const currentList = activeTab === 'favorites' ? favorites : inProgress
   const emptyMessage = activeTab === 'favorites'
-    ? "Vous n'avez pas encore de favoris. Cliquez sur le coeur d'un film pour l'ajouter."
-    : "Aucun film en cours. Commencez a regarder un film pour le voir ici."
+    ? 'Aucun film dans votre liste. Ajoutez-en depuis la fiche d’un film, avec « Ma liste ».'
+    : 'Aucun film en cours.'
 
-  if (loading) {
-    return (
-      <>
-        <Header />
-        <main className={styles.main}>
-          <div className={styles.loading}>
-            <div className={styles.spinner}></div>
-            <p>Chargement de votre liste...</p>
-          </div>
-        </main>
-      </>
-    )
-  }
+  const tabs: { id: Tab; label: string; count: number }[] = [
+    { id: 'favorites', label: 'Favoris', count: favorites.length },
+    { id: 'in-progress', label: 'En cours', count: inProgress.length },
+  ]
 
   return (
     <>
       <Header />
       <main className={styles.main}>
-        <div className={styles.header}>
-          <h1 className={styles.title}>Ma liste</h1>
+        <h1 className={styles.title}>Ma liste</h1>
 
-          {/* Onglets */}
-          <div className={styles.tabs}>
+        <div className={styles.tabs} role="group" aria-label="Contenu de la liste">
+          {tabs.map(tab => (
             <button
-              className={`${styles.tab} ${activeTab === 'favorites' ? styles.tabActive : ''}`}
-              onClick={() => setActiveTab('favorites')}
+              key={tab.id}
+              type="button"
+              className={styles.tab}
+              onClick={() => setActiveTab(tab.id)}
+              aria-pressed={activeTab === tab.id}
             >
-              Favoris
-              {favorites.length > 0 && (
-                <span className={styles.badge}>{favorites.length}</span>
-              )}
+              {tab.label}
+              {tab.count > 0 && <span className={styles.count}>{tab.count}</span>}
             </button>
-            <button
-              className={`${styles.tab} ${activeTab === 'in-progress' ? styles.tabActive : ''}`}
-              onClick={() => setActiveTab('in-progress')}
-            >
-              En cours
-              {inProgress.length > 0 && (
-                <span className={styles.badge}>{inProgress.length}</span>
-              )}
-            </button>
-          </div>
+          ))}
         </div>
 
-        {currentList.length === 0 ? (
+        {loading ? (
+          <div className={styles.loading} role="status" aria-label="Chargement de votre liste">
+            <span className={styles.spinner} aria-hidden="true" />
+          </div>
+        ) : currentList.length === 0 ? (
           <div className={styles.empty}>
-            <p>{emptyMessage}</p>
+            <p className={styles.emptyText}>{emptyMessage}</p>
+            <Link href="/films" className={styles.emptyPill}>
+              Voir les films
+            </Link>
           </div>
         ) : (
-          <div className={styles.grid}>
-            {currentList.map((movie) => (
-              <div
-                key={movie.id}
-                className={styles.card}
-                onClick={() => setSelectedMovie(movie)}
-              >
-                {/* Bouton supprimer */}
-                <button
-                  className={styles.removeBtn}
-                  onClick={(e) => activeTab === 'favorites'
-                    ? handleRemoveFavorite(movie.id, e)
-                    : handleRemoveProgress(movie.id, e)
-                  }
-                  title="Retirer de la liste"
-                >
-                  x
-                </button>
-
-                <div className={styles.posterContainer}>
-                  <TmdbImage
-                    src={movie.poster_url || '/placeholder-poster.svg'}
-                    kind="poster"
+          <ul className={styles.grid}>
+            {currentList.map((movie) => {
+              const progress = activeTab === 'in-progress' ? progressOf(movie) : null
+              return (
+                <li key={movie.id} className={styles.cell}>
+                  <PosterCard
+                    item={movie}
+                    onSelect={setSelectedMovie}
                     sizes={IMAGE_SIZES.myListPoster}
-                    alt={movie.title}
-                    width={240}
-                    height={360}
-                    className={styles.poster}
+                    layout="grid"
                   />
 
-                  {/* Barre de progression pour les medias en cours */}
-                  {activeTab === 'in-progress' && 'progress_percent' in movie && (movie as { progress_percent?: number }).progress_percent && (
-                    <div className={styles.progressBar}>
-                      <div
-                        className={styles.progressFill}
-                        style={{ width: `${(movie as { progress_percent?: number }).progress_percent}%` }}
-                      />
+                  {/* Over the poster, as on the « Continuer le visionnage » cards */}
+                  {progress !== null && (
+                    <div className={styles.progressBar} aria-hidden="true">
+                      <div className={styles.progressFill} style={{ width: `${progress}%` }} />
                     </div>
                   )}
-                </div>
-
-                <div className={styles.cardInfo}>
-                  <h3 className={styles.cardTitle}>{movie.title}</h3>
-                  <div className={styles.cardMeta}>
-                    {movie.year && <span>{movie.year}</span>}
-                    {movie.formatted_runtime && (
-                      <>
-                        <span>·</span>
-                        <span>{movie.formatted_runtime}</span>
-                      </>
-                    )}
-                  </div>
-                  {activeTab === 'in-progress' && 'progress_percent' in movie && (movie as { progress_percent?: number }).progress_percent && (
-                    <div className={styles.cardProgress}>
-                      {(movie as { progress_percent?: number }).progress_percent}% regarde
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+                  <button
+                    type="button"
+                    className={styles.removeBtn}
+                    onClick={() => activeTab === 'favorites'
+                      ? handleRemoveFavorite(movie.id)
+                      : removeProgress(movie.id)
+                    }
+                    title="Retirer de la liste"
+                    aria-label={`Retirer ${movie.title} de la liste`}
+                  >
+                    <X size={18} strokeWidth={1.5} aria-hidden="true" />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
         )}
 
         {selectedMovie && (

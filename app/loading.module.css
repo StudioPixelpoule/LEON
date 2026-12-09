@@ -1,0 +1,38 @@
+/*
+ * Page loading (FRONT-6): a 24px ring, white on a faint track, on the page's
+ * black. Literal first, then the token, for TV browsers without variables.
+ */
+
+.page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #08090a;
+  background: var(--leon-bg);
+}
+
+.spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  border: 2px solid var(--leon-rule-strong);
+  border-top-color: #f7f8f8;
+  border-top-color: var(--leon-text-strong);
+  border-radius: 50%;
+  animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* No motion asked: the ring stays still, still visible */
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}

@@ -8,6 +8,7 @@ import {
   isPasswordLinkType,
   validateNewPassword,
 } from '@/lib/password-rules'
+import AuthCard from '../login/AuthCard'
 import styles from '../login/login.module.css'
 
 interface ChoosePasswordFormProps {
@@ -15,13 +16,23 @@ interface ChoosePasswordFormProps {
   type: string
 }
 
+/** The field an error message is shown under */
+type ErrorField = 'password' | 'confirmation'
+
+interface FieldError {
+  field: ErrorField
+  message: string
+}
+
 const INVALID_LINK_MESSAGE =
   'Ce lien a expiré, a déjà été utilisé ou n\'est pas valide. Demandez un nouveau lien.'
 
 // Answers of the route after which the link can no longer be used. Every other
 // refusal ("compromised_password" included) leaves the link intact: the message
-// is shown above the form, which stays usable.
+// is shown under the password field, and the form stays usable.
 const DEAD_LINK_CODES = ['invalid_link', 'password_refused']
+
+const ERROR_ID = 'choose-password-error'
 
 export default function ChoosePasswordForm({ tokenHash, type }: ChoosePasswordFormProps) {
   // Kept in state: the address bar is cleaned right after the first render
@@ -29,7 +40,7 @@ export default function ChoosePasswordForm({ tokenHash, type }: ChoosePasswordFo
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [visible, setVisible] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<FieldError | null>(null)
   const [linkError, setLinkError] = useState<string | null>(
     link.tokenHash && isPasswordLinkType(link.type) ? null : INVALID_LINK_MESSAGE
   )
@@ -49,7 +60,11 @@ export default function ChoosePasswordForm({ tokenHash, type }: ChoosePasswordFo
 
     const passwordError = validateNewPassword(password, confirmation)
     if (passwordError) {
-      setError(passwordError)
+      // Checked against itself, the password alone passes unless it is the
+      // culprit (length): otherwise only the confirmation can be wrong
+      const field: ErrorField =
+        validateNewPassword(password, password) ? 'password' : 'confirmation'
+      setError({ field, message: passwordError })
       return
     }
 
@@ -72,96 +87,97 @@ export default function ChoosePasswordForm({ tokenHash, type }: ChoosePasswordFo
       if (body?.code && DEAD_LINK_CODES.includes(body.code)) {
         setLinkError(message)
       } else {
-        setError(message)
+        setError({ field: 'password', message })
       }
     } catch {
-      setError('Connexion impossible. Vérifiez votre réseau, puis réessayez.')
+      setError({ field: 'password', message: 'Connexion impossible. Vérifiez votre réseau, puis réessayez.' })
     }
     setLoading(false)
   }
 
+  /** The error under a field, when it concerns that field */
+  const errorFor = (field: ErrorField) =>
+    error?.field === field ? (
+      <p id={ERROR_ID} className={styles.error} role="alert">
+        {error.message}
+      </p>
+    ) : null
+
   return (
-    <div className={styles.container}>
-      <main className={styles.card}>
-        <div className={styles.logo}>
-          <span className={styles.logoText}>LEON</span>
-          <span className={styles.logoDot}></span>
-        </div>
-
-        <h1 className={styles.title}>Choisissez votre mot de passe</h1>
-
-        {linkError ? (
-          <div className={styles.form}>
-            <div className={styles.error} role="alert">
-              {linkError}
-            </div>
-            <Link href="/mot-de-passe-oublie" className={styles.buttonLink}>
-              Mot de passe oublié
-            </Link>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className={styles.form} noValidate>
-            {error && (
-              <div className={styles.error} role="alert">
-                {error}
-              </div>
-            )}
-
-            <div className={styles.inputGroup}>
-              <label htmlFor="password" className={styles.label}>Mot de passe</label>
-              <input
-                id="password"
-                type={visible ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={styles.input}
-                required
-                minLength={PASSWORD_MIN_LENGTH}
-                maxLength={PASSWORD_MAX_LENGTH}
-                autoComplete="new-password"
-                aria-describedby="password-hint"
-                autoFocus
-              />
-              <p id="password-hint" className={styles.hint}>
-                {PASSWORD_MIN_LENGTH} caractères au minimum.
-              </p>
-            </div>
-
-            <div className={styles.inputGroup}>
-              <label htmlFor="confirmation" className={styles.label}>Confirmez le mot de passe</label>
-              <input
-                id="confirmation"
-                type={visible ? 'text' : 'password'}
-                value={confirmation}
-                onChange={(e) => setConfirmation(e.target.value)}
-                className={styles.input}
-                required
-                maxLength={PASSWORD_MAX_LENGTH}
-                autoComplete="new-password"
-              />
-            </div>
-
-            <button
-              type="button"
-              className={styles.toggle}
-              onClick={() => setVisible((current) => !current)}
-              aria-pressed={visible}
-            >
-              {visible ? 'Masquer les mots de passe' : 'Afficher les mots de passe'}
-            </button>
-
-            <button type="submit" className={styles.button} disabled={loading}>
-              {loading ? 'Enregistrement...' : 'Enregistrer et entrer'}
-            </button>
-          </form>
-        )}
-
-        <div className={styles.footer}>
-          <Link href="/login" className={styles.link}>
-            Retour à la connexion
+    <AuthCard
+      title="Choisissez votre mot de passe"
+      footer={
+        <Link href="/login" className={styles.link}>
+          Retour à la connexion
+        </Link>
+      }
+    >
+      {linkError ? (
+        <div className={styles.form}>
+          <p className={styles.error} role="alert">
+            {linkError}
+          </p>
+          <Link href="/mot-de-passe-oublie" className={styles.buttonLink}>
+            Mot de passe oublié
           </Link>
         </div>
-      </main>
-    </div>
+      ) : (
+        <form onSubmit={handleSubmit} className={styles.form} noValidate>
+          <div className={styles.field}>
+            <label htmlFor="password" className={styles.label}>Mot de passe</label>
+            <input
+              id="password"
+              type={visible ? 'text' : 'password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className={styles.input}
+              required
+              minLength={PASSWORD_MIN_LENGTH}
+              maxLength={PASSWORD_MAX_LENGTH}
+              autoComplete="new-password"
+              aria-invalid={error?.field === 'password' ? true : undefined}
+              aria-describedby={
+                error?.field === 'password' ? `password-hint ${ERROR_ID}` : 'password-hint'
+              }
+              autoFocus
+            />
+            <p id="password-hint" className={styles.text}>
+              {PASSWORD_MIN_LENGTH} caractères au minimum.
+            </p>
+            {errorFor('password')}
+          </div>
+
+          <div className={styles.field}>
+            <label htmlFor="confirmation" className={styles.label}>Confirmez le mot de passe</label>
+            <input
+              id="confirmation"
+              type={visible ? 'text' : 'password'}
+              value={confirmation}
+              onChange={(e) => setConfirmation(e.target.value)}
+              className={styles.input}
+              required
+              maxLength={PASSWORD_MAX_LENGTH}
+              autoComplete="new-password"
+              aria-invalid={error?.field === 'confirmation' ? true : undefined}
+              aria-describedby={error?.field === 'confirmation' ? ERROR_ID : undefined}
+            />
+            {errorFor('confirmation')}
+          </div>
+
+          <button
+            type="button"
+            className={styles.toggle}
+            onClick={() => setVisible((current) => !current)}
+            aria-pressed={visible}
+          >
+            {visible ? 'Masquer les mots de passe' : 'Afficher les mots de passe'}
+          </button>
+
+          <button type="submit" className={styles.button} disabled={loading}>
+            {loading ? 'Enregistrement...' : 'Enregistrer et entrer'}
+          </button>
+        </form>
+      )}
+    </AuthCard>
   )
 }

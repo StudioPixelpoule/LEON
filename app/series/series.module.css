@@ -16,24 +16,6 @@
   background: var(--leon-bg);
 }
 
-.header {
-  text-align: center;
-  margin-bottom: var(--spacing-xl);
-  color: var(--color-white);
-}
-
-.header h1 {
-  font-size: var(--font-size-4xl);
-  font-weight: var(--font-weight-bold);
-  margin-bottom: var(--spacing-sm);
-}
-
-.header p {
-  font-size: var(--font-size-base);
-  color: rgba(255, 255, 255, 0.7);
-}
-
-
 .rows {
   position: relative;
 }
@@ -95,11 +77,3 @@
   font-size: var(--font-size-lg);
   color: var(--color-gray-400);
 }
-
-/* Mobile */
-@media (max-width: 768px) {
-  .header h1 {
-    font-size: var(--font-size-3xl);
-  }
-}
-
