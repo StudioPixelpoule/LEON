@@ -5,11 +5,18 @@
  * Médiathèque (TÉLÉVERSEMENT-2).
  *
  * 1. Choice of the files: several at once, from the chooser or dropped on
- *    the panel.
+ *    the panel; or a whole folder, dropped or chosen with « Choisir un
+ *    dossier », read down to its sub-folders, its videos only
+ *    (lib/uploads/folder.ts, TÉLÉVERSEMENT-3).
  * 2. Preparation, before anything is sent (lib/uploads/prepare.ts): film or
  *    episode from the « SxxEyy » mark, series and season of an episode, name
  *    on the NAS, all editable, checked as they are typed with the server's
- *    own rules; where the file will arrive. « Envoyer » puts them in the queue.
+ *    own rules; where the file will arrive. Files found in a folder take the
+ *    season and the series of their path when their name has no mark. The
+ *    lines are kept in order (series, season, episode) and, from two episodes
+ *    on, « Pour tous les épisodes » sets one series and one season on all of
+ *    them (lib/uploads/batch.ts). « Envoyer » puts them in the queue, in that
+ *    order.
  * 3. The queue (lib/uploads/queue.ts, held by the admin page through
  *    UploadProvider, so that it goes on when another entry is shown): one
  *    file at a time, with its progress, speed, time left and state; « Pause »,
@@ -30,6 +37,16 @@ import { useAdminDialog, type AdminDialogProps } from '@/components/admin/hooks/
 import { ADMIN_SECTIONS, adminHref, sectionLocation } from '@/lib/admin-navigation'
 import { sessionFetch } from '@/lib/session-client'
 import {
+  EPISODES_SETTING_FROM,
+  applyToEpisodes,
+  episodeCount,
+  refreshSeries,
+  settingProblems,
+  sortDrafts,
+  type EpisodesSetting,
+} from '@/lib/uploads/batch'
+import { folderLabel, ignoredText, readChosenFolder, readDrop, type PickedContent } from '@/lib/uploads/folder'
+import {
   UPLOAD_ACCEPT,
   destinationOf,
   destinationOfView,
@@ -40,6 +57,7 @@ import {
   prepareDraft,
   resumeProblem,
   targetOf,
+  type SeriesChoice,
   type SeriesDestination,
   type UploadDraft,
   type UploadView,
@@ -127,33 +145,59 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
   // ─── Preparation ──────────────────────────────────────────────────────
 
   const [drafts, setDrafts] = useState<UploadDraft[]>([])
-  /** Drafts whose series was chosen by hand: the list of folders arriving later leaves them alone */
-  const seriesChosen = useRef(new Set<string>())
   const draftCount = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
+  const folderInput = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
+  /** A dropped folder being read */
+  const [reading, setReading] = useState(false)
+  /** What the last folder held: videos added, files ignored, or why it could not be read */
+  const [folderNote, setFolderNote] = useState<string | null>(null)
 
-  // The folders arrived after files were chosen: their closest series is looked for again
+  // React has no prop for it: the folder chooser lists every file of the folder chosen
+  useEffect(() => {
+    folderInput.current?.setAttribute('webkitdirectory', '')
+  }, [])
+
+  // The folders arrived after files were chosen: their closest series is looked for again, except where chosen by hand
   useEffect(() => {
     if (destinationsState !== 'ready') return
-    setDrafts((current) => current.map((draft) => (
-      seriesChosen.current.has(draft.key) ? draft : { ...draft, series: prepareDraft(draft.key, draft.file, destinations).series }
-    )))
+    setDrafts((current) => refreshSeries(current, destinations))
   }, [destinations, destinationsState])
 
-  function addFiles(files: readonly File[]) {
+  /** Files to prepare, with their path inside the folder they came from; the lines stay in order */
+  function addFiles(files: ReadonlyArray<{ file: File; relativePath?: string }>) {
     if (files.length === 0) return
-    const added = files.map((file) => {
+    const added = files.map(({ file, relativePath }) => {
       draftCount.current += 1
-      return prepareDraft(`draft-${draftCount.current}`, file, destinations)
+      return prepareDraft(`draft-${draftCount.current}`, file, destinations, relativePath)
     })
-    setDrafts((current) => [...current, ...added])
+    setDrafts((current) => sortDrafts([...current, ...added]))
+  }
+
+  /** What a drop or a chosen folder held: loose files as before, the videos of the folders, and what was left aside */
+  function addContent(content: PickedContent<File>) {
+    addFiles([...content.loose.map((file) => ({ file })), ...content.videos])
+    if (content.folders === 0) {
+      setFolderNote(null)
+      return
+    }
+    const found = content.videos.length === 0
+      ? 'Aucune vidéo dans ce dossier.'
+      : content.videos.length === 1 ? '1 vidéo ajoutée.' : `${content.videos.length} vidéos ajoutées.`
+    setFolderNote([found, ignoredText(content.ignored)].filter(Boolean).join(' '))
   }
 
   function onChoose(event: ChangeEvent<HTMLInputElement>) {
-    addFiles(Array.from(event.target.files ?? []))
+    addFiles(Array.from(event.target.files ?? []).map((file) => ({ file })))
     // The same file can be chosen again later
     event.target.value = ''
+  }
+
+  function onChooseFolder(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ''
+    if (files.length > 0) addContent(readChosenFolder(files))
   }
 
   function hasFiles(event: DragEvent<HTMLElement>): boolean {
@@ -177,7 +221,20 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
     if (!hasFiles(event)) return
     event.preventDefault()
     setDragging(false)
-    addFiles(Array.from(event.dataTransfer.files))
+    // The entries are taken now, while the drop runs; the folders are read after
+    const content = readDrop(event.dataTransfer)
+    setReading(true)
+    content
+      .then((read) => {
+        if (mounted.current) addContent(read)
+      })
+      .catch((error: unknown) => {
+        console.warn('[UPLOAD] Dropped folder unreadable:', error)
+        if (mounted.current) setFolderNote('Ce dossier n\'a pas pu être lu entièrement : rien n\'en a été ajouté. Réessayez, ou choisissez-le avec « Choisir un dossier ».')
+      })
+      .finally(() => {
+        if (mounted.current) setReading(false)
+      })
   }
 
   function changeDraft(key: string, change: Partial<UploadDraft>) {
@@ -185,8 +242,12 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
   }
 
   function removeDraft(key: string) {
-    seriesChosen.current.delete(key)
     setDrafts((current) => current.filter((draft) => draft.key !== key))
+  }
+
+  /** « Pour tous les épisodes »: every episode gets the series and the season, the lines are put in order again */
+  function applySetting(setting: EpisodesSetting) {
+    setDrafts((current) => sortDrafts(applyToEpisodes(current, setting)))
   }
 
   const prepared = useMemo(
@@ -194,16 +255,18 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
     [drafts, destinations],
   )
   const blocked = prepared.some((entry) => entry.problems.length > 0)
+  const episodes = episodeCount(drafts)
+  const firstEpisode = drafts.find((draft) => draft.kind === 'episode') ?? null
 
   function send() {
     if (blocked || prepared.length === 0) return
-    queue.add(prepared.map(({ draft, destination }) => ({
+    // In order (series, season, episode), even after lines were edited: the queue sends them as given
+    queue.add(sortDrafts(drafts).map((draft) => ({
       file: draft.file,
       fileName: draft.fileName,
       target: targetOf(draft),
-      destination: destination ?? '',
+      destination: destinationOf(draft, destinations) ?? '',
     })))
-    for (const { draft } of prepared) seriesChosen.current.delete(draft.key)
     setDrafts([])
   }
 
@@ -320,11 +383,18 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
     >
       <div className={styles.drop}>
         <p className={styles.dropText}>
-          {dragging ? 'Déposez les fichiers ici.' : 'Films et épisodes (.mkv, .mp4, .m4v, .avi, .mov), un ou plusieurs. Glissez-les ici, ou :'}
+          {dragging
+            ? 'Déposez les fichiers ou le dossier ici.'
+            : 'Films et épisodes (.mkv, .mp4, .m4v, .avi, .mov), un ou plusieurs, ou un dossier entier (une saison, une série). Glissez-les ici, ou :'}
         </p>
-        <button type="button" className={styles.button} onClick={() => fileInput.current?.click()}>
-          Choisir des fichiers
-        </button>
+        <div className={styles.chooseButtons}>
+          <button type="button" className={styles.button} onClick={() => fileInput.current?.click()}>
+            Choisir des fichiers
+          </button>
+          <button type="button" className={styles.button} onClick={() => folderInput.current?.click()}>
+            Choisir un dossier
+          </button>
+        </div>
         <input
           ref={fileInput}
           className={styles.fileInput}
@@ -336,6 +406,15 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
           onChange={onChoose}
         />
         <input
+          ref={folderInput}
+          className={styles.fileInput}
+          type="file"
+          multiple
+          tabIndex={-1}
+          aria-label="Dossier à envoyer"
+          onChange={onChooseFolder}
+        />
+        <input
           ref={resumeInput}
           className={styles.fileInput}
           type="file"
@@ -345,6 +424,9 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
           onChange={onResumeChosen}
         />
       </div>
+      {(reading || folderNote) && (
+        <p className={styles.note} role="status">{reading ? 'Lecture du dossier…' : folderNote}</p>
+      )}
       {destinationsState === 'failed' && (
         <p className={styles.note} role="status">
           Liste des séries indisponible : un épisode ira dans la série du nom donné, créée si elle n&apos;existe pas.
@@ -427,6 +509,14 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
       {prepared.length > 0 && (
         <section className={styles.block} aria-labelledby="upload-prepare-title">
           <h3 id="upload-prepare-title" className={styles.blockTitle}>À envoyer</h3>
+          {episodes >= EPISODES_SETTING_FROM && firstEpisode && (
+            <EpisodesSettingForm
+              initial={{ series: firstEpisode.series, season: firstEpisode.season }}
+              episodes={episodes}
+              destinations={destinations}
+              onApply={applySetting}
+            />
+          )}
           <ul className={styles.list}>
             {prepared.map(({ draft, problems, destination }) => (
               <DraftRow
@@ -436,7 +526,6 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
                 destination={destination}
                 destinations={destinations}
                 onChange={(change) => changeDraft(draft.key, change)}
-                onSeriesChosen={() => seriesChosen.current.add(draft.key)}
                 onRemove={() => removeDraft(draft.key)}
               />
             ))}
@@ -478,6 +567,122 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
   )
 }
 
+// ─── The series of an episode ───────────────────────────────────────────────
+
+interface SeriesPickerProps {
+  series: SeriesChoice
+  destinations: SeriesDestination[]
+  onChange: (series: SeriesChoice) => void
+}
+
+/** « Série » (an existing folder or « Nouvelle série… ») and the name of a new series: on a line and in « Pour tous les épisodes » */
+function SeriesPicker({ series, destinations, onChange }: SeriesPickerProps) {
+  const folders = destinations.map((entry) => entry.folder)
+  // A folder chosen earlier that the list no longer holds stays shown, so that its refusal reads clearly
+  if (series.mode === 'existing' && !folders.includes(series.folder)) folders.push(series.folder)
+  return (
+    <>
+      <label className={styles.field}>
+        <span className={styles.label}>Série</span>
+        <select
+          className={styles.input}
+          value={series.mode === 'existing' ? series.folder : NEW_SERIES}
+          onChange={(event) => {
+            const value = event.target.value
+            onChange(value === NEW_SERIES ? { mode: 'new', name: series.mode === 'new' ? series.name : '' } : { mode: 'existing', folder: value })
+          }}
+        >
+          {folders.map((folder) => <option key={folder} value={folder}>{folder}</option>)}
+          <option value={NEW_SERIES}>Nouvelle série…</option>
+        </select>
+      </label>
+      {series.mode === 'new' && (
+        <label className={styles.field}>
+          <span className={styles.label}>Nom de la nouvelle série</span>
+          <input
+            className={styles.input}
+            value={series.name}
+            onChange={(event) => onChange({ mode: 'new', name: event.target.value })}
+            autoComplete="off"
+          />
+        </label>
+      )}
+    </>
+  )
+}
+
+// ─── « Pour tous les épisodes » ─────────────────────────────────────────────
+
+interface EpisodesSettingFormProps {
+  /** What the form shows first: the series and the season of the first episode */
+  initial: EpisodesSetting
+  episodes: number
+  destinations: SeriesDestination[]
+  onApply: (setting: EpisodesSetting) => void
+}
+
+/**
+ * One series and one season for every episode being prepared. Nothing
+ * changes until « Appliquer »; each line stays editable after.
+ */
+function EpisodesSettingForm({ initial, episodes, destinations, onApply }: EpisodesSettingFormProps) {
+  const [setting, setSetting] = useState<EpisodesSetting>(initial)
+  /** How many episodes were set, until the form changes again */
+  const [applied, setApplied] = useState<number | null>(null)
+  const problems = settingProblems(setting, destinations)
+  const problemsId = 'upload-episodes-setting-problems'
+
+  function change(next: Partial<EpisodesSetting>) {
+    setSetting((current) => ({ ...current, ...next }))
+    setApplied(null)
+  }
+
+  return (
+    <div className={styles.setting} role="group" aria-labelledby="upload-episodes-setting-title">
+      <h4 id="upload-episodes-setting-title" className={styles.settingTitle}>Pour tous les épisodes</h4>
+      <p className={styles.meta}>
+        La série et la saison des {episodes} épisodes ci-dessous, en une fois. Les films ne changent pas ; chaque ligne reste modifiable ensuite.
+      </p>
+      <div className={styles.fields}>
+        <SeriesPicker series={setting.series} destinations={destinations} onChange={(series) => change({ series })} />
+        <label className={`${styles.field} ${styles.fieldNarrow}`}>
+          <span className={styles.label}>Saison</span>
+          <input
+            className={styles.input}
+            inputMode="numeric"
+            value={setting.season}
+            onChange={(event) => change({ season: event.target.value })}
+            aria-invalid={problems.length > 0 || undefined}
+            aria-describedby={problems.length > 0 ? problemsId : undefined}
+            autoComplete="off"
+          />
+        </label>
+      </div>
+      {problems.length > 0 && (
+        <ul id={problemsId} className={styles.problems}>
+          {problems.map((problem) => <li key={problem}>{problem}</li>)}
+        </ul>
+      )}
+      <div className={styles.sendRow}>
+        <button
+          type="button"
+          className={styles.button}
+          disabled={problems.length > 0}
+          onClick={() => {
+            onApply(setting)
+            setApplied(episodes)
+          }}
+        >
+          Appliquer
+        </button>
+        {applied !== null && (
+          <p className={styles.meta} role="status">{applied === 1 ? 'Réglé sur 1 épisode.' : `Réglé sur les ${applied} épisodes.`}</p>
+        )}
+      </div>
+    </div>
+  )
+}
+
 // ─── A file being prepared ──────────────────────────────────────────────────
 
 interface DraftRowProps {
@@ -486,17 +691,14 @@ interface DraftRowProps {
   destination: string | null
   destinations: SeriesDestination[]
   onChange: (change: Partial<UploadDraft>) => void
-  onSeriesChosen: () => void
   onRemove: () => void
 }
 
-function DraftRow({ draft, problems, destination, destinations, onChange, onSeriesChosen, onRemove }: DraftRowProps) {
+function DraftRow({ draft, problems, destination, destinations, onChange, onRemove }: DraftRowProps) {
   const base = `upload-${draft.key}`
   const problemsId = `${base}-problems`
   const invalid = problems.length > 0
-  const folders = destinations.map((entry) => entry.folder)
-  // A folder chosen earlier that the list no longer holds stays shown, so that its refusal reads clearly
-  if (draft.series.mode === 'existing' && !folders.includes(draft.series.folder)) folders.push(draft.series.folder)
+  const folder = folderLabel(draft.relativePath)
 
   return (
     <li className={styles.row}>
@@ -507,7 +709,7 @@ function DraftRow({ draft, problems, destination, destinations, onChange, onSeri
             Retirer
           </button>
         </div>
-        <p className={styles.meta}>{formatBytes(draft.file.size)}</p>
+        <p className={styles.meta}>{formatBytes(draft.file.size)}{folder && ` · ${folder}`}</p>
 
         <div className={styles.kinds} role="group" aria-label="Film ou épisode">
           {(['film', 'episode'] as const).map((kind) => (
@@ -521,7 +723,7 @@ function DraftRow({ draft, problems, destination, destinations, onChange, onSeri
               {kind === 'film' ? 'Film' : 'Épisode'}
             </button>
           ))}
-          {detectKind(draft.file.name) !== draft.kind && <span className={styles.meta}>choisi à la main</span>}
+          {detectKind(draft.file.name, draft.relativePath) !== draft.kind && <span className={styles.meta}>choisi à la main</span>}
         </div>
 
         <div className={styles.fields}>
@@ -539,35 +741,11 @@ function DraftRow({ draft, problems, destination, destinations, onChange, onSeri
           </label>
           {draft.kind === 'episode' && (
             <>
-              <label className={styles.field}>
-                <span className={styles.label}>Série</span>
-                <select
-                  className={styles.input}
-                  value={draft.series.mode === 'existing' ? draft.series.folder : NEW_SERIES}
-                  onChange={(event) => {
-                    onSeriesChosen()
-                    const value = event.target.value
-                    onChange({ series: value === NEW_SERIES ? { mode: 'new', name: draft.series.mode === 'new' ? draft.series.name : '' } : { mode: 'existing', folder: value } })
-                  }}
-                >
-                  {folders.map((folder) => <option key={folder} value={folder}>{folder}</option>)}
-                  <option value={NEW_SERIES}>Nouvelle série…</option>
-                </select>
-              </label>
-              {draft.series.mode === 'new' && (
-                <label className={styles.field}>
-                  <span className={styles.label}>Nom de la nouvelle série</span>
-                  <input
-                    className={styles.input}
-                    value={draft.series.name}
-                    onChange={(event) => {
-                      onSeriesChosen()
-                      onChange({ series: { mode: 'new', name: event.target.value } })
-                    }}
-                    autoComplete="off"
-                  />
-                </label>
-              )}
+              <SeriesPicker
+                series={draft.series}
+                destinations={destinations}
+                onChange={(series) => onChange({ series, seriesChosenByHand: true })}
+              />
               <label className={`${styles.field} ${styles.fieldNarrow}`}>
                 <span className={styles.label}>Saison</span>
                 <input
