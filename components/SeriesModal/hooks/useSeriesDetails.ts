@@ -35,6 +35,8 @@ export interface SeriesDetails {
   first_air_date: string
   seasons: Season[]
   genres: string[]
+  /** Creators (TMDB `created_by`), shown as « Création » */
+  created_by?: string[] | null
 }
 
 interface UseSeriesDetailsResult {

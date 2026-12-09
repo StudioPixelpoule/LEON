@@ -1,13 +1,15 @@
 /**
- * Liste des épisodes par saison avec progression de visionnage
- * Inclut le sélecteur de saison et les cartes épisodes
+ * « Épisodes » section of the series sheet: a row of season pills (the chosen
+ * one light), then one line per episode with its 16:9 still, « 1. Titre », a
+ * two-line summary, the time and, for an episode started, a 3px progress bar
+ * on the still. Generic titles (« Épisode 3 ») are shown as they come.
  */
 
 'use client'
 
 import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import { SheetSection } from '@/components/Sheet/Sheet'
 import { IMAGE_SIZES } from '@/lib/images/image-sizes'
-import { Play, Check } from 'lucide-react'
 import type { Season, Episode } from './hooks/useSeriesDetails'
 import styles from './SeriesModal.module.css'
 
@@ -22,9 +24,10 @@ interface SeriesEpisodesListProps {
   formatTimeRemaining: (episodeId: string, runtime?: number) => string
 }
 
-/**
- * Affiche le sélecteur de saison et la liste des épisodes avec progression.
- */
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count > 1 ? 's' : ''}`
+}
+
 export function SeriesEpisodesList({
   seasons,
   selectedSeason,
@@ -36,108 +39,97 @@ export function SeriesEpisodesList({
   formatTimeRemaining,
 }: SeriesEpisodesListProps) {
   return (
-    <>
-      {/* Sélecteur de saison */}
-      <div className={styles.seasonSelector}>
-        {seasons.map((season) => (
-          <button
-            key={season.season}
-            className={`${styles.seasonButton} ${selectedSeason === season.season ? styles.active : ''}`}
-            onClick={() => onSeasonChange(season.season)}
-          >
-            Saison {season.season}
-          </button>
-        ))}
+    <SheetSection title="Épisodes">
+      {/* Season pills: scroll sideways when there are many */}
+      <div className={styles.seasons} role="group" aria-label="Saisons">
+        {seasons.map((season) => {
+          const chosen = selectedSeason === season.season
+          return (
+            <button
+              key={season.season}
+              type="button"
+              className={`${styles.seasonButton} ${chosen ? styles.active : ''}`}
+              aria-pressed={chosen}
+              onClick={() => onSeasonChange(season.season)}
+            >
+              Saison {season.season}
+            </button>
+          )
+        })}
       </div>
 
-      {/* Liste des épisodes */}
       {currentSeasonData && (
-        <div className={styles.episodes}>
-          <h2>Saison {selectedSeason} • {currentSeasonData.episodes.length} épisodes</h2>
+        <>
+          <p className={styles.seasonCount}>
+            Saison {selectedSeason} · {plural(currentSeasonData.episodes.length, 'épisode')}
+          </p>
 
-          <div className={styles.episodeList}>
+          <ul className={styles.episodeList}>
             {currentSeasonData.episodes.map((episode) => {
               const progressPercent = getEpisodeProgressPercent(episode.id)
               const completed = isEpisodeCompleted(episode.id)
+              const playable = Boolean(episode.filepath)
+              const time = formatTimeRemaining(episode.id, episode.runtime)
 
               return (
-                <div
-                  key={episode.id}
-                  className={`${styles.episode} ${completed ? styles.completed : ''}`}
-                  onClick={() => episode.filepath && onPlayEpisode(episode)}
-                  onKeyDown={(e) => {
-                    if ((e.key === 'Enter' || e.key === ' ') && episode.filepath) {
-                      e.preventDefault()
-                      onPlayEpisode(episode)
-                    }
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`Lire ${episode.title}, Saison ${episode.season_number} Épisode ${episode.episode_number}`}
-                >
-                  {/* Thumbnail ou numéro */}
-                  <div className={styles.episodeThumbnailWrapper}>
-                    {episode.still_url ? (
-                      <div className={styles.episodeThumbnail}>
+                <li key={episode.id}>
+                  <div
+                    className={`${styles.episode} ${playable ? '' : styles.unplayable}`}
+                    onClick={() => playable && onPlayEpisode(episode)}
+                    onKeyDown={(e) => {
+                      if ((e.key === 'Enter' || e.key === ' ') && playable) {
+                        e.preventDefault()
+                        onPlayEpisode(episode)
+                      }
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    aria-disabled={!playable || undefined}
+                    aria-label={`Lire ${episode.title}, Saison ${episode.season_number} Épisode ${episode.episode_number}`}
+                  >
+                    <div className={styles.still}>
+                      {episode.still_url ? (
                         <TmdbImage
                           src={episode.still_url}
                           kind="still"
                           sizes={IMAGE_SIZES.episodeStill}
-                          alt={episode.title}
-                          width={160}
-                          height={90}
-                          className={styles.still}
+                          alt=""
+                          fill
+                          className={styles.stillImage}
                         />
-                        {/* Overlay de lecture */}
-                        <div className={styles.playOverlay}>
-                          <Play size={32} fill="white" />
+                      ) : (
+                        <span className={styles.stillNumber} aria-hidden="true">{episode.episode_number}</span>
+                      )}
+                      {progressPercent > 0 && (
+                        <div className={styles.progressBar}>
+                          <div className={styles.progressFill} style={{ width: `${progressPercent}%` }} />
                         </div>
-                      </div>
-                    ) : (
-                      <div className={styles.episodeNumber}>
-                        {episode.episode_number}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className={styles.episodeInfo}>
-                    <div className={styles.episodeHeader}>
-                      <span className={styles.episodeNum}>
-                        {episode.episode_number}. {episode.title}
-                      </span>
-                      {completed && (
-                        <span className={styles.completedBadge} role="img" aria-label="Vu" title="Vu">
-                          <Check size={14} />
-                        </span>
-                      )}
-                    </div>
-                    {episode.overview && (
-                      <p className={styles.episodeOverview}>{episode.overview}</p>
-                    )}
-                    <div className={styles.episodeMeta}>
-                      {formatTimeRemaining(episode.id, episode.runtime) && (
-                        <span className={styles.runtime}>
-                          {formatTimeRemaining(episode.id, episode.runtime)}
-                        </span>
                       )}
                     </div>
 
-                    {/* Barre de progression visible sous l'épisode */}
-                    {progressPercent > 0 && (
-                      <div className={styles.episodeProgressBar}>
-                        <div
-                          className={styles.episodeProgressFill}
-                          style={{ width: `${progressPercent}%` }}
-                        />
-                      </div>
-                    )}
+                    <div className={styles.episodeInfo}>
+                      <p className={styles.episodeTitle}>
+                        <span>{episode.episode_number}. {episode.title}</span>
+                        {completed && (
+                          <span className={styles.watched} role="img" aria-label="Vu" title="Vu">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="M5 12.5l4.5 4.5L19 7.5" />
+                            </svg>
+                          </span>
+                        )}
+                      </p>
+                      {episode.overview && (
+                        <p className={styles.episodeOverview}>{episode.overview}</p>
+                      )}
+                      {time && <p className={styles.episodeTime}>{time}</p>}
+                    </div>
                   </div>
-                </div>
+                </li>
               )
             })}
-          </div>
-        </div>
+          </ul>
+        </>
       )}
-    </>
+    </SheetSection>
   )
 }

@@ -1,80 +1,78 @@
 /**
- * Section hero visuelle de la modal série
- * Affiche le trailer auto-play ou l'image backdrop avec le poster flottant
- * Ne gère que la partie visuelle (.heroSection) — les métadonnées restent dans l'orchestrateur
+ * Top of the series sheet: trailer or picture, « Fermer », the title and the
+ * actions (« Reprendre » or « Commencer » with the episode, sound). Same
+ * blocks as the film sheet (components/Sheet).
  */
 
 'use client'
 
-import TmdbImage from '@/components/TmdbImage/TmdbImage'
-import { IMAGE_SIZES } from '@/lib/images/image-sizes'
-import TrailerPlayer, { TrailerPlayerRef } from '@/components/TrailerPlayer/TrailerPlayer'
-import type { SeriesDetails } from './hooks/useSeriesDetails'
-import styles from './SeriesModal.module.css'
+import type { RefObject } from 'react'
+import type { TrailerPlayerRef } from '@/components/TrailerPlayer/TrailerPlayer'
+import { SheetHero, SheetHeroMedia, SheetPlayButton, SheetSoundButton } from '@/components/Sheet/Sheet'
+import type { NextEpisodeAction } from '@/lib/series-next-episode'
+import type { SeriesDetails, Episode } from './hooks/useSeriesDetails'
 
 interface SeriesHeroProps {
   seriesDetails: SeriesDetails
+  titleId: string
+  onClose: () => void
   trailerKey: string | null
   trailerEnded: boolean
-  trailerRef: React.RefObject<TrailerPlayerRef>
+  trailerMuted: boolean
+  trailerRef: RefObject<TrailerPlayerRef>
   onTrailerEnded: () => void
   onMuteChange: (muted: boolean) => void
+  /** Episode the sheet offers; none, no play button (as before FRONT-4) */
+  nextToWatch: Episode | null
+  /** 'resume' when nextToWatch has a position in progress */
+  nextAction: NextEpisodeAction
+  onPlayEpisode: (episode: Episode) => void
 }
 
-/**
- * Partie visuelle du hero : backdrop/trailer + poster flottant.
- * Correspond au div .heroSection dans le DOM.
- */
 export function SeriesHero({
   seriesDetails,
+  titleId,
+  onClose,
   trailerKey,
   trailerEnded,
+  trailerMuted,
   trailerRef,
   onTrailerEnded,
   onMuteChange,
+  nextToWatch,
+  nextAction,
+  onPlayEpisode,
 }: SeriesHeroProps) {
   return (
-    <div className={styles.heroSection}>
-      {/* Trailer ou Image */}
-      {trailerKey && !trailerEnded ? (
-        <TrailerPlayer
-          ref={trailerRef}
-          youtubeKey={trailerKey}
-          backdropUrl={seriesDetails.backdrop_url || '/placeholder-backdrop.png'}
-          backdropSizes={IMAGE_SIZES.modalHero}
-          onEnded={onTrailerEnded}
-          className={styles.trailerContainer}
-          showMuteButton={false}
+    <SheetHero
+      title={seriesDetails.title}
+      titleId={titleId}
+      onClose={onClose}
+      media={
+        <SheetHeroMedia
+          trailerKey={trailerKey}
+          trailerEnded={trailerEnded}
+          trailerRef={trailerRef}
+          onTrailerEnded={onTrailerEnded}
           onMuteChange={onMuteChange}
+          imageUrl={seriesDetails.backdrop_url || seriesDetails.poster_url}
+          imageKind={seriesDetails.backdrop_url ? 'backdrop' : 'poster'}
         />
-      ) : seriesDetails.backdrop_url && (
-        <div className={styles.backdrop}>
-          <TmdbImage
-            src={seriesDetails.backdrop_url}
-            kind="backdrop"
-            sizes={IMAGE_SIZES.modalHero}
-            alt={seriesDetails.title}
-            fill
-            className={styles.backdropImage}
-          />
-          <div className={styles.backdropOverlay} />
-        </div>
-      )}
-
-      {/* Poster à gauche */}
-      {seriesDetails.poster_url && (
-        <div className={styles.heroPoster}>
-          <TmdbImage
-            src={seriesDetails.poster_url}
-            kind="poster"
-            sizes={IMAGE_SIZES.seriesHeroPoster}
-            alt={seriesDetails.title}
-            width={200}
-            height={300}
-            className={styles.posterImage}
-          />
-        </div>
-      )}
-    </div>
+      }
+      actions={
+        <>
+          {nextToWatch && (
+            <SheetPlayButton
+              label={nextAction === 'resume' ? 'Reprendre' : 'Commencer'}
+              detail={`S${nextToWatch.season_number}E${nextToWatch.episode_number}`}
+              onClick={() => onPlayEpisode(nextToWatch)}
+            />
+          )}
+          {trailerKey && !trailerEnded && (
+            <SheetSoundButton muted={trailerMuted} onToggle={() => trailerRef.current?.toggleMute()} />
+          )}
+        </>
+      }
+    />
   )
 }

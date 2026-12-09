@@ -1,13 +1,15 @@
 /**
  * Modal Série - Orchestrateur principal
- * Compose les hooks et sous-composants pour afficher détails, saisons et épisodes
- * Style Netflix avec progression de visionnage et trailer auto-play
+ * Compose les hooks et sous-composants pour afficher détails, saisons et épisodes,
+ * dans la même fenêtre que la fiche d'un film (components/Sheet, FRONT-4)
  */
 
 'use client'
 
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useId, useRef } from 'react'
 import styles from './SeriesModal.module.css'
+import { SheetFrame } from '@/components/Sheet/Sheet'
+import { useSheetDialog } from '@/components/Sheet/useSheetDialog'
 import SimpleVideoPlayer, { PlayerPreferences, SeasonInfo } from '@/components/SimpleVideoPlayer/SimpleVideoPlayer'
 import { useAuth } from '@/contexts/AuthContext'
 import { useSeriesDetails } from './hooks/useSeriesDetails'
@@ -204,6 +206,14 @@ export default function SeriesModal({ series, onClose, autoPlayEpisodeId, autoPl
     }
   }, [resumeEpisodeId, loading, seriesDetails, handlePlayEpisode])
 
+  // The window: Escape and Back close it, the selection stays inside and goes
+  // back to the poster on close; idle while the player covers it
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const titleId = useId()
+  const playerOnScreen = showPlayer && currentEpisode !== null
+  const sheetState = loading || (directResume && seriesDetails) ? 'loading' : seriesDetails ? 'sheet' : 'error'
+  useSheetDialog({ dialogRef, onClose, active: !playerOnScreen, contentKey: sheetState })
+
   // Failed load with nothing on screen: put the focus on "Réessayer", so that
   // a keyboard or a TV remote reaches the two buttons at once
   const showLoadError = !loading && !seriesDetails && !(showPlayer && currentEpisode)
@@ -319,87 +329,70 @@ export default function SeriesModal({ series, onClose, autoPlayEpisodeId, autoPl
 
   // --- Rendu : états de chargement ---
 
-  if (loading || (directResume && seriesDetails)) {
+  if (sheetState === 'loading') {
     return (
-      <div className={styles.overlay} onClick={onClose}>
-        <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-          <div className={styles.loading}>Chargement...</div>
-        </div>
-      </div>
+      <SheetFrame ref={dialogRef} label={series.title} onClose={onClose}>
+        <div className={styles.loading}>Chargement...</div>
+      </SheetFrame>
     )
   }
 
   if (!seriesDetails) {
     return (
-      <div className={styles.overlay} onClick={onClose}>
-        <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-          <div className={styles.loadError} role="alert">
-            <p className={styles.loadErrorMessage}>
-              Cette série ne peut pas être chargée pour l&apos;instant.
-            </p>
-            <div>
-              <button
-                type="button"
-                ref={retryButtonRef}
-                className={`${styles.loadErrorButton} ${styles.loadErrorPrimary}`}
-                onClick={() => reload()}
-              >
-                Réessayer
-              </button>
-              <button type="button" className={styles.loadErrorButton} onClick={onClose}>
-                Fermer
-              </button>
-            </div>
+      <SheetFrame ref={dialogRef} label={series.title} onClose={onClose}>
+        <div className={styles.loadError} role="alert">
+          <p className={styles.loadErrorMessage}>
+            Cette série ne peut pas être chargée pour l&apos;instant.
+          </p>
+          <div className={styles.loadErrorActions}>
+            <button
+              type="button"
+              ref={retryButtonRef}
+              className={styles.loadErrorPrimary}
+              onClick={() => reload()}
+            >
+              Réessayer
+            </button>
+            <button type="button" className={styles.loadErrorButton} onClick={onClose}>
+              Fermer
+            </button>
           </div>
         </div>
-      </div>
+      </SheetFrame>
     )
   }
 
-  // --- Rendu : modal série ---
-  // Structure DOM préservée : .heroSection en dehors de .content,
-  // puis un unique .content wrappant métadonnées + épisodes
+  // --- Rendu : fiche de la série ---
 
   return (
-    <div className={styles.overlay} onClick={onClose}>
-      <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-        <button className={styles.closeButton} onClick={onClose}>
-          ✕
-        </button>
+    <SheetFrame ref={dialogRef} titleId={titleId} onClose={onClose}>
+      <SeriesHero
+        seriesDetails={seriesDetails}
+        titleId={titleId}
+        onClose={onClose}
+        trailerKey={trailerKey}
+        trailerEnded={trailerEnded}
+        trailerMuted={trailerMuted}
+        trailerRef={trailerRef}
+        onTrailerEnded={() => setTrailerEnded(true)}
+        onMuteChange={setTrailerMuted}
+        nextToWatch={nextToWatch}
+        nextAction={nextAction}
+        onPlayEpisode={handlePlayEpisode}
+      />
 
-        <SeriesHero
-          seriesDetails={seriesDetails}
-          trailerKey={trailerKey}
-          trailerEnded={trailerEnded}
-          trailerRef={trailerRef}
-          onTrailerEnded={() => setTrailerEnded(true)}
-          onMuteChange={setTrailerMuted}
-        />
+      <SeriesMetadata seriesDetails={seriesDetails} />
 
-        <div className={styles.content}>
-          <SeriesMetadata
-            seriesDetails={seriesDetails}
-            trailerKey={trailerKey}
-            trailerEnded={trailerEnded}
-            trailerMuted={trailerMuted}
-            trailerRef={trailerRef}
-            nextToWatch={nextToWatch}
-            nextAction={nextAction}
-            onPlayEpisode={handlePlayEpisode}
-          />
-
-          <SeriesEpisodesList
-            seasons={seriesDetails.seasons}
-            selectedSeason={selectedSeason}
-            onSeasonChange={setSelectedSeason}
-            currentSeasonData={currentSeasonData}
-            onPlayEpisode={handlePlayEpisode}
-            getEpisodeProgressPercent={getEpisodeProgressPercent}
-            isEpisodeCompleted={isEpisodeCompleted}
-            formatTimeRemaining={formatTimeRemaining}
-          />
-        </div>
-      </div>
-    </div>
+      <SeriesEpisodesList
+        seasons={seriesDetails.seasons}
+        selectedSeason={selectedSeason}
+        onSeasonChange={setSelectedSeason}
+        currentSeasonData={currentSeasonData}
+        onPlayEpisode={handlePlayEpisode}
+        getEpisodeProgressPercent={getEpisodeProgressPercent}
+        isEpisodeCompleted={isEpisodeCompleted}
+        formatTimeRemaining={formatTimeRemaining}
+      />
+    </SheetFrame>
   )
 }

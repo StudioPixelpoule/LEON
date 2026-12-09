@@ -148,97 +148,21 @@
   gap: 12px;
 }
 
-.playButton,
-.infoButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-  padding: 0 28px;
-  border-radius: 9999px;
-  border-radius: var(--leon-radius-pill);
-  font-family: inherit;
-  font-size: 15px;
-  line-height: 24px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease;
-}
-
-/* Light pill with the rust play triangle */
+/* Buttons: shared with the film and series sheets (styles/actions.module.css) */
 .playButton {
-  gap: 10px;
-  border: none;
-  background: #f7f8f8;
-  background: var(--leon-text-strong);
-  color: #08090a;
-  color: var(--leon-bg);
-  font-weight: 510;
-  font-weight: var(--leon-weight-medium);
-}
-
-.playButton:hover {
-  background: #ffffff;
+  composes: pillLight from '../../styles/actions.module.css';
 }
 
 .playIcon {
-  fill: #ec4624;
-  fill: var(--leon-rust);
-}
-
-/* Outlined pills over the picture: "Plus d'infos" and the round sound button */
-.infoButton,
-.muteButton {
-  border: 0.5px solid rgba(255, 255, 255, 0.26);
-  border: var(--leon-hairline) solid var(--leon-stroke);
-  background: rgba(8, 9, 10, 0.4);
-  background: var(--leon-veil);
-  color: #f7f8f8;
-  color: var(--leon-text-strong);
+  composes: playIcon from '../../styles/actions.module.css';
 }
 
 .infoButton {
-  font-weight: 400;
-  font-weight: var(--leon-weight-regular);
-}
-
-.infoButton:hover,
-.muteButton:hover {
-  border-color: #f7f8f8;
-  border-color: var(--leon-text-strong);
+  composes: pillOutline from '../../styles/actions.module.css';
 }
 
 .muteButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  flex-shrink: 0;
-  padding: 0;
-  border-radius: 9999px;
-  border-radius: var(--leon-radius-pill);
-  cursor: pointer;
-  transition: border-color 150ms ease;
-}
-
-/*
- * Selection mark for the keyboard and the TV remote. :focus first, so that
- * browsers without :focus-visible (older TVs) still show it; the second rule,
- * dropped by those browsers, hides it after a mouse click.
- */
-.playButton:focus,
-.infoButton:focus,
-.muteButton:focus {
-  outline: 2px solid #f7f8f8;
-  outline: 2px solid var(--leon-text-strong);
-  outline-offset: 3px;
-}
-
-.playButton:focus:not(:focus-visible),
-.infoButton:focus:not(:focus-visible),
-.muteButton:focus:not(:focus-visible) {
-  outline: none;
+  composes: round from '../../styles/actions.module.css';
 }
 
 /* Tablet and phone: shorter, so that the first row peeks under the text */

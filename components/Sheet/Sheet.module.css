@@ -1,0 +1,383 @@
+/*
+ * Film and series sheets (mock-up « fiche d'un film » validated on 2026-12-04):
+ * a window of 1000px at most over the catalogue, 10px radius, 0.5px rule; the
+ * picture or trailer on top with the title and the actions; facts in two
+ * columns; the cast in a scrolling row. Full screen on phones.
+ *
+ * Values that matter on screen are declared twice, a literal first, for TV
+ * browsers that do not read CSS variables (same rule as styles/globals.css).
+ */
+
+/* Page colour at 92 % over the catalogue; the sheet scrolls inside it */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 48px 24px 72px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: rgba(8, 9, 10, 0.92);
+  background: var(--leon-overlay);
+}
+
+.modal {
+  position: relative;
+  width: 100%;
+  max-width: 1000px;
+  overflow: hidden;
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  border: var(--leon-hairline) solid var(--leon-rule-strong);
+  border-radius: 10px;
+  border-radius: var(--leon-radius);
+  background: #0f1011;
+  background: var(--leon-surface);
+  color: #8a8f98;
+  color: var(--leon-text);
+  font-size: 15px;
+  line-height: 24px;
+  letter-spacing: -0.011em;
+}
+
+/* The window takes the focus only when it has nothing else to select */
+.modal:focus {
+  outline: none;
+}
+
+/* --- Top: picture or trailer, title and actions --- */
+
+/* 16:9 like the trailer, so the video fills it without black bands (562px at
+   the full 1000px), never under 460px; it grows if the title needs more */
+.hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 460px;
+  aspect-ratio: 16 / 9;
+  padding: 40px;
+}
+
+/* Dark place until the picture or the trailer shows; the trailer, slightly
+   enlarged by its player, stays inside it */
+.heroMedia {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #161718;
+  background: var(--leon-placeholder);
+}
+
+/* The shared trailer player fills the same place */
+.trailer {
+  position: absolute;
+  inset: 0;
+}
+
+/* Fade into the window's colour under the title. Above the shared trailer
+   player's own fade (z-index 2, towards #0a0a0a), which would leave an edge */
+.heroMedia::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: linear-gradient(to top, #0f1011 0%, rgba(15, 16, 17, 0.6) 30%, rgba(15, 16, 17, 0) 65%);
+  background: var(--leon-sheet-scrim);
+  /* Clicks go through to the trailer */
+  pointer-events: none;
+}
+
+.close {
+  composes: focusRing from '../../styles/actions.module.css';
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0.5px solid rgba(255, 255, 255, 0.26);
+  border: var(--leon-hairline) solid var(--leon-stroke);
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
+  background: rgba(8, 9, 10, 0.6);
+  background: var(--leon-veil-strong);
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  cursor: pointer;
+  transition: border-color 150ms ease;
+}
+
+.close:hover {
+  border-color: #f7f8f8;
+  border-color: var(--leon-text-strong);
+}
+
+.heroContent {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  /* Keeps the title clear of the « Fermer » button */
+  padding-right: 48px;
+}
+
+/* Geist, not Archivo: Archivo is kept for the featured film */
+.title {
+  margin: 0;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 40px;
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
+  line-height: 1.1;
+  letter-spacing: -0.022em;
+  overflow-wrap: break-word;
+}
+
+/* Original title, under the title when it differs */
+.originalTitle {
+  margin: -12px 0 0;
+  color: #8a8f98;
+  color: var(--leon-text);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.playButton {
+  composes: pillLight from '../../styles/actions.module.css';
+}
+
+.playIcon {
+  composes: playIcon from '../../styles/actions.module.css';
+}
+
+/* Secondary part of a play button: « Reprendre S1E3 » */
+.playDetail {
+  color: #62666d;
+  color: var(--leon-text-faint);
+}
+
+.soundButton {
+  composes: round from '../../styles/actions.module.css';
+}
+
+/* --- Facts: year, runtime, rating, synopsis; credits on the right --- */
+
+.body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px 56px;
+  padding: 32px 40px 8px;
+}
+
+.facts {
+  display: flex;
+  flex: 2 1 420px;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+}
+
+.separator {
+  color: #8a8f98;
+  color: var(--leon-text);
+}
+
+.rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.overview {
+  margin: 0;
+}
+
+.overviewLead {
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+}
+
+.credits {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.credits div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+
+.creditLabel {
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+}
+
+.creditValue {
+  margin: 0;
+}
+
+/* --- Sections under the facts: « Distribution », « Épisodes » --- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 32px 40px 40px;
+}
+
+/* Followed by another section: the bottom margin is the next one's top */
+.section + .section {
+  padding-top: 0;
+}
+
+.sectionTitle {
+  margin: 0;
+  padding-top: 24px;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.08);
+  border-top: var(--leon-hairline) solid var(--leon-rule);
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 17px;
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
+  line-height: 1.4;
+  letter-spacing: -0.014em;
+}
+
+/* Cast: a row of round portraits that scrolls sideways; reachable with Tab so
+   that the keyboard and the remote can scroll it too */
+.castList {
+  composes: focusRing from '../../styles/actions.module.css';
+  display: flex;
+  gap: 20px;
+  margin: 0;
+  padding: 0 0 4px;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: thin;
+  border-radius: 10px;
+  border-radius: var(--leon-radius);
+}
+
+.castItem {
+  display: flex;
+  flex: 0 0 104px;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Missing portrait: a dark round, never a broken image */
+.castPhoto {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  overflow: hidden;
+  border: 0.5px solid rgba(255, 255, 255, 0.08);
+  border: var(--leon-hairline) solid var(--leon-rule);
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
+  background: #161718;
+  background: var(--leon-placeholder);
+}
+
+.castName {
+  margin: 0;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: break-word;
+}
+
+.castRole {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* --- Phones: the sheet takes the whole screen --- */
+
+@media (max-width: 599px) {
+  .overlay {
+    padding: 0;
+  }
+
+  .modal {
+    min-height: 100%;
+    border: none;
+    border-radius: 0;
+  }
+
+  /* The picture keeps its 16:9 at the top (a taller box would letterbox the
+     trailer); the title and buttons start on its faded bottom edge */
+  .hero {
+    min-height: 0;
+    aspect-ratio: auto;
+    padding: calc(56.25vw - 40px) 16px 24px;
+  }
+
+  .heroMedia {
+    bottom: auto;
+    aspect-ratio: 16 / 9;
+  }
+
+  .heroContent {
+    gap: 16px;
+    padding-right: 0;
+  }
+
+  /* 40px leaves too few letters per line on a 360px screen */
+  .title {
+    font-size: 32px;
+  }
+
+  .originalTitle {
+    margin-top: -8px;
+  }
+
+  .actions {
+    gap: 10px;
+  }
+
+  .body {
+    gap: 24px;
+    padding: 24px 16px 8px;
+  }
+
+  .section {
+    padding: 24px 16px 32px;
+  }
+}

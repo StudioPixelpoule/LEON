@@ -1,0 +1,114 @@
+/*
+ * Action buttons shared by the featured film (FRONT-2) and the film and series
+ * sheets (FRONT-4): one definition, composed by each component
+ * (`composes: pillLight from '../../styles/actions.module.css'`).
+ *
+ * - pillLight: light pill, used for « Lire » with its rust triangle (.playIcon)
+ * - pillOutline: outlined pill over a picture (« Plus d'infos », « Ma liste »)
+ * - round: round outlined button of the same height (sound)
+ * - focusRing: the 2px selection outline of the keyboard and the TV remote
+ *
+ * Values that matter on screen are declared twice, a literal first, for TV
+ * browsers that do not read CSS variables (same rule as styles/globals.css).
+ */
+
+/*
+ * Selection mark for the keyboard and the TV remote. :focus first, so that
+ * browsers without :focus-visible (older TVs) still show it; the second rule,
+ * dropped by those browsers, hides it after a mouse click.
+ */
+.focusRing:focus {
+  outline: 2px solid #f7f8f8;
+  outline: 2px solid var(--leon-text-strong);
+  outline-offset: 3px;
+}
+
+.focusRing:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.pill {
+  composes: focusRing;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 28px;
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 24px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+/* Light pill with the rust play triangle */
+.pillLight {
+  composes: pill;
+  gap: 10px;
+  border: none;
+  background: #f7f8f8;
+  background: var(--leon-text-strong);
+  color: #08090a;
+  color: var(--leon-bg);
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
+}
+
+.pillLight:hover {
+  background: #ffffff;
+}
+
+/* The rust triangle of « Lire »: one of the two rust marks of the identity */
+.playIcon {
+  fill: #ec4624;
+  fill: var(--leon-rust);
+}
+
+/* Outlined pill over a picture */
+.pillOutline {
+  composes: pill;
+  gap: 10px;
+  border: 0.5px solid rgba(255, 255, 255, 0.26);
+  border: var(--leon-hairline) solid var(--leon-stroke);
+  background: rgba(8, 9, 10, 0.4);
+  background: var(--leon-veil);
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-weight: 400;
+  font-weight: var(--leon-weight-regular);
+}
+
+.pillOutline:hover {
+  border-color: #f7f8f8;
+  border-color: var(--leon-text-strong);
+}
+
+/* Round outlined button, as tall as the pills (sound) */
+.round {
+  composes: focusRing;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0.5px solid rgba(255, 255, 255, 0.26);
+  border: var(--leon-hairline) solid var(--leon-stroke);
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
+  background: rgba(8, 9, 10, 0.4);
+  background: var(--leon-veil);
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  cursor: pointer;
+  transition: border-color 150ms ease;
+}
+
+.round:hover {
+  border-color: #f7f8f8;
+  border-color: var(--leon-text-strong);
+}
