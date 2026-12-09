@@ -3,10 +3,15 @@
  * folder again (TÉLÉVERSEMENT-4), with the e2e-admin account.
  *
  * No file ever reaches the server, and no large file is ever written: the
- * videos are sparse files (60 MB announced, nothing on the disk), every
- * request to /api/admin/uploads is answered here, and the fake server asks
- * for small chunks (or says it already holds a whole file), so that only a
- * few MB ever cross the test.
+ * videos are sparse files (60 MB announced, nothing on the disk) and every
+ * request to /api/admin/uploads is answered here.
+ *
+ * Every request body crosses Playwright's interception (the DevTools
+ * protocol, in base64): a 20 MB chunk takes seconds on a GitHub runner. The
+ * fake server therefore asks for chunks of 1 MB (CHUNK) and answers that it
+ * holds STEP more bytes after each one, as a server that already had them
+ * would: the queue goes on from the `received` it is given, so a file of
+ * 60 MB still takes three chunks (at 0, 20 and 40 MB), each of 1 MB only.
  */
 
 import { test, expect, type Page, type Route } from '@playwright/test'
@@ -18,7 +23,10 @@ const LIBRARY = '/admin?vue=mediatheque'
 const UPLOADS_PREFIX = '/api/admin/uploads'
 const MB = 1024 * 1024
 const SIZE = 60 * MB
-const CHUNK = 20 * MB
+/** Chunk size the fake server asks for: what each PUT carries */
+const CHUNK = MB
+/** Bytes the fake server says it holds more after each chunk */
+const STEP = 20 * MB
 const DATE = 1_765_000_000_000
 const OVNIS = { folder: 'OVNIs', seasons: [{ number: 1, folder: 'OVNIs S01' }], seasonless: false }
 
@@ -78,7 +86,7 @@ async function fakeUploads(page: Page, options: FakeOptions) {
       const outcome = options.chunk(names.get(id) ?? id, offset)
       if (outcome === 'hold') {
         // Answered later, as the next chunk of a slow connection would be
-        held.push({ route, answer: () => route.fulfill({ json: { received: Math.min(SIZE, offset + CHUNK) } }) })
+        held.push({ route, answer: () => route.fulfill({ json: { received: Math.min(SIZE, offset + STEP) } }) })
         return
       }
       return route.fulfill({ json: { received: outcome } })
@@ -200,7 +208,7 @@ test.describe('Envoi qui continue partout dans LEON', () => {
 
     // Opened once, three chunks in order, the end: one upload from start to finish
     const writes = uploads.recorded.filter((entry) => entry.method !== 'GET' && !entry.path.endsWith('/present'))
-    expect(writes.map((entry) => `${entry.method} ${entry.offset ?? ''}`)).toEqual(['POST ', `PUT 0`, `PUT ${CHUNK}`, `PUT ${2 * CHUNK}`, 'POST '])
+    expect(writes.map((entry) => `${entry.method} ${entry.offset ?? ''}`)).toEqual(['POST ', `PUT 0`, `PUT ${STEP}`, `PUT ${2 * STEP}`, 'POST '])
     expect(uploads.unexpected).toEqual([])
     expect(dialogs).toEqual([])
   })
@@ -208,7 +216,7 @@ test.describe('Envoi qui continue partout dans LEON', () => {
   test('après un rechargement, le message, puis le dossier redéposé : déjà envoyé écarté, interrompu repris, nouveau envoyé', async ({ page }, testInfo) => {
     let reloaded = false
     const e02Started = {
-      id: '', kind: 'episode', fileName: 'OVNIs S01E02.mkv', size: SIZE, lastModified: DATE, received: CHUNK,
+      id: '', kind: 'episode', fileName: 'OVNIs S01E02.mkv', size: SIZE, lastModified: DATE, received: STEP,
       destination: 'OVNIs/OVNIs S01/OVNIs S01E02.mkv', createdAt: '2026-12-09T10:00:00.000Z', updatedAt: '2026-12-09T10:05:00.000Z',
     }
     const uploads = await fakeUploads(page, {
@@ -216,10 +224,10 @@ test.describe('Envoi qui continue partout dans LEON', () => {
       // E01 arrived before the reload
       present: (fileName) => reloaded && fileName === 'OVNIs S01E01.mkv',
       chunk: (fileName, offset) => {
-        if (reloaded) return Math.min(SIZE, offset + CHUNK)
+        if (reloaded) return Math.min(SIZE, offset + STEP)
         // Before the reload: E01 goes through at once, E02 gets one chunk in, then the connection hangs
         if (fileName === 'OVNIs S01E01.mkv') return SIZE
-        return offset === 0 ? CHUNK : 'hold'
+        return offset === 0 ? STEP : 'hold'
       },
     })
     const folder = testInfo.outputPath('OVNIs')
@@ -278,7 +286,7 @@ test.describe('Envoi qui continue partout dans LEON', () => {
     // E02 went on from the 20 MB the NAS holds, never opened again; only E03 was opened; E01 never sent again
     const after = uploads.recorded.slice(before).filter((entry) => entry.method !== 'GET' && !entry.path.endsWith('/present'))
     expect(after.filter((entry) => entry.fileName === 'OVNIs S01E02.mkv').map((entry) => `${entry.method} ${entry.offset ?? ''}`))
-      .toEqual([`PUT ${CHUNK}`, `PUT ${2 * CHUNK}`, 'POST '])
+      .toEqual([`PUT ${STEP}`, `PUT ${2 * STEP}`, 'POST '])
     expect(after.filter((entry) => entry.method === 'POST' && entry.path === UPLOADS_PREFIX).map((entry) => entry.fileName)).toEqual(['OVNIs S01E03.mkv'])
     expect(after.some((entry) => entry.fileName === 'OVNIs S01E01.mkv')).toBe(false)
     expect(uploads.unexpected).toEqual([])
