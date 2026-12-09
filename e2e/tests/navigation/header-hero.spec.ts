@@ -3,11 +3,30 @@
  * Le titre le plus long du catalogue est mis à la une (réponse de l'API
  * réordonnée, rien n'est écrit) : il tient en 3 lignes au plus, jamais sous
  * l'en-tête, et les boutons restent entiers. À 360 px, rien ne déborde.
+ * FRONT-3 : un mot long n'est jamais coupé ; le titre rapetisse jusqu'à 36 px,
+ * et seulement en dessous la coupure est permise (titre simulé).
  */
 
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type Route } from '@playwright/test'
 
 type Titled = { title: string; backdrop_url: string | null; created_at?: string | null }
+
+// The pages load the catalogue twice: a rewritten response can still be in
+// flight when a test ends, which Playwright reports as a failure
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
+/**
+ * Fetches the real answer, always with its body: the catalogue routes answer a
+ * repeated request with a 304 and no body (ETag), which could not be rewritten.
+ */
+function fetchWithBody(route: Route) {
+  const headers = { ...route.request().headers() }
+  delete headers['if-none-match']
+  delete headers['if-modified-since']
+  return route.fetch({ headers })
+}
 
 /** Puts the longest title of the catalogue first, as the page would pick it. */
 async function featureLongestTitle(page: Page, kind: 'films' | 'series') {
@@ -17,7 +36,7 @@ async function featureLongestTitle(page: Page, kind: 'films' | 'series') {
   })
   if (kind === 'films') {
     await page.route('**/api/media/grouped?type=movie*', async (route) => {
-      const response = await route.fetch()
+      const response = await fetchWithBody(route)
       const body = (await response.json()) as { media: Titled[] }
       const longest = body.media.filter((m) => m.backdrop_url).sort((a, b) => b.title.length - a.title.length)[0]
       if (longest) longest.created_at = '2999-01-01T00:00:00Z'
@@ -25,11 +44,73 @@ async function featureLongestTitle(page: Page, kind: 'films' | 'series') {
     })
   } else {
     await page.route('**/api/series/list*', async (route) => {
-      const response = await route.fetch()
+      const response = await fetchWithBody(route)
       const body = (await response.json()) as { series: Titled[] }
       const longest = body.series.filter((s) => s.backdrop_url).sort((a, b) => b.title.length - a.title.length)[0]
       if (longest) body.series = [longest, ...body.series.filter((s) => s !== longest)]
       await route.fulfill({ response, json: body })
+    })
+  }
+}
+
+/** Features a movie of the catalogue under a made-up title (response rewritten, nothing written). */
+async function featureMovieTitled(page: Page, title: string) {
+  await page.addInitScript(() => {
+    Math.random = () => 0
+  })
+  await page.route('**/api/media/grouped?type=movie*', async (route) => {
+    const response = await fetchWithBody(route)
+    const body = (await response.json()) as { media: Titled[] }
+    const featured = body.media.find((m) => m.backdrop_url)
+    if (featured) {
+      featured.title = title
+      featured.created_at = '2999-01-01T00:00:00Z'
+    }
+    await route.fulfill({ response, json: body })
+  })
+}
+
+/** Lines a word of the featured title spans, the title's size and its column. */
+async function wordLayout(page: Page, word: string) {
+  return page.evaluate(async (target) => {
+    await document.fonts.ready
+    const h1 = document.querySelector('section h1') as HTMLElement
+    const text = h1.firstChild as Text
+    const start = text.data.toLowerCase().indexOf(target.toLowerCase())
+    const range = document.createRange()
+    range.setStart(text, start)
+    range.setEnd(text, start + target.length)
+    const rects = [...range.getClientRects()].filter((r) => r.width > 0)
+    return {
+      lines: new Set(rects.map((r) => Math.round(r.top))).size,
+      fontSize: parseFloat(getComputedStyle(h1).fontSize),
+      column: h1.clientWidth,
+    }
+  }, word)
+}
+
+for (const width of [1440, 360]) {
+  for (const [title, word] of [
+    ['Les Ensorceleuses', 'Ensorceleuses'],
+    ['Anticonstitutionnellement', 'Anticonstitutionnellement'],
+  ] as const) {
+    test(`à ${width} px, « ${title} » à la une : mot entier, ou 36 px au plus petit`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 360 ? 740 : 900 })
+      await featureMovieTitled(page, title)
+      await page.goto('/films')
+      await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible({ timeout: 30_000 })
+
+      // The size settles once the display font has loaded
+      await expect.poll(async () => {
+        const settled = await wordLayout(page, word)
+        return settled.lines === 1 || settled.fontSize === 36
+      }).toBe(true)
+      const layout = await wordLayout(page, word)
+      expect(layout.fontSize).toBeGreaterThanOrEqual(36)
+      // The word is cut only when it cannot fit even at 36px
+      if (layout.lines > 1) expect(layout.fontSize).toBe(36)
+      // On a computer, both words fit whole
+      if (width === 1440) expect(layout.lines).toBe(1)
     })
   }
 }
