@@ -1,67 +1,39 @@
 'use client'
 
 /**
- * The upload manager of the admin (TÉLÉVERSEMENT-2), held by the admin page
- * and not by the Médiathèque: a file goes on being sent when another entry
- * of the admin is shown. One queue (lib/uploads/queue.ts) per page, on
- * sessionFetch, so that an expired session is renewed as everywhere else in
- * the admin (ADMIN-6C).
+ * The holder of the uploads for the whole application (TÉLÉVERSEMENT-4),
+ * mounted by app/layout.tsx: a file goes on being sent when the
+ * administrator goes from the admin to Films, Séries or Ma liste and back
+ * (every one of these moves is a client-side navigation, never a full load).
  *
- * - While something is left to send, closing or reloading the page brings
- *   the standard warning of the browser (beforeunload): the only browser box
- *   admitted in the admin (DECISIONS.md, « écran d'envoi »).
- * - The name of the file on the device is kept in this browser for each
- *   upload opened, so that after a reload the file chosen again is checked
- *   against it, even when it arrives on the NAS under another name.
- * - The indicator of the shell asks for the panel: the Médiathèque opens it
- *   when shown (takePanelRequest).
+ * Light on purpose, because every page carries it: it holds no upload code.
+ * The upload manager (lib/uploads/manager.ts: the queue and the list kept in
+ * this browser) is created by the admin page only (useActivateUploads), the
+ * one page an administrator alone can open. Until then, and for every other
+ * user, there is no manager: useUploads() answers null and nothing is shown.
+ *
+ * Once there is a manager:
+ * - while something is left to send, closing or reloading the page brings
+ *   the standard warning of the browser (beforeunload), wherever the
+ *   administrator is: the only browser box admitted (DECISIONS.md, « écran
+ *   d'envoi »);
+ * - when the page is left (pagehide), what is still to send is marked for
+ *   the next page, which describes it in the upload panel;
+ * - a sign-out, or another account, stops the queue for good;
+ * - the indicators (shell of the admin, header of the site) ask for the
+ *   panel: the Médiathèque opens it when shown (takePanelRequest).
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { sessionFetch } from '@/lib/session-client'
-import { createUploadQueue, hasUnfinished, type QueueSnapshot, type UploadQueue } from '@/lib/uploads/queue'
-
-/** localStorage key: upload id → name of the file on the device */
-export const DEVICE_NAMES_KEY = 'leon:upload-device-names'
-
-function readNames(): Record<string, string> {
-  try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(DEVICE_NAMES_KEY) ?? '{}')
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {}
-  } catch {
-    // Storage refused or damaged: the name on the NAS is checked instead
-    return {}
-  }
-}
-
-function writeNames(names: Record<string, string>): void {
-  try {
-    if (Object.keys(names).length === 0) window.localStorage.removeItem(DEVICE_NAMES_KEY)
-    else window.localStorage.setItem(DEVICE_NAMES_KEY, JSON.stringify(names))
-  } catch {
-    // Same as above
-  }
-}
-
-/** Name of the file on the device for an upload opened in this browser, null when unknown */
-export function deviceNameOf(uploadId: string): string | null {
-  if (typeof window === 'undefined') return null
-  const name = readNames()[uploadId]
-  return typeof name === 'string' ? name : null
-}
-
-/** Forgets the device name of an upload over or abandoned */
-export function forgetDeviceName(uploadId: string): void {
-  if (typeof window === 'undefined') return
-  const names = readNames()
-  if (!(uploadId in names)) return
-  delete names[uploadId]
-  writeNames(names)
-}
+import { useAuth } from '@/contexts/AuthContext'
+import type { ManagerSnapshot, UploadManager } from '@/lib/uploads/manager'
+import type { UploadQueue } from '@/lib/uploads/queue'
 
 export interface UploadsContextValue {
+  manager: UploadManager
   queue: UploadQueue
-  snapshot: QueueSnapshot
+  /** The queue (`items`), whether something is left to send, and the files left behind by a reload */
+  snapshot: ManagerSnapshot
   /** Asks the Médiathèque to open the panel on « Envoyer depuis cet appareil » */
   requestPanel: () => void
   /** Changes at each request, for the Médiathèque already shown */
@@ -70,48 +42,100 @@ export interface UploadsContextValue {
   takePanelRequest: () => boolean
 }
 
-const UploadsContext = createContext<UploadsContextValue | null>(null)
-
-/** The upload manager of the page; null outside the admin page (screens tested alone) */
-export function useUploads(): UploadsContextValue | null {
-  return useContext(UploadsContext)
+interface HostValue {
+  /** Null until the admin page created it */
+  uploads: UploadsContextValue | null
+  /** Creates the manager of the page, once; later calls change nothing */
+  activate: (create: () => UploadManager) => void
 }
+
+const HostContext = createContext<HostValue | null>(null)
+
+/** The uploads of the page; null before the admin page was opened, for every other user, or outside the provider */
+export function useUploads(): UploadsContextValue | null {
+  return useContext(HostContext)?.uploads ?? null
+}
+
+/** For the admin page only (useActivateUploads): creates the manager of the page */
+export function useUploadsActivation(): HostValue['activate'] | null {
+  return useContext(HostContext)?.activate ?? null
+}
+
+const EMPTY: ManagerSnapshot = { items: [], leftovers: [], unfinished: false }
+const noSubscription = () => () => undefined
+const emptySnapshot = () => EMPTY
 
 interface UploadProviderProps {
   children: ReactNode
-  /** For tests: the queue to use instead of one on sessionFetch */
-  queue?: UploadQueue
+  /** For tests: the manager to use, as if the admin page had created it */
+  manager?: UploadManager
 }
 
-export function UploadProvider({ children, queue: given }: UploadProviderProps) {
-  const [queue] = useState<UploadQueue>(() => given ?? createUploadQueue({
-    request: (url, init) => sessionFetch(url, init),
-    now: () => Date.now(),
-    setTimer: (callback, ms) => window.setTimeout(callback, ms),
-    clearTimer: (handle) => window.clearTimeout(handle as number),
-    onOpened: (uploadId, deviceFileName) => {
-      const names = readNames()
-      names[uploadId] = deviceFileName
-      writeNames(names)
-    },
-    onClosed: forgetDeviceName,
-  }))
+export function UploadProvider({ children, manager: given }: UploadProviderProps) {
+  const [manager, setManager] = useState<UploadManager | null>(given ?? null)
+  const current = useRef<UploadManager | null>(given ?? null)
+  const { user, loading } = useAuth()
+  /** The account the queue belongs to */
+  const owner = useRef<string | null>(null)
 
-  // The page is left: nothing goes on in the background, what the server holds
-  // can be resumed. Deferred, because React mounts twice in development (Strict
-  // Mode) and the same queue must survive that.
+  const activate = useCallback((create: () => UploadManager) => {
+    if (current.current) return
+    current.current = create()
+    setManager(current.current)
+  }, [])
+
+  // The queue belongs to the account that opened the admin: a sign-out, or
+  // another account in this browser, stops it (what is kept stays for later)
+  useEffect(() => {
+    if (given || !manager || loading) return
+    const id = user?.id ?? null
+    if (id !== null && owner.current === null) owner.current = id
+    if (id === null || id !== owner.current) {
+      manager.dispose()
+      current.current = null
+      owner.current = null
+      setManager(null)
+    }
+  }, [given, manager, user, loading])
+
+  // The provider goes away (tests; the root layout stays): nothing goes on in
+  // the background. Deferred, because React mounts twice in development
+  // (Strict Mode) and the same manager must survive that.
   const disposal = useRef<number | null>(null)
   useEffect(() => {
     if (disposal.current !== null) window.clearTimeout(disposal.current)
     disposal.current = null
     return () => {
-      if (!given) disposal.current = window.setTimeout(() => queue.dispose(), 0)
+      if (given) return
+      disposal.current = window.setTimeout(() => {
+        current.current?.dispose()
+        current.current = null
+      }, 0)
     }
-  }, [queue, given])
+  }, [given])
 
-  const snapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot)
-  const unfinished = hasUnfinished(snapshot.items)
+  const snapshot = useSyncExternalStore(
+    manager ? manager.subscribe : noSubscription,
+    manager ? manager.getSnapshot : emptySnapshot,
+    emptySnapshot,
+  )
 
+  // Leaving the page: the next page takes over what is still to send
+  useEffect(() => {
+    if (!manager) return
+    const leave = () => manager.close()
+    const back = (event: PageTransitionEvent) => {
+      if (event.persisted) manager.reopen()
+    }
+    window.addEventListener('pagehide', leave)
+    window.addEventListener('pageshow', back)
+    return () => {
+      window.removeEventListener('pagehide', leave)
+      window.removeEventListener('pageshow', back)
+    }
+  }, [manager])
+
+  const { unfinished } = snapshot
   useEffect(() => {
     if (!unfinished) return
     const warn = (event: BeforeUnloadEvent) => {
@@ -135,12 +159,13 @@ export function UploadProvider({ children, queue: given }: UploadProviderProps) 
     return wanted
   }, [])
 
-  const value = useMemo<UploadsContextValue>(
-    () => ({ queue, snapshot, requestPanel, panelRequest, takePanelRequest }),
-    [queue, snapshot, requestPanel, panelRequest, takePanelRequest],
+  const uploads = useMemo<UploadsContextValue | null>(
+    () => (manager ? { manager, queue: manager.queue, snapshot, requestPanel, panelRequest, takePanelRequest } : null),
+    [manager, snapshot, requestPanel, panelRequest, takePanelRequest],
   )
+  const value = useMemo<HostValue>(() => ({ uploads, activate }), [uploads, activate])
 
-  return <UploadsContext.Provider value={value}>{children}</UploadsContext.Provider>
+  return <HostContext.Provider value={value}>{children}</HostContext.Provider>
 }
 
 /** The clock, refreshed every second while `active` (countdowns of the new tries) */

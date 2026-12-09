@@ -35,3 +35,6 @@ export const UPLOAD_MAX_FILE_SIZE = 500 * 1024 * 1024 * 1024
 /** Longest file or series name, in characters (and never above 255 bytes on disk) */
 export const UPLOAD_MAX_NAME_LENGTH = 200
 export const UPLOAD_MAX_SERIES_NAME_LENGTH = 100
+
+/** Most files one request of POST /api/admin/uploads/present may ask about (a whole series, with room) */
+export const UPLOAD_PRESENCE_MAX_FILES = 500

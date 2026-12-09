@@ -65,3 +65,34 @@ export function indicatorText(items: readonly QueueItem[], now: number): string 
   }
   return parts.join(', ')
 }
+
+/** The small indicator in the header of the site (TÉLÉVERSEMENT-4) */
+export interface HeaderIndicator {
+  /** A few characters: « 43 % », « 2/7 · 43 % », « En pause » */
+  short: string
+  /** Whole sentence for screen readers and the tooltip, as in the shell of the admin */
+  label: string
+  /** Percentage of the file being sent, null when none is */
+  percent: number | null
+  /** Nothing moves: paused or waiting */
+  still: boolean
+}
+
+/**
+ * The indicator of the header, only while something is under way or paused;
+ * null once every file is arrived or refused (the panel says how it ended).
+ */
+export function headerIndicator(items: readonly QueueItem[], now: number): HeaderIndicator | null {
+  const open = items.filter((item) => item.status !== 'done' && item.status !== 'refused')
+  if (open.length === 0) return null
+  const label = indicatorText(items, now) ?? ''
+  const activeIndex = items.findIndex((item) => item.status === 'sending' || item.status === 'retrying')
+  if (activeIndex >= 0) {
+    const percent = percentOf(items[activeIndex].received, items[activeIndex].size)
+    const short = items.length > 1 ? `${activeIndex + 1}/${items.length} · ${percent} %` : `${percent} %`
+    return { short, label, percent, still: false }
+  }
+  if (open.some((item) => item.status === 'cancelling')) return { short: 'Annulation…', label, percent: null, still: false }
+  if (open.some((item) => item.status === 'waiting')) return { short: 'En attente', label, percent: null, still: true }
+  return { short: 'En pause', label, percent: null, still: true }
+}

@@ -3,6 +3,7 @@ import localFont from 'next/font/local'
 import { GeistSans } from 'geist/font/sans'
 import '@/styles/globals.css'
 import { AuthProvider } from '@/contexts/AuthContext'
+import { UploadProvider } from '@/components/admin/uploads/UploadProvider'
 
 /*
  * Fonts are served by LEON itself (no Google Fonts call at build or run time):
@@ -69,7 +70,10 @@ export default function RootLayout({
       </head>
       <body>
         <AuthProvider>
-          {children}
+          {/* Uploads go on from the admin to the catalogue and back (TÉLÉVERSEMENT-4); empty until an administrator opens the admin */}
+          <UploadProvider>
+            {children}
+          </UploadProvider>
         </AuthProvider>
       </body>
     </html>
