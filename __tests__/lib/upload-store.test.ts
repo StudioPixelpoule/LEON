@@ -20,7 +20,7 @@ let series = ''
 let now = 0
 let store: UploadStore
 
-function makeStore(chunkSize = UPLOAD_CHUNK_SIZE): UploadStore {
+function makeStore(chunkSize = UPLOAD_CHUNK_SIZE, onActivity?: () => void): UploadStore {
   return createUploadStore({
     filmsRoot: films,
     seriesRoot: series,
@@ -29,6 +29,7 @@ function makeStore(chunkSize = UPLOAD_CHUNK_SIZE): UploadStore {
     staleAfterMs: 48 * HOUR,
     freeBytes: async () => Number.MAX_SAFE_INTEGER,
     now: () => now,
+    onActivity,
   })
 }
 
@@ -137,5 +138,74 @@ describe('cleanup', () => {
     now += 49 * HOUR
     expect(await store.cleanupStale()).toBe(1)
     expect(await readdir(staging)).toEqual([])
+  })
+})
+
+describe('activity reported for the updates (MISE-À-JOUR-1)', () => {
+  let events = 0
+  const film = { type: 'film', fileName: 'Dune.mkv', size: 60 * MB, lastModified: 1 }
+
+  beforeEach(() => {
+    events = 0
+    store = makeStore(16, () => { events += 1 })
+  })
+
+  it('reports the opening of an upload, and its resumption', async () => {
+    await store.open(film)
+    expect(events).toBe(1)
+    const again = await store.open(film)
+    expect(again.resumed).toBe(true)
+    expect(events).toBe(2)
+  })
+
+  it('reports each chunk, once accepted and once received', async () => {
+    const { upload } = await store.open(film)
+    events = 0
+    await store.receiveChunk(upload.id, 0, stream(new Uint8Array(16)), 16)
+    expect(events).toBe(2)
+    await store.receiveChunk(upload.id, 16, stream(new Uint8Array(16)), 16)
+    expect(events).toBe(4)
+  })
+
+  it('reports a chunk cut in the middle once: the browser tries again, or the upload waits to be resumed', async () => {
+    const { upload } = await store.open(film)
+    events = 0
+    const cut = new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new Uint8Array(8)) },
+      pull(controller) { controller.error(new Error('connection reset')) },
+    })
+    expect(await refusal(store.receiveChunk(upload.id, 0, cut, null))).toMatchObject({ code: 'interrupted', received: 8 })
+    expect(events).toBe(1)
+  })
+
+  it('reports the completion, from its start to the file in place', async () => {
+    // The smallest file accepted, in one chunk
+    const size = 50 * MB
+    store = makeStore(size, () => { events += 1 })
+    const { upload } = await store.open({ ...film, size })
+    await store.receiveChunk(upload.id, 0, stream(new Uint8Array(size)), size)
+    events = 0
+    await store.complete(upload.id)
+    expect(events).toBe(2)
+  })
+
+  it('reports nothing for a refused opening, chunk or completion', async () => {
+    await refusal(store.open({ ...film, fileName: 'Dune.txt' }))
+    const { upload } = await store.open(film)
+    events = 0
+    await refusal(store.receiveChunk(upload.id, 8, stream(new Uint8Array(8)), 8))
+    await refusal(store.complete(upload.id))
+    expect(events).toBe(0)
+  })
+
+  it('reports nothing for the screen reading the uploads, nor for an abandon', async () => {
+    const { upload } = await store.open(film)
+    events = 0
+    await store.list()
+    await store.get(upload.id)
+    await store.destinations()
+    await store.present({ files: [film] })
+    await store.abort(upload.id)
+    expect(events).toBe(0)
   })
 })
