@@ -19,11 +19,6 @@ export const IMAGE_SIZES = {
   episodeStill: '(max-width: 599px) 128px, 160px',
   /** Sheet cast portrait (components/Sheet .castPhoto). */
   castPhoto: '104px',
-  /** /movie/[id] poster and actor photo. */
-  moviePagePoster: '300px',
-  moviePageActor: '80px',
-  /** SmartSearch result thumbnail (.resultPoster). */
-  searchThumbnail: '50px',
   /** Player episode list: the lines of the series sheet (same as episodeStill). */
   playerEpisodeThumbnail: '(max-width: 599px) 128px, 160px',
   /** Player next-episode card (SimpleVideoPlayer.module.css .nextEpisodeOverlay): 288px, the card's width on phones. */

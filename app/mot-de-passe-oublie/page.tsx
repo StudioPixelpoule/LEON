@@ -2,9 +2,11 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import AuthCard from '../login/AuthCard'
 import styles from '../login/login.module.css'
 
 const SENT_MESSAGE = 'Si un compte existe pour cette adresse, un courriel vient de partir.'
+const ERROR_ID = 'forgot-error'
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
@@ -38,39 +40,33 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className={styles.container}>
-      <main className={styles.card}>
-        <div className={styles.logo}>
-          <span className={styles.logoText}>LEON</span>
-          <span className={styles.logoDot}></span>
+    <AuthCard
+      title="Mot de passe oublié"
+      footer={
+        <Link href="/login" className={styles.link}>
+          Retour à la connexion
+        </Link>
+      }
+    >
+      {sent ? (
+        <div className={styles.form}>
+          <p className={styles.notice} role="status">
+            {SENT_MESSAGE}
+          </p>
+          <p className={styles.text}>
+            Ouvrez-le et suivez le lien pour choisir un nouveau mot de passe. Pensez à regarder
+            dans les courriers indésirables.
+          </p>
         </div>
+      ) : (
+        <>
+          <p className={styles.text}>
+            Indiquez l&apos;adresse de votre compte. Vous recevrez un lien pour choisir un nouveau
+            mot de passe.
+          </p>
 
-        <h1 className={styles.title}>Mot de passe oublié</h1>
-
-        {sent ? (
-          <div className={styles.form}>
-            <p className={styles.notice} role="status">
-              {SENT_MESSAGE}
-            </p>
-            <p className={styles.text}>
-              Ouvrez-le et suivez le lien pour choisir un nouveau mot de passe. Pensez à regarder
-              dans les courriers indésirables.
-            </p>
-          </div>
-        ) : (
           <form onSubmit={handleSubmit} className={styles.form}>
-            <p className={styles.text}>
-              Indiquez l&apos;adresse de votre compte. Vous recevrez un lien pour choisir un nouveau
-              mot de passe.
-            </p>
-
-            {error && (
-              <div className={styles.error} role="alert">
-                {error}
-              </div>
-            )}
-
-            <div className={styles.inputGroup}>
+            <div className={styles.field}>
               <label htmlFor="email" className={styles.label}>Adresse courriel</label>
               <input
                 id="email"
@@ -82,21 +78,22 @@ export default function ForgotPasswordPage() {
                 required
                 autoComplete="email"
                 autoFocus
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? ERROR_ID : undefined}
               />
+              {error && (
+                <p id={ERROR_ID} className={styles.error} role="alert">
+                  {error}
+                </p>
+              )}
             </div>
 
             <button type="submit" className={styles.button} disabled={loading}>
               {loading ? 'Envoi...' : 'Recevoir le lien'}
             </button>
           </form>
-        )}
-
-        <div className={styles.footer}>
-          <Link href="/login" className={styles.link}>
-            Retour à la connexion
-          </Link>
-        </div>
-      </main>
-    </div>
+        </>
+      )}
+    </AuthCard>
   )
 }

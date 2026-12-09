@@ -1,226 +1,268 @@
+/*
+ * Sign-in and password pages (/login, /mot-de-passe-oublie,
+ * /choisir-mot-de-passe), FRONT-6. No dedicated mock-up: the language of
+ * FRONT-2 to 5 on the page's black, one sober card in the middle.
+ *
+ * - card: surface colour, 10px radius, 0.5px rule at 12 %, 400px at most,
+ *   full width on phones with the page margin around it
+ * - the LEON name and its rust square, as in the site header
+ * - fields at least 44px tall, label always shown above, 26 % rule and the
+ *   2px white outline when selected
+ * - errors under the field they concern: white text after a small rust
+ *   square, the error language of the admin (InviteUserForm), no red
+ * - main button: the shared light pill (styles/actions.module.css)
+ *
+ * Values that matter on screen are declared twice, a literal first, for TV
+ * browsers that do not read CSS variables (same rule as styles/globals.css).
+ */
+
 .container {
-  min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 100%);
-  padding: 20px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 48px 16px;
+  background: #08090a;
+  background: var(--leon-bg);
 }
 
 .card {
   width: 100%;
   max-width: 400px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
-  padding: 48px 40px;
-  backdrop-filter: blur(10px);
+  padding: 40px 32px;
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  border: var(--leon-hairline) solid var(--leon-rule-strong);
+  border-radius: 10px;
+  border-radius: var(--leon-radius);
+  background: #0f1011;
+  background: var(--leon-surface);
 }
 
+/* « LEON » and its solid 6 × 6 rust square, as in components/Header */
 .logo {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 8px;
   margin-bottom: 32px;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 20px;
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
+  letter-spacing: 0.18em;
+  line-height: 1;
 }
 
-.logoText {
-  font-size: 32px;
-  font-weight: 800;
-  letter-spacing: 4px;
-  color: #fff;
-}
-
-.logoDot {
-  width: 8px;
-  height: 8px;
-  background: #dc2626;
-  border-radius: 50%;
-  animation: pulse 2s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.5; transform: scale(0.9); }
+.logoMark {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  background: #ec4624;
+  background: var(--leon-rust);
 }
 
 .title {
+  margin: 0 0 8px;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
   font-size: 24px;
-  font-weight: 500;
-  color: #fff;
-  text-align: center;
-  margin-bottom: 32px;
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
+  letter-spacing: -0.012em;
+  line-height: 1.25;
+}
+
+/* Help text under the title or above a field */
+.text {
+  margin: 0;
+  color: #8a8f98;
+  color: var(--leon-text);
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .form {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  margin-top: 24px;
 }
 
-.inputGroup {
+.field {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
 .label {
-  font-size: 14px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.7);
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 13px;
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
+  line-height: 20px;
 }
 
+/* 16px text: iOS zooms into any smaller field */
 .input {
   width: 100%;
-  padding: 14px 16px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  color: #fff;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  border: var(--leon-hairline) solid var(--leon-rule-strong);
+  border-radius: 10px;
+  border-radius: var(--leon-radius);
+  background: #08090a;
+  background: var(--leon-bg);
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-family: inherit;
   font-size: 16px;
-  transition: all 0.2s ease;
+  line-height: 24px;
+  transition: border-color 150ms ease;
 }
 
 .input::placeholder {
-  color: rgba(255, 255, 255, 0.3);
+  color: #62666d;
+  color: var(--leon-text-faint);
 }
 
+.input:hover {
+  border-color: rgba(255, 255, 255, 0.26);
+  border-color: var(--leon-stroke);
+}
+
+/* A field shows its selection on every focus, mouse included */
 .input:focus {
-  outline: none;
-  border-color: rgba(255, 255, 255, 0.3);
-  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.26);
+  border-color: var(--leon-stroke);
+  outline: 2px solid #f7f8f8;
+  outline: 2px solid var(--leon-text-strong);
+  outline-offset: 2px;
 }
 
+/* A field the error under it concerns: the brighter rule, no red */
+.input[aria-invalid='true'] {
+  border-color: #f7f8f8;
+  border-color: var(--leon-text-strong);
+}
+
+/*
+ * Error under a field (role="alert"): white text after a small rust square.
+ * The class keeps the name « error », which the tests look for.
+ */
+.error {
+  display: flex;
+  align-items: flex-start;
+  column-gap: 10px;
+  margin: 0;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.error::before {
+  content: '';
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  margin-top: 7px;
+  background: #ec4624;
+  background: var(--leon-rust);
+}
+
+/* Confirmation once the email has left */
+.notice {
+  margin: 0;
+  padding: 12px 16px;
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  border: var(--leon-hairline) solid var(--leon-rule-strong);
+  border-radius: 10px;
+  border-radius: var(--leon-radius);
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 15px;
+  line-height: 24px;
+}
+
+/* Main button: the shared light pill, across the card */
 .button {
+  composes: pillLight from '../../styles/actions.module.css';
   width: 100%;
-  padding: 14px;
-  background: #fff;
-  border: none;
-  border-radius: 8px;
-  color: #000;
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  margin-top: 8px;
-}
-
-.button:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(255, 255, 255, 0.15);
+  margin-top: 4px;
 }
 
 .button:disabled {
   opacity: 0.6;
-  cursor: not-allowed;
+  cursor: default;
 }
 
-.error {
-  padding: 12px 16px;
-  background: rgba(220, 38, 38, 0.1);
-  border: 1px solid rgba(220, 38, 38, 0.3);
-  border-radius: 8px;
-  color: #f87171;
-  font-size: 14px;
-  text-align: center;
+/* The same pill as a link (« Mot de passe oublié » after a dead link) */
+.buttonLink {
+  composes: pillLight from '../../styles/actions.module.css';
+  width: 100%;
+  text-decoration: none;
 }
 
 .footer {
-  margin-top: 32px;
-  text-align: center;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  justify-content: center;
+  margin-top: 24px;
 }
 
-.footer p {
-  color: rgba(255, 255, 255, 0.5);
-  font-size: 14px;
-  margin: 0;
-}
-
-.link {
-  color: #fff;
-  font-weight: 500;
-  text-decoration: none;
-  transition: opacity 0.2s ease;
-}
-
-.link:hover {
-  opacity: 0.8;
-}
-
-.link:focus-visible,
-.button:focus-visible,
-.buttonLink:focus-visible,
-.toggle:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 3px;
-}
-
-.forgot {
-  text-align: center;
-  font-size: 14px;
-}
-
-.text {
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 14px;
-  line-height: 1.5;
-  text-align: center;
-  margin: 0;
-}
-
-.hint {
-  color: rgba(255, 255, 255, 0.5);
+/*
+ * Secondary links and the show / hide toggle: grey, white on hover, a 44px
+ * touch target. :focus first for browsers without :focus-visible (older TVs).
+ */
+.link,
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #8a8f98;
+  color: var(--leon-text);
+  font-family: inherit;
   font-size: 13px;
-  margin: 0;
+  line-height: 20px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 150ms ease;
 }
 
-.notice {
-  padding: 12px 16px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 8px;
-  color: #fff;
-  font-size: 14px;
-  line-height: 1.5;
-  text-align: center;
-  margin: 0;
+.link:hover,
+.toggle:hover {
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
 }
 
 .toggle {
   align-self: flex-start;
-  padding: 4px 0;
-  background: none;
-  border: none;
-  color: rgba(255, 255, 255, 0.7);
-  font: inherit;
-  font-size: 14px;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
-.toggle:hover {
-  color: #fff;
+.link:focus,
+.toggle:focus {
+  outline: 2px solid #f7f8f8;
+  outline: 2px solid var(--leon-text-strong);
+  outline-offset: 2px;
 }
 
-.buttonLink {
-  display: block;
-  width: 100%;
-  padding: 14px;
-  background: #fff;
-  border-radius: 8px;
-  color: #000;
-  font-size: 16px;
-  font-weight: 600;
-  text-align: center;
-  text-decoration: none;
-  transition: all 0.2s ease;
+.link:focus:not(:focus-visible),
+.toggle:focus:not(:focus-visible) {
+  outline: none;
 }
 
-.buttonLink:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(255, 255, 255, 0.15);
+@media (max-width: 599px) {
+  .container {
+    align-items: flex-start;
+    padding: 32px 16px;
+  }
+
+  .card {
+    padding: 32px 20px;
+  }
 }

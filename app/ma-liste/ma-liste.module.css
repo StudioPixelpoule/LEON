@@ -1,244 +1,165 @@
-/* Page Ma Liste */
+/*
+ * Page Ma liste (FRONT-6): the poster cards of the rows (PosterCard) in a
+ * grid, the page margin of Films and Séries, a title set like the row titles,
+ * the two lists as pills (the season pills of the series sheet).
+ *
+ * Values that matter on screen are declared twice, a literal first, for TV
+ * browsers that do not read CSS variables (same rule as styles/globals.css).
+ */
 
 .main {
   min-height: 100vh;
-  background: #0a0a0a;
-  padding: 100px var(--spacing-xl) var(--spacing-xl);
+  /* Below the fixed header (two lines on phones), the catalogue's margin */
+  padding: 104px 64px 96px;
+  padding: calc(var(--leon-header-height) + 32px) var(--leon-page-margin) 96px;
+  background: #08090a;
+  background: var(--leon-bg);
 }
 
-.header {
-  max-width: 1600px;
-  margin: 0 auto var(--spacing-xl);
-}
-
+/* Set like the row titles (components/PosterRow) */
 .title {
-  font-size: 2.5rem;
-  font-weight: 700;
-  color: var(--color-white);
-  margin-bottom: var(--spacing-lg);
+  margin: 0 0 24px;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 32px;
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
+  letter-spacing: -0.022em;
+  line-height: 1.05;
 }
 
-/* Onglets */
+/* « Favoris » and « En cours »: outlined pills, the chosen one light */
 .tabs {
   display: flex;
-  gap: var(--spacing-sm);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  padding-bottom: var(--spacing-sm);
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 32px;
 }
 
 .tab {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-sm) var(--spacing-md);
-  background: transparent;
-  border: none;
-  color: var(--color-gray-400);
-  font-size: 1rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 200ms ease;
-  border-radius: 4px;
+  composes: pillOutline from '../../styles/actions.module.css';
 }
 
-.tab:hover {
-  color: var(--color-white);
-  background: rgba(255, 255, 255, 0.05);
+/*
+ * Two selectors' weight: the shared pill's own size and colours come from
+ * another stylesheet, whose order on the page is not guaranteed
+ */
+.tabs .tab {
+  min-height: 44px;
+  padding: 0 20px;
 }
 
-.tabActive {
-  color: var(--color-white);
-  background: rgba(255, 255, 255, 0.1);
+.tabs .tab[aria-pressed='true'] {
+  border-color: #f7f8f8;
+  border-color: var(--leon-text-strong);
+  background: #f7f8f8;
+  background: var(--leon-text-strong);
+  color: #08090a;
+  color: var(--leon-bg);
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
 }
 
-.badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 var(--spacing-xs);
-  background: var(--color-white);
-  color: var(--color-black);
-  font-size: 0.75rem;
-  font-weight: 600;
-  border-radius: 12px;
+.count {
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Grille de films */
+/*
+ * Grid of posters. Column widths mirror lib/images/image-sizes.ts
+ * (myListPoster): 180px at least, 140px on phones (two columns at 360px).
+ */
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: var(--spacing-lg);
-  max-width: 1600px;
-  margin: 0 auto;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-/* Carte */
-.card {
+/* The poster, and over it the progress bar and the remove button */
+.cell {
   position: relative;
-  cursor: pointer;
-  transition: transform 300ms ease;
+  min-width: 0;
 }
 
-.card:hover {
-  transform: scale(1.03);
-}
-
-.card:hover .removeBtn {
-  opacity: 1;
-}
-
-/* Bouton supprimer */
-.removeBtn {
-  position: absolute;
-  top: var(--spacing-xs);
-  right: var(--spacing-xs);
-  z-index: 10;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.7);
-  border: none;
-  color: white;
-  font-size: 1.25rem;
-  line-height: 1;
-  cursor: pointer;
-  opacity: 0;
-  transition: all 200ms ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.removeBtn:hover {
-  background: rgba(220, 38, 38, 0.9);
-  transform: scale(1.1);
-}
-
-/* Container poster */
-.posterContainer {
-  position: relative;
-  aspect-ratio: 2/3;
-  border-radius: 8px;
-  overflow: hidden;
-  background: #1a1a1a;
-}
-
-.poster {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-/* Barre de progression */
+/*
+ * Same progress bar and round × button as the « Continuer le visionnage »
+ * cards: composed from their stylesheet so the two never drift (size, 32px on
+ * phones with a 44px touch area, outline, selection ring).
+ */
 .progressBar {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.2);
+  composes: progressBar from '../../components/ContinueWatchingRow/ContinueWatchingRow.module.css';
+  pointer-events: none;
 }
 
 .progressFill {
-  height: 100%;
-  background: var(--color-white);
-  transition: width 300ms ease;
+  composes: progressFill from '../../components/ContinueWatchingRow/ContinueWatchingRow.module.css';
 }
 
-/* Infos carte */
-.cardInfo {
-  padding: var(--spacing-sm) 0;
+.removeBtn {
+  composes: roundBtn from '../../components/ContinueWatchingRow/ContinueWatchingRow.module.css';
 }
 
-.cardTitle {
-  font-size: 0.95rem;
-  font-weight: 500;
-  color: var(--color-white);
-  margin: 0 0 var(--spacing-xs);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* Two selectors' weight over the composed button's own position */
+.cell .removeBtn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 5;
 }
 
-.cardMeta {
-  display: flex;
-  gap: var(--spacing-xs);
-  font-size: 0.8rem;
-  color: var(--color-gray-400);
-}
-
-.cardProgress {
-  margin-top: var(--spacing-xs);
-  font-size: 0.75rem;
-  color: var(--color-white);
-  font-weight: 500;
-}
-
-/* États */
 .loading {
   display: flex;
-  flex-direction: column;
-  align-items: center;
   justify-content: center;
-  min-height: 50vh;
-  gap: var(--spacing-md);
-  color: var(--color-gray-400);
+  padding: 64px 0;
 }
 
 .spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid rgba(255, 255, 255, 0.1);
-  border-top-color: var(--color-white);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
+  composes: spinner from '../loading.module.css';
 }
 
 .empty {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 40vh;
-  color: var(--color-gray-400);
-  font-size: 1.1rem;
-  text-align: center;
-  padding: var(--spacing-xl);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 32px 0;
 }
 
-/* Responsive */
-@media (max-width: 768px) {
-  .main {
-    padding: 80px var(--spacing-md) var(--spacing-lg);
-    /* Starts below the fixed header (FRONT-2: two-line header on phones) */
-    padding-top: calc(var(--leon-header-height) + 24px);
-  }
+.emptyText {
+  max-width: 480px;
+  margin: 0;
+  color: #8a8f98;
+  color: var(--leon-text);
+  font-size: 17px;
+  line-height: 26px;
+}
 
+.emptyPill {
+  composes: pillLight from '../../styles/actions.module.css';
+  text-decoration: none;
+}
+
+@media (max-width: 768px) {
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 16px;
+  }
+}
+
+@media (max-width: 599px) {
   .title {
-    font-size: 1.75rem;
+    font-size: 24px;
   }
 
   .grid {
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-    gap: var(--spacing-md);
+    gap: 12px;
   }
 
-  .tabs {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-  }
-
-  .tabs::-webkit-scrollbar {
-    display: none;
-  }
-
-  .removeBtn {
-    opacity: 1;
+  .cell .removeBtn {
+    top: 8px;
+    right: 8px;
   }
 }
