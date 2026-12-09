@@ -8,13 +8,31 @@ export function formatRating(rating: number): string {
   return rating.toFixed(1).replace('.', ',')
 }
 
+/** A lead shorter than this is not a sentence worth setting apart (« 1978. », « M. ») */
+const LEAD_MIN_LENGTH = 20
+/** A lead made of numbers only: a date or a figure, not a sentence */
+const ONLY_NUMBERS = /^[\d\s.,:/–-]+[.!?…]*$/
+/** End of a sentence: its punctuation, followed by a space */
+const SENTENCE_END = /[.!?…]+(?=\s)/g
+
 /**
- * A synopsis opens with its first sentence brighter than the rest (mock-up).
- * Splits after the first sentence end followed by a space; one part if none.
+ * A synopsis opens with its first sentence brighter than the rest (mock-up):
+ * returns [lead, rest]. A first « sentence » too short or made of numbers
+ * only (« 1978. », « M. ») takes the next one with it. When no lead is left
+ * with something after it (one sentence, no full stop), nothing is set
+ * apart: ['', whole text].
  */
 export function splitLeadSentence(text: string): [string, string] {
-  const match = text.match(/^([\s\S]+?[.!?…])\s+([\s\S]+)$/)
-  return match ? [match[1], match[2]] : [text, '']
+  const trimmed = text.trim()
+  for (const match of Array.from(trimmed.matchAll(SENTENCE_END))) {
+    const end = (match.index ?? 0) + match[0].length
+    const lead = trimmed.slice(0, end)
+    if (lead.length >= LEAD_MIN_LENGTH && !ONLY_NUMBERS.test(lead)) {
+      const rest = trimmed.slice(end).trim()
+      return rest ? [lead, rest] : ['', trimmed]
+    }
+  }
+  return ['', trimmed]
 }
 
 /**

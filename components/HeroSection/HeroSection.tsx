@@ -113,10 +113,11 @@ export default function HeroSection({ movie, onPlayClick, onInfoClick, showPlayB
             )}
           </div>
 
-          {overviewLead && (
+          {(overviewLead || overviewRest) && (
             <p className={`${styles.overview} ${!showOverview ? styles.overviewHidden : ''}`}>
-              <span className={styles.overviewLead}>{overviewLead}</span>
-              {overviewRest && <> {overviewRest}</>}
+              {overviewLead && <span className={styles.overviewLead}>{overviewLead}</span>}
+              {overviewLead && overviewRest && ' '}
+              {overviewRest}
             </p>
           )}
 

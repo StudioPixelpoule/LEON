@@ -214,10 +214,11 @@ export function SheetFacts({ meta, rating, overview, credits }: SheetFactsProps)
             ))}
           </p>
         )}
-        {overviewLead && (
+        {(overviewLead || overviewRest) && (
           <p className={styles.overview}>
-            <span className={styles.overviewLead}>{overviewLead}</span>
-            {overviewRest && <> {overviewRest}</>}
+            {overviewLead && <span className={styles.overviewLead}>{overviewLead}</span>}
+            {overviewLead && overviewRest && ' '}
+            {overviewRest}
           </p>
         )}
       </div>
