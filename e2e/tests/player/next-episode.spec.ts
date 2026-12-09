@@ -107,9 +107,9 @@ test.describe('Episode suivant', () => {
       if (await overlay.isVisible({ timeout: 10_000 }).catch(() => false)) {
         await expect(overlay).toBeVisible()
 
-        // Verifier les boutons
-        const playNowBtn = page.getByText(/lire maintenant|play now/i).first()
-        const cancelBtn = page.getByText(/annuler|cancel/i).first()
+        // Verifier les boutons : la carte entiere lance l'episode, « Fermer » annule
+        const playNowBtn = overlay.getByRole('button', { name: /^Lire l'épisode suivant/ })
+        const cancelBtn = overlay.getByRole('button', { name: 'Fermer', exact: true })
 
         if (await playNowBtn.isVisible().catch(() => false)) {
           await expect(playNowBtn).toBeVisible()
