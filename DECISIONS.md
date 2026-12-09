@@ -639,3 +639,13 @@
 - Décision : dans la Médiathèque, « Ajouter » ouvre deux voies : envoyer depuis l'appareil (nouveau) ou rattacher un fichier déjà sur le NAS (l'ancien « Ajouter un film ») ; l'envoi est géré au niveau de la page de l'admin et continue quand on change d'entrée, avec un indicateur dans le menu ; le nom d'arrivée est modifiable avant l'envoi ; une coupure déclenche de nouveaux essais automatiques ; après un rechargement, on reprend en resélectionnant le même fichier ; l'avertissement standard du navigateur à la fermeture de la page pendant un envoi est la seule boîte du navigateur admise dans l'admin.
 - Pourquoi : un envoi de plusieurs Go dure longtemps ; il ne doit ni s'arrêter parce qu'on regarde un autre écran, ni se perdre parce qu'on ferme l'onglet par mégarde.
 - Prise par : orchestration.
+
+## 2026-12-08 : droit d'écriture de LEON dans les dossiers des films et des séries
+- Décision : les dossiers (et eux seuls, pas les fichiers vidéo) de `media/films` et `media/series` reçoivent le groupe 1001 (celui de LEON dans le conteneur), le droit d'écriture pour ce groupe et l'héritage du groupe pour les dossiers créés ensuite. Le propriétaire (1000) et ses droits ne changent pas.
+- Pourquoi : LEON tourne sous l'utilisateur 1001 et ne pouvait rien créer dans ces dossiers (envoi refusé avec EACCES le 2026-12-08). Changer l'utilisateur de LEON aurait cassé l'écriture des conversions ; ouvrir l'écriture à tous aurait été trop large.
+- Prise par : orchestration, commande lancée par Lionel.
+
+## 2026-12-08 : FRONT découpé en six tâches
+- Décision : FRONT-1 socle (polices servies par LEON, Geist et Archivo Expanded, fin de Nunito et de Google Fonts, couleurs de base) ; FRONT-2 en-tête et film à la une ; FRONT-3 rangées et cartes, pages Films, Séries, Ma liste, recherche ; FRONT-4 fiches ; FRONT-5 lecteur et bande-annonce (habillage seulement, essai sur la télé) ; FRONT-6 pages de connexion et de mot de passe, pages d'erreur, code mort. Chaque tâche relue par l'orchestration et fusionnée par Lionel.
+- Pourquoi : une vingtaine de composants à rhabiller ; chaque morceau doit pouvoir s'essayer seul, sur ordinateur, téléphone et télé, sans changer l'expérience (décision du 2026-12-04).
+- Prise par : orchestration, découpage accepté par Lionel.
