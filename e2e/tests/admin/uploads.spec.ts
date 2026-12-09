@@ -6,10 +6,15 @@
  * listing, the series folders, the opening, the chunks, the end, the
  * abandon) is answered here, checked and recorded. The files are small fake
  * files written by the test into its own output folder.
+ *
+ * TÉLÉVERSEMENT-3: a season folder dropped on the panel (a real drop of a
+ * real folder, through the DevTools protocol of Chromium) or chosen with
+ * « Choisir un dossier », and « Pour tous les épisodes ».
  */
 
-import { test, expect, type Page, type Route } from '@playwright/test'
-import { utimes, writeFile } from 'fs/promises'
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test'
+import { mkdir, utimes, writeFile } from 'fs/promises'
+import path from 'path'
 
 const LIST_ADDRESS = '/admin?vue=mediatheque'
 const UPLOADS_PREFIX = '/api/admin/uploads'
@@ -83,6 +88,55 @@ function forbidDialogs(page: Page): string[] {
     await dialog.dismiss()
   })
   return dialogs
+}
+
+/**
+ * A season folder as it comes off a NAS or a download, written in the
+ * output folder of the test: three episodes (one without « SxxEyy »), a
+ * subtitle, a poster, the hidden files of macOS and the thumbnails of the NAS.
+ */
+async function writeSeasonFolder(root: string): Promise<string> {
+  const series = path.join(root, 'Kaamelott')
+  const season = path.join(series, 'Saison 2')
+  await mkdir(path.join(season, '@eaDir', 'Kaamelott S02E01.mkv'), { recursive: true })
+  const files: Array<[string, number]> = [
+    [path.join(season, 'Kaamelott S02E10.mkv'), 3 * MB],
+    [path.join(season, 'Kaamelott S02E01.mkv'), 3 * MB],
+    [path.join(season, 'Episode 2.mkv'), 3 * MB],
+    [path.join(season, 'Kaamelott S02E01.fr.srt'), 1024],
+    [path.join(season, '.DS_Store'), 1024],
+    [path.join(season, '._Kaamelott S02E01.mkv'), 1024],
+    [path.join(season, '@eaDir', 'Kaamelott S02E01.mkv', 'SYNOPHOTO_THUMB_M.jpg'), 1024],
+    [path.join(series, 'poster.jpg'), 1024],
+  ]
+  for (const [file, size] of files) await writeFile(file, Buffer.alloc(size, 5))
+  return series
+}
+
+/**
+ * Drops files or folders of the disk on `target` as the system would, through
+ * the DevTools protocol: the page sees a real drop, with the entries Chromium
+ * makes for a folder (what a synthetic DataTransfer cannot give).
+ */
+async function dropFromDisk(page: Page, target: Locator, paths: string[]) {
+  const box = await target.boundingBox()
+  if (!box) throw new Error('Drop target not visible')
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  const cdp = await page.context().newCDPSession(page)
+  const data = { items: [], files: paths, dragOperationsMask: 1 }
+  for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+    await cdp.send('Input.dispatchDragEvent', { type, x, y, data })
+  }
+  await cdp.detach()
+}
+
+/** File names of the lines prepared, in the order shown */
+async function preparedNames(panel: Locator): Promise<string[]> {
+  return panel
+    .getByRole('region', { name: 'À envoyer' })
+    .locator(':scope > ul > li')
+    .evaluateAll((lines) => lines.map((line) => line.querySelector('p')?.textContent ?? ''))
 }
 
 async function openPanel(page: Page) {
@@ -214,6 +268,61 @@ test.describe('Médiathèque — envoi de fichiers', () => {
     await row.getByRole('button', { name: 'Reprendre' }).click()
     await panel.getByLabel('Fichier à reprendre').setInputFiles(other)
     await expect(row.getByText('Ce n\'est pas le même fichier : choisissez « Dune.mkv ».')).toBeVisible()
+    expect(uploads.recorded.every((entry) => entry.method === 'GET')).toBe(true)
+  })
+  test('un dossier de saison déposé est préparé et trié, « Appliquer » règle série et saison partout, et rien n\'est envoyé', async ({ page }, testInfo) => {
+    const dialogs = forbidDialogs(page)
+    const uploads = await fakeUploads(page)
+    const folder = await writeSeasonFolder(testInfo.outputPath('depot'))
+
+    const panel = await openPanel(page)
+    // The list of series folders is in before the drop
+    await expect.poll(() => uploads.recorded.some((entry) => entry.path === `${UPLOADS_PREFIX}/destinations`)).toBe(true)
+    await dropFromDisk(page, panel.getByText(/Glissez-les ici/), [folder])
+
+    await expect(panel.getByText('3 vidéos ajoutées. 4 fichiers ignorés : 1 sous-titre, 1 image, 2 fichiers cachés.')).toBeVisible()
+    // In order of episode; the one without a mark comes after the numbered ones
+    expect(await preparedNames(panel)).toEqual(['Kaamelott S02E01.mkv', 'Kaamelott S02E10.mkv', 'Episode 2.mkv'])
+
+    // Series and season from the path for the one without a mark
+    const unmarked = panel.getByRole('group', { name: 'Episode 2.mkv' })
+    await expect(unmarked.getByRole('group', { name: 'Film ou épisode' }).getByRole('button', { name: 'Épisode' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(unmarked.getByLabel('Série')).toHaveValue('Kaamelott')
+    await expect(unmarked.getByLabel('Saison')).toHaveValue('2')
+    await expect(unmarked.getByText('Kaamelott / Saison 2', { exact: false })).toBeVisible()
+    await expect(unmarked.getByText('Arrivera dans : Kaamelott / Kaamelott S02')).toBeVisible()
+
+    // One series and one season for all
+    const setting = panel.getByRole('group', { name: 'Pour tous les épisodes' })
+    await setting.getByLabel('Série').selectOption('Severance')
+    await setting.getByLabel('Saison').fill('2')
+    await setting.getByRole('button', { name: 'Appliquer' }).click()
+    await expect(setting.getByText('Réglé sur les 3 épisodes.')).toBeVisible()
+    for (const name of ['Kaamelott S02E01.mkv', 'Kaamelott S02E10.mkv', 'Episode 2.mkv']) {
+      const line = panel.getByRole('group', { name })
+      await expect(line.getByLabel('Série')).toHaveValue('Severance')
+      await expect(line.getByLabel('Saison')).toHaveValue('2')
+      await expect(line.getByText('Arrivera dans : Severance / Severance S02')).toBeVisible()
+    }
+    // Small fake files: the server would refuse them, nothing can be sent
+    await expect(panel.getByRole('button', { name: 'Envoyer', exact: true })).toBeDisabled()
+
+    expect(uploads.recorded.every((entry) => entry.method === 'GET')).toBe(true)
+    expect(uploads.unexpected).toEqual([])
+    expect(dialogs).toEqual([])
+  })
+
+  test('« Choisir un dossier » prépare les vidéos du dossier choisi, et rien n\'est envoyé', async ({ page }, testInfo) => {
+    const uploads = await fakeUploads(page)
+    const folder = await writeSeasonFolder(testInfo.outputPath('choix'))
+
+    const panel = await openPanel(page)
+    await expect(panel.getByRole('button', { name: 'Choisir un dossier' })).toBeVisible()
+    await panel.getByLabel('Dossier à envoyer').setInputFiles(folder)
+
+    await expect(panel.getByText('3 vidéos ajoutées. 4 fichiers ignorés : 1 sous-titre, 1 image, 2 fichiers cachés.')).toBeVisible()
+    expect(await preparedNames(panel)).toEqual(['Kaamelott S02E01.mkv', 'Kaamelott S02E10.mkv', 'Episode 2.mkv'])
+    await expect(panel.getByRole('group', { name: 'Pour tous les épisodes' })).toBeVisible()
     expect(uploads.recorded.every((entry) => entry.method === 'GET')).toBe(true)
   })
 })

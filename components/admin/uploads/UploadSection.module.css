@@ -405,3 +405,25 @@
     flex-wrap: wrap;
   }
 }
+
+/* « Choisir des fichiers », « Choisir un dossier » (TÉLÉVERSEMENT-3) */
+.chooseButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* « Pour tous les épisodes »: one series and one season for every episode prepared */
+.setting {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: var(--admin-hairline) solid var(--admin-stroke);
+  border-radius: var(--admin-radius-frame);
+}
+
+.settingTitle {
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: var(--admin-weight-medium);
+  color: var(--admin-ink);
+}

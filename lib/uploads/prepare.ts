@@ -30,6 +30,7 @@ import {
   type SeriesFolderContent,
   type UploadKind,
 } from './rules'
+import { guessFromPath } from './folder'
 import type { SeriesDestination, UploadView } from './store'
 
 export type { SeriesDestination, UploadView }
@@ -64,6 +65,16 @@ export interface UploadDraft {
   series: SeriesChoice
   /** Text of the season field, kept as typed */
   season: string
+  /**
+   * Where the file was in the folder it came from (« Kaamelott/Saison 2/E03.mkv »),
+   * or its bare name when it was given alone (TÉLÉVERSEMENT-3)
+   */
+  relativePath: string
+  /**
+   * The series was set by hand, on the line or with « Pour tous les épisodes »:
+   * the list of folders arriving later leaves it alone (refreshSeries)
+   */
+  seriesChosenByHand: boolean
 }
 
 /** What POST /api/admin/uploads needs besides the file itself */
@@ -74,9 +85,13 @@ export type UploadTarget =
 
 // ─── Film or episode, series ────────────────────────────────────────────────
 
-/** An episode carries « SxxEyy », anything else is a film */
-export function detectKind(fileName: string): UploadKind {
-  return episodeMarker(fileName) ? 'episode' : 'film'
+/**
+ * An episode carries « SxxEyy », or lies in a season folder of the folder it
+ * came from (« Saison 2/E03.mkv »); anything else is a film.
+ */
+export function detectKind(fileName: string, relativePath: string = fileName): UploadKind {
+  if (episodeMarker(fileName)) return 'episode'
+  return guessFromPath(relativePath).season !== null ? 'episode' : 'film'
 }
 
 /**
@@ -122,7 +137,11 @@ function closeness(wanted: string, folder: string): number {
  * server compares), then the closest one above SERIES_MATCH_THRESHOLD.
  */
 export function closestSeries(fileName: string, folders: readonly string[]): string | null {
-  const wanted = seriesNameOf(fileName)
+  return closestSeriesFolder(seriesNameOf(fileName), folders)
+}
+
+/** The existing series folder closest to a series name (closestSeries without the file name) */
+export function closestSeriesFolder(wanted: string, folders: readonly string[]): string | null {
   if (!wanted) return null
   const same = findSeriesFolder(wanted, [...folders])
   if (same) return same
@@ -134,18 +153,49 @@ export function closestSeries(fileName: string, folders: readonly string[]): str
   return best?.folder ?? null
 }
 
-/** A file just chosen, prepared with what its name says */
-export function prepareDraft(key: string, file: UploadFileLike, destinations: readonly SeriesDestination[]): UploadDraft {
-  const kind = detectKind(file.name)
+/**
+ * The series of a file: the names it may go by, best first, each looked for
+ * among the existing folders; the first one found wins, else a new series of
+ * the first name. The name of the file comes first when it carries the
+ * « SxxEyy » mark; the folders it came from fill what the name does not say.
+ */
+function seriesOf(file: UploadFileLike, kind: UploadKind, relativePath: string, folders: readonly string[]): SeriesChoice {
+  const marked = episodeMarker(file.name) !== null
+  const names = kind === 'film'
+    // Kept for a switch to « Épisode » by hand: what the name says, as before
+    ? [seriesNameOf(file.name)]
+    : [marked ? seriesNameOf(file.name) : '', guessFromPath(relativePath).series ?? ''].filter(Boolean)
+  for (const name of names) {
+    const folder = closestSeriesFolder(name, folders)
+    if (folder) return { mode: 'existing', folder }
+  }
+  return { mode: 'new', name: names[0] ?? '' }
+}
+
+/**
+ * A file just chosen, prepared with what its name says and, for a file
+ * found in a folder, with what its path says (`relativePath`, TÉLÉVERSEMENT-3):
+ * the season of its season folder and the series above it, when its name has
+ * no « SxxEyy » mark.
+ */
+export function prepareDraft(
+  key: string,
+  file: UploadFileLike,
+  destinations: readonly SeriesDestination[],
+  relativePath: string = file.name,
+): UploadDraft {
+  const kind = detectKind(file.name, relativePath)
   const marker = episodeMarker(file.name)
-  const folder = closestSeries(file.name, destinations.map((entry) => entry.folder))
+  const fromPath = guessFromPath(relativePath).season
   return {
     key,
     file,
     kind,
     fileName: file.name,
-    series: folder ? { mode: 'existing', folder } : { mode: 'new', name: seriesNameOf(file.name) },
-    season: marker ? String(marker.season) : '1',
+    series: seriesOf(file, kind, relativePath, destinations.map((entry) => entry.folder)),
+    season: String(marker?.season ?? fromPath ?? 1),
+    relativePath,
+    seriesChosenByHand: false,
   }
 }
 
