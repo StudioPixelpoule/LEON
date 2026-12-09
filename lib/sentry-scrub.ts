@@ -1,5 +1,6 @@
 /**
- * Keeps the one-time token of the email links (token_hash) out of Sentry,
+ * Keeps the one-time token of the email links (token_hash) and the
+ * unsubscribe token of LEON's own emails (jeton, COURRIELS-1) out of Sentry,
  * and the digest prefix sent to Have I Been Pwned (lib/pwned-password.ts),
  * which the SDK records as the address of an outgoing request.
  *
@@ -10,17 +11,18 @@
  */
 
 const FILTERED = '[Filtered]'
-// token_hash=<value> in a URL or query string, also when the "=" is percent-encoded
-const TOKEN_IN_TEXT = /(token_?hash(?:=|%3D))[^&#\s"'<>\\]+/gi
-// Object keys that hold the token itself: token_hash, tokenHash, TokenHash
-const TOKEN_KEY = /^token_?hash$/i
+// token_hash=<value> or jeton=<value> in a URL or query string, also when the "=" is percent-encoded
+const TOKEN_IN_TEXT = /((?:token_?hash|jeton)(?:=|%3D))[^&#\s"'<>\\]+/gi
+const TOKEN_NAME = /token_?hash|jeton/i
+// Object keys that hold a token itself: token_hash, tokenHash, jeton, unsubscribe_token, unsubscribeToken
+const TOKEN_KEY = /^(?:token_?hash|jeton|unsubscribe_?token)$/i
 // Address or bare path of a Have I Been Pwned range lookup: /range/<5 hexadecimal characters>
 const PWNED_RANGE_IN_TEXT = /((?:^|pwnedpasswords\.com)(?:\/|%2F)range(?:\/|%2F))[0-9a-f]{5}(?![0-9a-z])/gi
 const MAX_DEPTH = 12
 
-/** Replace the value of every token_hash parameter found in a string. */
+/** Replace the value of every token_hash or jeton parameter found in a string. */
 export function scrubTokenFromText(text: string): string {
-  if (text.length < 10 || !/token_?hash/i.test(text)) return text
+  if (text.length < 7 || !TOKEN_NAME.test(text)) return text
   return text.replace(TOKEN_IN_TEXT, `$1${FILTERED}`)
 }
 

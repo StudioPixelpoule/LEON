@@ -19,11 +19,15 @@
  *   the person; one at a time.
  * - "Lectures en cours (N)": the positions of a person, each removable after
  *   a confirmation (DELETE /api/users, kept from the former Utilisateurs).
+ * - "M'envoyer un courriel d'essai" (COURRIELS-1): the email layout sent to
+ *   the administrator's own address, or to mail-tester.com
+ *   (POST /api/admin/email-test).
  */
 
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useAdminToast } from '@/components/admin/Toast/Toast'
 import { InviteUserForm } from '@/components/admin/components/InviteUserForm'
+import { TestEmailForm } from '@/components/admin/components/TestEmailForm'
 import { useAdminDialog } from '@/components/admin/hooks/useAdminDialog'
 import { usePeople } from '@/components/admin/hooks/usePeople'
 import {
@@ -80,6 +84,9 @@ export function PeopleScreen({ onPeopleChange }: PeopleScreenProps) {
 
   const [inviteBusy, setInviteBusy] = useState(false)
   const inviteButtonRef = useRef<HTMLButtonElement>(null)
+  const [testing, setTesting] = useState(false)
+  const [testBusy, setTestBusy] = useState(false)
+  const testButtonRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const headlineRef = useRef<HTMLParagraphElement>(null)
   const returnFocusTo = useRef<string | null>(null)
@@ -109,6 +116,13 @@ export function PeopleScreen({ onPeopleChange }: PeopleScreenProps) {
     trapFocus: false,
     returnFocus: inviteButtonRef,
   })
+  const testPanel = useAdminDialog<HTMLElement>({
+    open: testing,
+    onClose: closeTest,
+    busy: testBusy,
+    trapFocus: false,
+    returnFocus: testButtonRef,
+  })
   const deletionKeys = useAdminDialog<HTMLDivElement>({
     open: pending !== null,
     onClose: cancelDeletion,
@@ -125,6 +139,12 @@ export function PeopleScreen({ onPeopleChange }: PeopleScreenProps) {
     setInviting(false)
     setInviteBusy(false)
     inviteButtonRef.current?.focus()
+  }
+
+  function closeTest() {
+    setTesting(false)
+    setTestBusy(false)
+    testButtonRef.current?.focus()
   }
 
   async function handleInvite(email: string, firstName: string) {
@@ -240,6 +260,16 @@ export function PeopleScreen({ onPeopleChange }: PeopleScreenProps) {
           >
             Inviter une personne
           </button>
+          <button
+            ref={testButtonRef}
+            type="button"
+            className={styles.button}
+            aria-expanded={testing}
+            aria-controls="people-test-email-panel"
+            onClick={() => setTesting((open) => !open)}
+          >
+            M&apos;envoyer un courriel d&apos;essai
+          </button>
         </div>
       </div>
 
@@ -252,6 +282,18 @@ export function PeopleScreen({ onPeopleChange }: PeopleScreenProps) {
           onKeyDown={invitePanel.onKeyDown}
         >
           <InviteUserForm onSubmit={handleInvite} onCancel={closeInvite} onBusyChange={setInviteBusy} />
+        </section>
+      )}
+
+      {testing && (
+        <section
+          id="people-test-email-panel"
+          ref={testPanel.ref}
+          className={styles.panel}
+          aria-label="Courriel d'essai"
+          onKeyDown={testPanel.onKeyDown}
+        >
+          <TestEmailForm onCancel={closeTest} onBusyChange={setTestBusy} />
         </section>
       )}
 

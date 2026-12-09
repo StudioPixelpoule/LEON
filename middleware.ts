@@ -10,6 +10,8 @@ const publicRoutes = new Set([
   '/mot-de-passe-oublie',
   // Landing page of the reset and invitation email links
   '/choisir-mot-de-passe',
+  // Unsubscribe link of LEON's emails: nothing changes until its button is pressed
+  '/desabonnement',
 ])
 
 // Routes admin (nécessitent le rôle admin)
