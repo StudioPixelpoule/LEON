@@ -157,3 +157,11 @@
     display: none;
   }
 }
+
+/* Phones (the header's two-line layout): smaller titles, so that
+   « Continuer le visionnage » holds on one line at 360px */
+@media (max-width: 599px) {
+  .title {
+    font-size: 24px;
+  }
+}

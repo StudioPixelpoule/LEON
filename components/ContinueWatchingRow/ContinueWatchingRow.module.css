@@ -1,7 +1,8 @@
 /*
  * "Continuer le visionnage" cards (mock-up validated on 2026-12-04): the row
  * poster (PosterCard's size, radius and outline), a 3px progress bar at its
- * bottom, two round 44px buttons at its top right, and under it the title and
+ * bottom, two round 44px buttons at its top right (32px on phones, same touch
+ * area), and under it the title and
  * the time left. The row itself is PosterRow.
  *
  * Values that matter on screen are declared twice, a literal first, for TV
@@ -121,6 +122,7 @@
 }
 
 .roundBtn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -200,10 +202,42 @@
   line-height: 20px;
 }
 
-/* Narrow posters on phones: the fallback title takes less room */
+/*
+ * Narrow posters on phones: the fallback title takes less room, and the round
+ * buttons show at 32px so that they cover less of the poster. Each keeps a
+ * touch area of at least 44px: an invisible ring 7px wide inside its outline
+ * (the ring starts at the padding edge, the outline is 0.5 to 1px). The 14px
+ * gap keeps the two areas apart, and both stay inside the poster.
+ */
 @media (max-width: 599px) {
   .posterFallback {
     padding: 0 12px 12px;
     font-size: 15px;
+  }
+
+  .actions {
+    gap: 14px;
+  }
+
+  .roundBtn {
+    width: 32px;
+    height: 32px;
+    font-size: 13px;
+  }
+
+  /* Square, so that the corners count too; top/right/bottom/left rather
+     than inset for older TV browsers */
+  .roundBtn::before {
+    content: '';
+    position: absolute;
+    top: -7px;
+    right: -7px;
+    bottom: -7px;
+    left: -7px;
+  }
+
+  .roundBtn svg {
+    width: 14px;
+    height: 14px;
   }
 }

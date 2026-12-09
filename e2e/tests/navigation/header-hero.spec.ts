@@ -3,8 +3,9 @@
  * Le titre le plus long du catalogue est mis à la une (réponse de l'API
  * réordonnée, rien n'est écrit) : il tient en 3 lignes au plus, jamais sous
  * l'en-tête, et les boutons restent entiers. À 360 px, rien ne déborde.
- * FRONT-3 : un mot long n'est jamais coupé ; le titre rapetisse jusqu'à 36 px,
- * et seulement en dessous la coupure est permise (titre simulé).
+ * FRONT-3 : un mot long n'est jamais coupé ; le titre rapetisse jusqu'à 36 px
+ * (24 px sur téléphone, sous 600 px), et seulement en dessous la coupure est
+ * permise (titre simulé).
  */
 
 import { test, expect, type Page, type Route } from '@playwright/test'
@@ -90,11 +91,13 @@ async function wordLayout(page: Page, word: string) {
 }
 
 for (const width of [1440, 360]) {
+  // Smallest size of the featured title: 36px, 24px on phones
+  const min = width === 360 ? 24 : 36
   for (const [title, word] of [
     ['Les Ensorceleuses', 'Ensorceleuses'],
     ['Anticonstitutionnellement', 'Anticonstitutionnellement'],
   ] as const) {
-    test(`à ${width} px, « ${title} » à la une : mot entier, ou 36 px au plus petit`, async ({ page }) => {
+    test(`à ${width} px, « ${title} » à la une : mot entier, ou ${min} px au plus petit`, async ({ page }) => {
       await page.setViewportSize({ width, height: width === 360 ? 740 : 900 })
       await featureMovieTitled(page, title)
       await page.goto('/films')
@@ -103,14 +106,14 @@ for (const width of [1440, 360]) {
       // The size settles once the display font has loaded
       await expect.poll(async () => {
         const settled = await wordLayout(page, word)
-        return settled.lines === 1 || settled.fontSize === 36
+        return settled.lines === 1 || settled.fontSize === min
       }).toBe(true)
       const layout = await wordLayout(page, word)
-      expect(layout.fontSize).toBeGreaterThanOrEqual(36)
-      // The word is cut only when it cannot fit even at 36px
-      if (layout.lines > 1) expect(layout.fontSize).toBe(36)
-      // On a computer, both words fit whole
-      if (width === 1440) expect(layout.lines).toBe(1)
+      expect(layout.fontSize).toBeGreaterThanOrEqual(min)
+      // The word is cut only when it cannot fit even at the smallest size
+      if (layout.lines > 1) expect(layout.fontSize).toBe(min)
+      // « ENSORCELEUSES » fits whole everywhere, the longer word on a computer
+      if (width === 1440 || word === 'Ensorceleuses') expect(layout.lines).toBe(1)
     })
   }
 }

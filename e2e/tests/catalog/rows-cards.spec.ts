@@ -1,9 +1,11 @@
 /**
  * Tests E2E : rangées et cartes d'affiche (FRONT-3)
- * Les titres de rangées et les premières cartes partent de la marge de
- * l'en-tête ; cartes de 240 × 360 (128 × 192 à 360 px) ; filet de 8 %, à 26 %
- * au survol et à la sélection au clavier, avec titre, année, durée et note ;
- * « Continuer le visionnage » avec sa barre de progression de 3 px.
+ * Les titres de rangées (32 px, 24 px sur téléphone, sur une ligne) et les
+ * premières cartes partent de la marge de l'en-tête ; cartes de 240 × 360
+ * (128 × 192 à 360 px) ; filet de 8 %, à 26 % au survol et à la sélection au
+ * clavier, avec titre, année, durée et note ; « Continuer le visionnage » avec
+ * sa barre de progression de 3 px et ses boutons (32 px visibles sur
+ * téléphone, zone de toucher de 44 px).
  *
  * La liste « en cours » est simulée à partir d'un vrai film du catalogue
  * (réponse interceptée) : rien n'est écrit dans la base. Les mesures portent
@@ -96,7 +98,9 @@ for (const width of [1440, 360]) {
     const margin = await headerMargin(page)
     expect(margin).toBe(width === 360 ? 16 : 64)
 
-    // Every row title starts on the header's margin, at 32px, weight 500 to 510
+    // Every row title starts on the header's margin, on one line, at 32px
+    // (24px on a phone), weight 500 to 510
+    const titleSize = width === 360 ? 24 : 32
     const titles = page.locator('main section h2')
     const count = await titles.count()
     expect(count).toBeGreaterThanOrEqual(3)
@@ -106,13 +110,20 @@ for (const width of [1440, 360]) {
       expect(Math.round(await textLeft(title)), name).toBe(margin)
       const style = await title.evaluate((el) => {
         const s = getComputedStyle(el)
-        return { size: s.fontSize, weight: Number(s.fontWeight), lineHeight: s.lineHeight, spacing: s.letterSpacing }
+        return {
+          size: s.fontSize,
+          weight: Number(s.fontWeight),
+          lineHeight: s.lineHeight,
+          spacing: s.letterSpacing,
+          height: el.getBoundingClientRect().height,
+        }
       })
-      expect(style.size, name).toBe('32px')
+      expect(style.size, name).toBe(`${titleSize}px`)
       expect(style.weight, name).toBeGreaterThanOrEqual(500)
       expect(style.weight, name).toBeLessThanOrEqual(510)
-      expect(parseFloat(style.lineHeight), name).toBeCloseTo(33.6, 0)
-      expect(parseFloat(style.spacing), name).toBeCloseTo(-0.704, 1)
+      expect(parseFloat(style.lineHeight), name).toBeCloseTo(titleSize * 1.05, 0)
+      expect(parseFloat(style.spacing), name).toBeCloseTo(titleSize * -0.022, 1)
+      expect(style.height, `${name} tient sur une ligne`).toBeLessThan(parseFloat(style.lineHeight) * 1.5)
     }
 
     // Card size, first card on the margin, 24px under the title, 16px between cards
@@ -272,4 +283,55 @@ test('« Continuer le visionnage » : carte 240 × 360, barre de 3 px, boutons d
   await poster.hover()
   await expect.poll(rule).toBe(STROKE)
   await expectSameBox(poster, posterBox)
+})
+
+test('« Continuer le visionnage » à 360 px : boutons de 32 px, zones de toucher de 44 px qui ne se chevauchent pas', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  const movie = await openFilms(page)
+
+  const row = rowOf(page, 'Continuer le visionnage')
+  const poster = row.getByRole('button', { name: `Reprendre la lecture de ${movie.title}`, exact: true }).locator('xpath=..')
+  await poster.scrollIntoViewIfNeeded()
+  const posterBox = (await poster.boundingBox())!
+
+  const zones: { left: number; top: number; right: number; bottom: number }[] = []
+  for (const name of [`Ouvrir la fiche de ${movie.title}`, `Retirer ${movie.title} de la liste`]) {
+    const button = row.getByRole('button', { name, exact: true })
+    await expect(button).toBeVisible()
+    const box = (await button.boundingBox())!
+    expect([Math.round(box.width), Math.round(box.height)], name).toEqual([32, 32])
+
+    // Touch area: the invisible ring drawn by ::before, from the padding edge
+    const zone = await button.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const s = getComputedStyle(el)
+      const ring = getComputedStyle(el, '::before')
+      return {
+        left: r.left + parseFloat(s.borderLeftWidth) + parseFloat(ring.left),
+        top: r.top + parseFloat(s.borderTopWidth) + parseFloat(ring.top),
+        right: r.right - parseFloat(s.borderRightWidth) - parseFloat(ring.right),
+        bottom: r.bottom - parseFloat(s.borderBottomWidth) - parseFloat(ring.bottom),
+      }
+    })
+    expect(zone.right - zone.left, name).toBeGreaterThanOrEqual(44)
+    expect(zone.bottom - zone.top, name).toBeGreaterThanOrEqual(44)
+    // Inside the poster
+    expect(zone.left, name).toBeGreaterThanOrEqual(posterBox.x)
+    expect(zone.top, name).toBeGreaterThanOrEqual(posterBox.y)
+    expect(zone.right, name).toBeLessThanOrEqual(posterBox.x + posterBox.width)
+    zones.push(zone)
+
+    // A tap 5px off the visible circle, on each side, still reaches the button
+    const hits = await button.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const midX = r.left + r.width / 2
+      const midY = r.top + r.height / 2
+      const points = [[r.left - 5, midY], [r.right + 5, midY], [midX, r.top - 5], [midX, r.bottom + 5]]
+      return points.map(([x, y]) => document.elementFromPoint(x, y)?.closest('button') === el)
+    })
+    expect(hits, name).toEqual([true, true, true, true])
+  }
+
+  // The two areas do not overlap
+  expect(zones[0].right).toBeLessThanOrEqual(zones[1].left)
 })

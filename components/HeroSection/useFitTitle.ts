@@ -2,8 +2,18 @@
 
 import { useEffect, useLayoutEffect, type RefObject } from 'react'
 
-/** Smallest size the featured title may take before a long word is cut. */
+/**
+ * Smallest size the featured title may take before a long word is cut: 36px,
+ * 24px on phones. The stylesheet sets it in --title-min-size, next to its own
+ * breakpoints; this value is the fallback for browsers without CSS variables.
+ */
 export const TITLE_MIN_FONT_SIZE = 36
+
+/** The minimum the stylesheet sets for the current width, or the fallback. */
+function minFontSize(el: HTMLElement): number {
+  const value = parseFloat(getComputedStyle(el).getPropertyValue('--title-min-size'))
+  return Number.isFinite(value) && value > 0 ? value : TITLE_MIN_FONT_SIZE
+}
 
 // useLayoutEffect warns when the page is rendered on the server
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
@@ -29,7 +39,7 @@ function widestWord(el: HTMLElement, words: string[]): number {
 /**
  * Shrinks the title so that its longest word fits the column: a word is never
  * cut in the middle. The size starts from the stylesheet's (clamp) and stops
- * at TITLE_MIN_FONT_SIZE; only below that does the stylesheet's
+ * at the minimum (36px, 24px on phones); only below that does the stylesheet's
  * `overflow-wrap: break-word` cut the word, as a last resort.
  */
 export function fitTitle(el: HTMLElement): void {
@@ -39,15 +49,16 @@ export function fitTitle(el: HTMLElement): void {
   if (words.length === 0 || available === 0) return
 
   const base = parseFloat(getComputedStyle(el).fontSize)
+  const min = minFontSize(el)
   let widest = widestWord(el, words)
   if (widest <= available) return
 
   // Text width grows in step with the font size: one guess, then a few
   // one-pixel steps for rounding and hinting
-  let size = Math.max(TITLE_MIN_FONT_SIZE, Math.floor((base * available) / widest))
+  let size = Math.max(min, Math.floor((base * available) / widest))
   el.style.fontSize = `${size}px`
   widest = widestWord(el, words)
-  while (widest > available && size > TITLE_MIN_FONT_SIZE) {
+  while (widest > available && size > min) {
     size -= 1
     el.style.fontSize = `${size}px`
     widest = widestWord(el, words)
