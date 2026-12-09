@@ -2,20 +2,18 @@
 
 .main {
   min-height: 100vh;
-  background: #0a0a0a;
+  background: #08090a;
+  background: var(--leon-bg);
 }
 
 .content {
   position: relative;
   z-index: 1;
-  margin-top: calc(var(--spacing-4xl) * -2); /* Overlap hero */
-  padding-bottom: calc(var(--spacing-4xl) * 2);
-  background: linear-gradient(
-    to bottom,
-    transparent 0%,
-    #0a0a0a 15%,
-    #0a0a0a 100%
-  );
+  /* 56px under the featured film, room at the bottom of the page (mock-up);
+     each row brings its own 64px below it (components/PosterRow) */
+  padding: 56px 0 96px;
+  background: #08090a;
+  background: var(--leon-bg);
 }
 
 /* Bouton refresh discret */

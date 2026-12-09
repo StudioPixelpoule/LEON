@@ -9,8 +9,8 @@ export const IMAGE_SIZES = {
   fullBleed: '100vw',
   /** Movie and series modal hero: .modal is 100% wide, max 1000px. */
   modalHero: '(max-width: 1000px) 100vw, 1000px',
-  /** Row card (MovieRow, FavoritesRow, RandomMoviesRow, ContinueWatchingRow .card): 240 / 200 / 160px. */
-  rowPoster: '(max-width: 768px) 160px, (max-width: 1280px) 200px, 240px',
+  /** Row card (PosterCard in MovieRow, ContinueWatchingRow): --leon-poster-width in styles/tokens.css, 240 / 160 / 128px. */
+  rowPoster: '(max-width: 599px) 128px, (max-width: 768px) 160px, 240px',
   /** Search results grid: minmax(200px, 1fr) columns, minmax(140px, 1fr) on phones. */
   searchGridPoster: '(max-width: 768px) 50vw, 270px',
   /** Ma liste grid: minmax(180px, 1fr) columns, minmax(140px, 1fr) on phones. */

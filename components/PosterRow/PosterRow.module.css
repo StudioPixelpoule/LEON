@@ -1,0 +1,159 @@
+/*
+ * PosterRow: title and sideways-scrolling cards (mock-up validated on
+ * 2026-12-04). Titles and first cards line up with the header and the
+ * featured film (--leon-page-margin); 24px between the title and the cards,
+ * 16px between cards, 64px between rows.
+ *
+ * Values that matter on screen are declared twice, a literal first, for TV
+ * browsers that do not read CSS variables (same rule as styles/globals.css).
+ */
+
+/* Room kept around the cards inside the scrolling box, so that the 2px
+   selection outline (3px away from the card) is not clipped by it */
+.row {
+  --row-focus-room: 6px;
+
+  position: relative;
+  padding-bottom: 64px;
+}
+
+.title {
+  margin: 0 0 24px;
+  padding: 0 64px;
+  padding: 0 var(--leon-page-margin);
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 32px;
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
+  letter-spacing: -0.022em;
+  line-height: 1.05;
+}
+
+.scrollContainer {
+  position: relative;
+}
+
+/* The last visible card fades into the page, in the side margin */
+.scrollContainer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 64px;
+  width: var(--leon-page-margin);
+  background: linear-gradient(to left, #08090a 0%, rgba(8, 9, 10, 0) 100%);
+  background: linear-gradient(to left, var(--leon-bg) 0%, rgba(8, 9, 10, 0) 100%);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.scroll {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* The padding gives room to the selection outline; the negative margin
+     takes it back, so the cards sit exactly 24px under the title */
+  padding: 6px 64px;
+  padding: var(--row-focus-room) var(--leon-page-margin);
+  margin: -6px 0;
+  margin: calc(-1 * var(--row-focus-room)) 0;
+  /* A card reached with the keyboard stops at the margin, not at the edge */
+  scroll-padding: 0 64px;
+  scroll-padding: 0 var(--leon-page-margin);
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Arrows for the mouse: round outlined buttons, shown when the row is hovered */
+.navArrow {
+  position: absolute;
+  top: 50%;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0.5px solid rgba(255, 255, 255, 0.26);
+  border: var(--leon-hairline) solid var(--leon-stroke);
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
+  background: rgba(8, 9, 10, 0.6);
+  background: var(--leon-veil-strong);
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 150ms ease, border-color 150ms ease;
+}
+
+.navArrow.visible {
+  pointer-events: auto;
+}
+
+.row:hover .navArrow.visible,
+.navArrow.visible:focus {
+  opacity: 1;
+}
+
+.navArrow:hover {
+  border-color: #f7f8f8;
+  border-color: var(--leon-text-strong);
+}
+
+.navArrow:focus {
+  outline: 2px solid #f7f8f8;
+  outline: 2px solid var(--leon-text-strong);
+  outline-offset: 3px;
+}
+
+.navArrow:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.navLeft {
+  left: 12px;
+}
+
+.navRight {
+  right: 12px;
+}
+
+/* Lazy rows: empty cards of the same size until the row comes into view */
+.placeholderScroll {
+  overflow: hidden;
+}
+
+.placeholderCard {
+  flex: 0 0 auto;
+  width: 240px;
+  width: var(--leon-poster-width);
+  height: 360px;
+  height: var(--leon-poster-height);
+  box-sizing: border-box;
+  border: 0.5px solid rgba(255, 255, 255, 0.08);
+  border: var(--leon-hairline) solid var(--leon-rule);
+  border-radius: 10px;
+  border-radius: var(--leon-radius);
+  background: #0f1011;
+  background: var(--leon-surface);
+}
+
+/* Touch screens scroll with the finger: no arrows */
+@media (max-width: 768px) {
+  .navArrow {
+    display: none;
+  }
+}

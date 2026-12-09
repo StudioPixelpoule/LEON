@@ -1,56 +1,32 @@
 /**
- * LazyMovieRow - Version lazy-loaded de MovieRow
- * Ne rend le contenu que quand le composant entre dans le viewport
+ * LazyMovieRow - lazy-loaded version of MovieRow.
+ * Renders the posters only when the row comes near the viewport; until then,
+ * empty cards keep the same footprint.
  */
 
 'use client'
 
 import { useLazyLoad } from '@/lib/hooks/useLazyLoad'
-import MovieRow from './MovieRow'
-import styles from './MovieRow.module.css'
+import { PosterRowPlaceholder } from '@/components/PosterRow/PosterRow'
+import type { PosterCardItem } from '@/components/PosterCard/PosterCard'
+import MovieRow, { type MovieRowProps } from './MovieRow'
 
-// Type minimal pour les films affichés dans une row
-interface MovieRowItem {
-  id: string
-  title: string
-  poster_url: string | null
-  year?: number | null
-  rating?: number | null
-  genres?: string[] | null
-  formatted_runtime?: string | null
-}
-
-type LazyMovieRowProps<T extends MovieRowItem> = {
-  title: string
-  movies: T[]
-  onMovieClick: (movie: T) => void
-}
-
-export default function LazyMovieRow<T extends MovieRowItem>({ 
-  title, 
-  movies, 
-  onMovieClick 
-}: LazyMovieRowProps<T>) {
+export default function LazyMovieRow<T extends PosterCardItem>({
+  title,
+  movies,
+  onMovieClick
+}: MovieRowProps<T>) {
   const { ref, isVisible } = useLazyLoad<HTMLDivElement>({
-    rootMargin: '200px', // Précharger 200px avant d'entrer dans le viewport
+    rootMargin: '200px', // Start loading 200px before the row enters the viewport
     triggerOnce: true
   })
 
   return (
-    <div ref={ref} className={styles.lazyContainer}>
+    <div ref={ref}>
       {isVisible ? (
         <MovieRow title={title} movies={movies} onMovieClick={onMovieClick} />
       ) : (
-        // Placeholder avec la hauteur approximative d'une row
-        <div className={styles.rowPlaceholder}>
-          <h3 className={styles.rowTitle}>{title}</h3>
-          <div className={styles.placeholderCards}>
-            {/* Afficher des placeholders pour les cartes */}
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className={styles.placeholderCard} />
-            ))}
-          </div>
-        </div>
+        <PosterRowPlaceholder title={title} />
       )}
     </div>
   )
