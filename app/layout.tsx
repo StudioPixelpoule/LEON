@@ -1,13 +1,27 @@
 import type { Metadata, Viewport } from 'next'
-import { Nunito } from 'next/font/google'
+import localFont from 'next/font/local'
+import { GeistSans } from 'geist/font/sans'
 import '@/styles/globals.css'
 import { AuthProvider } from '@/contexts/AuthContext'
 
-const nunito = Nunito({ 
-  weight: ['200', '500', '800'],
-  subsets: ['latin'],
+/*
+ * Fonts are served by LEON itself (no Google Fonts call at build or run time):
+ * - Geist, variable font from the `geist` package, for all text (--font-geist-sans)
+ * - Archivo Expanded Black (width 125, weight 900, SIL OFL, licence next to the
+ *   file), Latin subset, for the featured film title and very large titles only.
+ *   Not preloaded: no page uses it yet (FRONT-2 will).
+ * styles/tokens.css turns them into --font-sans and --font-display.
+ */
+const archivoExpanded = localFont({
+  src: '../styles/fonts/ArchivoExpanded-Black.woff2',
+  weight: '900',
+  style: 'normal',
   display: 'swap',
+  preload: false,
+  variable: '--font-archivo-expanded',
 })
+
+const fontVariables = `${GeistSans.variable} ${archivoExpanded.variable}`
 
 // Viewport séparé pour Next.js 14+
 export const viewport: Viewport = {
@@ -47,12 +61,12 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="fr">
+    <html lang="fr" className={fontVariables}>
       <head>
         {/* Every poster and backdrop comes straight from TMDB */}
         <link rel="preconnect" href="https://image.tmdb.org" />
       </head>
-      <body className={nunito.className}>
+      <body>
         <AuthProvider>
           {children}
         </AuthProvider>

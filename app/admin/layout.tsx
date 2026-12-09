@@ -1,13 +1,13 @@
 /**
- * Admin layout: Geist (served by LEON from the `geist` package through
- * next/font/local, no Google Fonts call) and the admin colour tokens.
- * Applies to /admin only; the rest of the site keeps app/layout.tsx.
+ * Admin layout: the admin colour tokens. Geist is set once for the whole site
+ * by app/layout.tsx (served by LEON from the `geist` package, no Google Fonts
+ * call); the admin tokens read the shared values of styles/tokens.css.
+ * Applies to /admin only.
  */
 
 import type { ReactNode } from 'react'
-import { GeistSans } from 'geist/font/sans'
 import tokens from '@/components/admin/shell/adminTokens.module.css'
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
-  return <div className={`${GeistSans.className} ${tokens.root}`}>{children}</div>
+  return <div className={tokens.root}>{children}</div>
 }
