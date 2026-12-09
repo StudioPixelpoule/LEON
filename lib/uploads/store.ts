@@ -36,6 +36,9 @@
  * 4. GET /api/admin/uploads lists the uploads in progress (to resume after
  *    a page reload), GET /api/admin/uploads/<id> gives one,
  *    DELETE /api/admin/uploads/<id> abandons one and erases its files.
+ * 5. POST /api/admin/uploads/present, read-only (TÉLÉVERSEMENT-4): for a list
+ *    of files described as at the opening (without size or date), whether
+ *    each one is already at its destination. { present: boolean[] }
  *
  * STORAGE: an upload in progress is <root>/.leon-uploads/<id>.part (the
  * bytes received) and <root>/.leon-uploads/<id>.json (type, name, size,
@@ -60,7 +63,7 @@ import { validateMediaPath } from '@/lib/path-validator'
 import { UPLOAD_STAGING_DIR } from '@/lib/upload-staging'
 import { MEDIA_DIR, SERIES_DIR } from '@/lib/watcher/types'
 import { freeBytes as volumeFreeBytes } from './disk-space'
-import { UPLOAD_CHUNK_SIZE, UPLOAD_FREE_SPACE_MARGIN, UPLOAD_STALE_AFTER_MS } from './limits'
+import { UPLOAD_CHUNK_SIZE, UPLOAD_FREE_SPACE_MARGIN, UPLOAD_PRESENCE_MAX_FILES, UPLOAD_STALE_AFTER_MS } from './limits'
 import {
   checkEpisodeName,
   checkFileName,
@@ -447,17 +450,26 @@ export function createUploadStore(options: UploadStoreOptions) {
   async function readOpenRequest(body: unknown) {
     if (!body || typeof body !== 'object') throw new UploadError('invalid-body', 'Demande invalide.')
     const input = body as Record<string, unknown>
-    if (input.type !== 'film' && input.type !== 'episode') throw new UploadError('invalid-kind', 'Le type doit être « film » ou « episode ».')
-    const kind: UploadKind = input.type
+    const kind = readKind(input)
     const fileName = unwrap(checkFileName(input.fileName))
     const size = unwrap(checkSize(input.size))
     const lastModified = unwrap(checkLastModified(input.lastModified))
+    return { kind, fileName, size, lastModified, ...(await readPlace(input, kind, fileName)) }
+  }
+
+  function readKind(input: Record<string, unknown>): UploadKind {
+    if (input.type !== 'film' && input.type !== 'episode') throw new UploadError('invalid-kind', 'Le type doit être « film » ou « episode ».')
+    return input.type
+  }
+
+  /** The series and season of an episode (null for a film), checked as at the opening */
+  async function readPlace(input: Record<string, unknown>, kind: UploadKind, fileName: string): Promise<{ seriesName: string | null; season: number | null }> {
     if (kind === 'film') {
       // The watcher imports any name carrying « SxxEyy » as an episode
       if (episodeMarker(fileName)) {
         throw new UploadError('looks-like-episode', 'Ce nom contient une marque d\'épisode (S01E02) : envoyez-le comme épisode de série.')
       }
-      return { kind, fileName, size, lastModified, seriesName: null, season: null }
+      return { seriesName: null, season: null }
     }
     const season = unwrap(checkSeason(input.season))
     unwrap(checkEpisodeName(fileName, season))
@@ -475,7 +487,29 @@ export function createUploadStore(options: UploadStoreOptions) {
     } else {
       seriesName = unwrap(checkSeriesName(input.newSeriesName))
     }
-    return { kind, fileName, size, lastModified, seriesName, season }
+    return { seriesName, season }
+  }
+
+  /**
+   * Whether one file asked by POST /api/admin/uploads/present is already at
+   * its destination. Same checks as the opening (name, kind, series, season,
+   * destination inside the films or series folder), without size or date. A
+   * file whose destination is refused, or whose series does not exist, is
+   * not there.
+   */
+  async function isPresent(value: unknown): Promise<boolean> {
+    try {
+      if (!value || typeof value !== 'object') return false
+      const input = value as Record<string, unknown>
+      const kind = readKind(input)
+      const fileName = unwrap(checkFileName(input.fileName))
+      const { seriesName, season } = await readPlace(input, kind, fileName)
+      const destination = await destinationOf(kind, fileName, seriesName, season)
+      return await fileExistsIn(path.dirname(destination.absolutePath), path.basename(destination.absolutePath))
+    } catch (error) {
+      if (error instanceof UploadError) return false
+      throw error
+    }
   }
 
   return {
@@ -684,6 +718,22 @@ export function createUploadStore(options: UploadStoreOptions) {
       } finally {
         busy.delete(id)
       }
+    },
+
+    /**
+     * Read-only: for each file of `body.files` (at most UPLOAD_PRESENCE_MAX_FILES),
+     * whether a file of that name is already at its destination. Answers
+     * nothing else; nothing is written.
+     */
+    async present(body: unknown): Promise<boolean[]> {
+      const files = (body as { files?: unknown } | null)?.files
+      if (!Array.isArray(files) || files.length > UPLOAD_PRESENCE_MAX_FILES) {
+        throw new UploadError('invalid-body', `Demande invalide : une liste de ${UPLOAD_PRESENCE_MAX_FILES} fichiers au plus.`)
+      }
+      const present: boolean[] = []
+      // One after the other: a season of episodes, small reads of a few folders each
+      for (const file of files) present.push(await isPresent(file))
+      return present
     },
 
     cleanupStale,
