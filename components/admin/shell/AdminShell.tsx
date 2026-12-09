@@ -4,6 +4,8 @@
  * Admin shell: left column with the four entries, page title and temporary
  * sub-tabs, and the content area where the current views are placed as is.
  * Navigation is plain links: the chosen entry and sub-tab live in the address.
+ * Under the entries, the indicator of the uploads in progress (TÉLÉVERSEMENT-2),
+ * shown only while there are some.
  */
 
 import type { ReactNode } from 'react'
@@ -16,6 +18,7 @@ import {
   type AdminLocation,
 } from '@/lib/admin-navigation'
 import { formatCount, onlineSince, shortVersion } from '@/lib/admin-overview-text'
+import { UploadIndicator } from '@/components/admin/uploads/UploadIndicator'
 import styles from './AdminShell.module.css'
 
 /** Slug of the entry that shows the conversion queue counter */
@@ -79,6 +82,7 @@ export function AdminShell({ location, queueSize = null, build = null, children 
               )
             })}
           </ul>
+          <UploadIndicator />
         </nav>
 
         <div className={styles.footer}>

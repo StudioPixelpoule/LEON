@@ -14,6 +14,10 @@
  * for a new reading after a deletion, a scan, an import or a change of
  * status of a film request. The Personnes screen asks for one after an
  * account was deleted or an invitation cancelled.
+ *
+ * The uploads of films and episodes (TÉLÉVERSEMENT-2) are held here, by
+ * UploadProvider, and not by the Médiathèque: a file goes on being sent when
+ * another entry is shown, and the shell shows where it stands.
  */
 
 'use client'
@@ -24,6 +28,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { adminHref, adminViewFor, resolveAdminLocation, rewrittenAddress } from '@/lib/admin-navigation'
 import { AdminShell } from '@/components/admin/shell/AdminShell'
 import { useAdminOverview } from '@/components/admin/hooks/useAdminOverview'
+import { UploadProvider } from '@/components/admin/uploads/UploadProvider'
 
 // Toasts
 import { useToast, ToastContainer, ToastContext } from '@/components/admin/Toast/Toast'
@@ -74,16 +79,18 @@ function AdminPageContent() {
     <ToastContext.Provider value={{ addToast }}>
       <ToastContainer toasts={toasts} removeToast={removeToast} />
 
-      <AdminShell
-        location={location}
-        queueSize={queueSize}
-        build={overview?.build ?? null}
-      >
-        {view === 'dashboard' && <OverviewView overview={overview} failed={failed} />}
-        {view === 'library' && <LibraryScreen catalog={overview?.catalog ?? null} onCatalogChange={refreshOverview} onRequestsChange={refreshOverview} />}
-        {view === 'transcode' && <TranscodeScreen onQueueSizeChange={setScreenQueueSize} />}
-        {view === 'people' && <PeopleScreen onPeopleChange={refreshOverview} />}
-      </AdminShell>
+      <UploadProvider>
+        <AdminShell
+          location={location}
+          queueSize={queueSize}
+          build={overview?.build ?? null}
+        >
+          {view === 'dashboard' && <OverviewView overview={overview} failed={failed} />}
+          {view === 'library' && <LibraryScreen catalog={overview?.catalog ?? null} onCatalogChange={refreshOverview} onRequestsChange={refreshOverview} />}
+          {view === 'transcode' && <TranscodeScreen onQueueSizeChange={setScreenQueueSize} />}
+          {view === 'people' && <PeopleScreen onPeopleChange={refreshOverview} />}
+        </AdminShell>
+      </UploadProvider>
     </ToastContext.Provider>
   )
 }

@@ -289,6 +289,15 @@
   column-gap: 24px;
 }
 
+/* The two ways of the "Ajouter" panel (TÉLÉVERSEMENT-2) */
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 24px;
+  border-bottom: var(--admin-hairline) solid var(--admin-rule);
+  margin-bottom: 12px;
+}
+
 /* "Sans affiche (N)" (ADMIN-4C): a pill that narrows the list, pressed or not */
 .missing {
   display: inline-flex;

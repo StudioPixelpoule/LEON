@@ -2,7 +2,7 @@
 
 /**
  * Admin Médiathèque list (ADMIN-4A): a title-sentence with the catalogue
- * figures, "Scanner les dossiers" and "Ajouter un film", the Films / Séries
+ * figures, "Scanner les dossiers" and "Ajouter", the Films / Séries
  * selector, the search field, and the list by slices of 50 with, on each
  * line, "Fiche", "Affiche" and "Supprimer". Same look as the dashboard
  * (OverviewView) and the Transcodage screen, on the tokens of the admin shell.
@@ -18,7 +18,11 @@
  *   same route, confirmed inside the page (no browser dialog);
  * - "Scanner les dossiers": POST /api/scan and POST /api/scan-series, the
  *   two scans of the former Scanner sub-tab;
- * - "Ajouter un film": the existing ImportSection, in a panel of the page.
+ * - "Ajouter" (TÉLÉVERSEMENT-2): a panel of the page with two ways, "Envoyer
+ *   depuis cet appareil" (UploadSection, the queue being held by the admin
+ *   page) and "Rattacher un fichier déjà sur le NAS" (the existing
+ *   ImportSection, unchanged). The indicator of the shell opens it on the
+ *   first way (takePanelRequest of UploadProvider).
  *
  * Between the title-sentence and the list, the "Demandes" section (ADMIN-4B,
  * LibraryRequests): the pending film requests and their actions, on the
@@ -43,6 +47,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAdminToast } from '@/components/admin/Toast/Toast'
 import { ImportSection } from '@/components/admin/components/ImportSection'
+import { UploadSection } from '@/components/admin/uploads/UploadSection'
+import { useUploads } from '@/components/admin/uploads/UploadProvider'
 import { LibraryRequests } from '@/components/admin/views/LibraryRequests'
 import { MediaDetailModal } from '@/components/admin/components/MediaDetailModal'
 import { PosterEditModal } from '@/components/admin/components/PosterEditModal'
@@ -129,6 +135,14 @@ interface PosterEdit {
   saving: boolean
 }
 
+/** The two ways of the "Ajouter" panel */
+type AddWay = 'device' | 'nas'
+
+const ADD_WAYS: Array<{ way: AddWay; label: string }> = [
+  { way: 'device', label: 'Envoyer depuis cet appareil' },
+  { way: 'nas', label: 'Rattacher un fichier déjà sur le NAS' },
+]
+
 const KINDS: Array<{ kind: LibraryKind; label: string }> = [
   { kind: 'movie', label: 'Films' },
   { kind: 'series', label: 'Séries' },
@@ -144,7 +158,9 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
   const [now] = useState(() => Date.now())
 
   const [adding, setAdding] = useState(false)
+  const [addWay, setAddWay] = useState<AddWay>('device')
   const [importBusy, setImportBusy] = useState(false)
+  const uploads = useUploads()
   const [scanning, setScanning] = useState(false)
   const [scanResult, setScanResult] = useState<string | null>(null)
   const { seriesScanProgress, startPolling, stopPolling } = useSeriesScanProgress()
@@ -161,6 +177,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
 
   const cancelRef = useRef<HTMLButtonElement>(null)
   const addButtonRef = useRef<HTMLButtonElement>(null)
+  const addTitleRef = useRef<HTMLHeadingElement>(null)
   const cleanupTriggerRef = useRef<HTMLButtonElement>(null)
   const cleanupCancelRef = useRef<HTMLButtonElement>(null)
   const cleanupReturnFocus = useRef(false)
@@ -198,12 +215,23 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
     }
   }, [cleanupOpen])
 
-  // Escape closes the "Ajouter un film" panel (not while importing) and cancels a confirmation (ADMIN-6D)
+  // The indicator of the shell asks for the panel of the uploads: opened on that way
+  const panelRequest = uploads?.panelRequest ?? 0
+  const takePanelRequest = uploads?.takePanelRequest
+  useEffect(() => {
+    if (!takePanelRequest?.()) return
+    setAddWay('device')
+    setAdding(true)
+  }, [panelRequest, takePanelRequest])
+
+  // Escape closes the "Ajouter" panel (not while importing) and cancels a confirmation (ADMIN-6D).
+  // The uploads go on when it is closed: they are held by the admin page.
   const addPanel = useAdminDialog<HTMLElement>({
     open: adding,
     onClose: closeAddPanel,
     busy: importBusy,
     trapFocus: false,
+    initialFocus: addTitleRef,
     returnFocus: addButtonRef,
   })
   const deleteKeys = useAdminDialog<HTMLDivElement>({
@@ -517,7 +545,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
             aria-controls="library-add-panel"
             onClick={() => (adding ? closeAddPanel() : setAdding(true))}
           >
-            Ajouter un film
+            Ajouter
           </button>
         </div>
       </div>
@@ -533,10 +561,26 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
           onKeyDown={addPanel.onKeyDown}
         >
           <div className={styles.panelHead}>
-            <h2 id="library-add-title" className={styles.panelTitle}>Ajouter un film</h2>
+            <h2 id="library-add-title" ref={addTitleRef} className={styles.panelTitle}>Ajouter</h2>
             <button type="button" className={styles.textButton} onClick={closeAddPanel}>Fermer</button>
           </div>
-          <ImportSection defaultOpen onImported={handleImported} onBusyChange={setImportBusy} />
+          <div className={styles.ways} role="group" aria-label="Comment ajouter">
+            {ADD_WAYS.map(({ way, label }) => (
+              <button
+                key={way}
+                type="button"
+                className={styles.kind}
+                aria-pressed={addWay === way}
+                disabled={importBusy && way !== addWay}
+                onClick={() => setAddWay(way)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {addWay === 'device'
+            ? <UploadSection />
+            : <ImportSection defaultOpen onImported={handleImported} onBusyChange={setImportBusy} />}
         </section>
       )}
 

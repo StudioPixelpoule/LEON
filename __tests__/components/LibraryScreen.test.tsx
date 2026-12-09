@@ -117,7 +117,7 @@ describe('list', () => {
     expect(screen.getByText('Médiathèque.')).toBeTruthy()
     expect(screen.getByText(/^522 films, 42 séries et 2\s181 épisodes\.$/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Scanner les dossiers' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Ajouter un film' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Ajouter' })).toBeTruthy()
 
     expect(await screen.findByRole('rowheader', { name: 'Dune : Deuxième partie' })).toBeTruthy()
     expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Titre', 'Année', 'État', 'Actions'])
@@ -421,24 +421,28 @@ describe('scan and import', () => {
     expect(screen.getByRole('button', { name: 'Scanner les dossiers' }).hasAttribute('disabled')).toBe(false)
   })
 
-  it('"Ajouter un film" opens the existing import form in a panel of the page', async () => {
+  it('"Ajouter" opens a panel of the page whose second way is the existing import form (TÉLÉVERSEMENT-2)', async () => {
     const routes = stubRoutes(() => answer([DUNE], 522))
     renderScreen()
     await screen.findByText('1 film affiché sur 522.')
 
-    const add = screen.getByRole('button', { name: 'Ajouter un film' })
+    const add = screen.getByRole('button', { name: 'Ajouter' })
     expect(add.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(add)
     expect(add.getAttribute('aria-expanded')).toBe('true')
 
-    const panel = screen.getByRole('region', { name: 'Ajouter un film' })
+    const panel = screen.getByRole('region', { name: 'Ajouter' })
+    const ways = within(panel).getByRole('group', { name: 'Comment ajouter' })
+    expect(within(ways).getByRole('button', { name: 'Envoyer depuis cet appareil' }).getAttribute('aria-pressed')).toBe('true')
+    expect(routes.to('POST', '/api/import')).toHaveLength(0)
+    fireEvent.click(within(ways).getByRole('button', { name: 'Rattacher un fichier déjà sur le NAS' }))
     expect(within(panel).getByPlaceholderText('/leon/media/films/MonFilm.mkv')).toBeTruthy()
     // Only the listing of the files not imported yet is asked: nothing is imported
     await waitFor(() => expect(routes.to('POST', '/api/import')).toHaveLength(1))
     expect(routes.to('POST', '/api/import')[0].body).toEqual({ mode: 'list-unimported' })
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Fermer' }))
-    expect(screen.queryByRole('region', { name: 'Ajouter un film' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Ajouter' })).toBeNull()
   })
 })
 
@@ -764,16 +768,16 @@ describe('windows and panels at the keyboard (ADMIN-6D)', () => {
     expect(document.activeElement).toBe(open)
   })
 
-  it('"Ajouter un film": the focus goes to the path field, Escape closes the panel and gives it back', async () => {
+  it('"Ajouter": the focus goes to the title of the panel, Escape closes it and gives it back', async () => {
     stubRoutes(() => answer([DUNE], 522))
     renderScreen()
     await screen.findByText('1 film affiché sur 522.')
 
-    const add = screen.getByRole('button', { name: 'Ajouter un film' })
+    const add = screen.getByRole('button', { name: 'Ajouter' })
     press(add)
-    expect(document.activeElement).toBe(screen.getByLabelText('Chemin du fichier (relatif ou absolu)'))
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Ajouter' }))
     escape()
-    expect(screen.queryByRole('region', { name: 'Ajouter un film' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Ajouter' })).toBeNull()
     expect(add.getAttribute('aria-expanded')).toBe('false')
     expect(document.activeElement).toBe(add)
   })
