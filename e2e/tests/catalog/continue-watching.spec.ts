@@ -99,7 +99,7 @@ test.describe('Rangée Continuer le visionnage', () => {
     await page.goto('/films')
     const title = escapeRegExp(movie.title)
     const poster = page.getByRole('button', { name: new RegExp(`^Reprendre la lecture de ${title}`) }).first()
-    const info = page.getByRole('button', { name: `Voir la fiche de ${movie.title}`, exact: true }).first()
+    const info = page.getByRole('button', { name: `Ouvrir la fiche de ${movie.title}`, exact: true }).first()
     const remove = page.getByRole('button', { name: new RegExp(`^Retirer ${title}.* de la liste$`) }).first()
     await expect(poster).toBeVisible({ timeout: 20_000 })
     await expect(info).toBeAttached()
@@ -148,7 +148,7 @@ test.describe('Rangée Continuer le visionnage', () => {
     await page.goto('/series')
     const title = escapeRegExp(episode.title)
     const poster = page.getByRole('button', { name: new RegExp(`^Reprendre la lecture de ${title}`) }).first()
-    const info = page.getByRole('button', { name: `Voir la fiche de ${episode.title}`, exact: true }).first()
+    const info = page.getByRole('button', { name: `Ouvrir la fiche de ${episode.title}`, exact: true }).first()
     await expect(poster).toBeVisible({ timeout: 20_000 })
 
     // Poster: player directly, the series sheet is never shown

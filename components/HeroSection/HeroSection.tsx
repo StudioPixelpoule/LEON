@@ -10,6 +10,8 @@ import TmdbImage from '@/components/TmdbImage/TmdbImage'
 import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import type { Media } from '@/lib/supabase'
 import TrailerPlayer, { TrailerPlayerRef, IconVolumeOff, IconVolumeOn } from '@/components/TrailerPlayer/TrailerPlayer'
+import { formatRating } from '@/lib/media-format'
+import { useFitTitle } from './useFitTitle'
 import styles from './HeroSection.module.css'
 
 // Type partiel pour accepter Media et GroupedMedia
@@ -22,11 +24,6 @@ type HeroMovie = Pick<Media, 'id' | 'title' | 'overview' | 'backdrop_url' | 'pos
 function splitLeadSentence(text: string): [string, string] {
   const match = text.match(/^([\s\S]+?[.!?…])\s+([\s\S]+)$/)
   return match ? [match[1], match[2]] : [text, '']
-}
-
-// TMDB gives a raw average (6.967): one decimal with a French comma, "7,0"
-function formatRating(rating: number): string {
-  return rating.toFixed(1).replace('.', ',')
 }
 
 type HeroSectionProps = {
@@ -44,6 +41,8 @@ export default function HeroSection({ movie, onPlayClick, onInfoClick, showPlayB
   const [trailerEnded, setTrailerEnded] = useState(false)
   const [trailerMuted, setTrailerMuted] = useState(true) // 🔊 État du son
   const trailerRef = useRef<TrailerPlayerRef>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  useFitTitle(titleRef, movie.title)
   const [overviewLead, overviewRest] = movie.overview ? splitLeadSentence(movie.overview) : ['', '']
   
   useEffect(() => {
@@ -98,7 +97,7 @@ export default function HeroSection({ movie, onPlayClick, onInfoClick, showPlayB
       
       <div className={styles.overlay}>
         <div className={styles.content}>
-          <h1 className={styles.title}>{movie.title}</h1>
+          <h1 ref={titleRef} className={styles.title}>{movie.title}</h1>
 
           <div className={styles.meta}>
             {movie.year && <span>{movie.year}</span>}

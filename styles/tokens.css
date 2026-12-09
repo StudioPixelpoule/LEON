@@ -27,6 +27,15 @@
   --leon-stroke: rgba(255, 255, 255, 0.26);
   --leon-rust: #ec4624;
   --leon-veil: rgba(8, 9, 10, 0.4); /* behind outlined pills laid over a picture */
+  /* Behind the small round buttons laid over a poster ("i", ×): a poster is
+     busier than a backdrop, so the veil is darker (mock-up) */
+  --leon-veil-strong: rgba(8, 9, 10, 0.6);
+  /* Unwatched part of a progress bar on a poster (mock-up) */
+  --leon-track: #1c1d1f;
+  /* Under the title, year and rating shown over a poster on hover: the page
+     colour, nearly opaque at the bottom, clear at the top */
+  --leon-poster-scrim: linear-gradient(to top, rgba(8, 9, 10, 0.94) 0%,
+    rgba(8, 9, 10, 0.72) 40%, rgba(8, 9, 10, 0) 100%);
 
   /* Lines and shapes */
   --leon-hairline: 0.5px;
@@ -38,6 +47,21 @@
    * for content that must start below it. Two lines on narrow phones.
    */
   --leon-header-height: 72px;
+
+  /*
+   * Side margin of the page content: rows of posters start on the same line as
+   * the header and the featured film (the 64px / 16px paddings of
+   * components/Header and components/HeroSection).
+   */
+  --leon-page-margin: 64px;
+
+  /*
+   * Poster card of the rows (2:3). Smaller on tablets and phones: about two
+   * and a half cards show on a 360px screen. lib/images/image-sizes.ts
+   * (rowPoster) mirrors these widths.
+   */
+  --leon-poster-width: 240px;
+  --leon-poster-height: 360px;
 
   /* Weights (Geist variable font) */
   --leon-weight-regular: 400;
@@ -60,11 +84,16 @@
 @media (max-width: 768px) {
   :root {
     --leon-header-height: calc(60px + env(safe-area-inset-top, 0px));
+    --leon-page-margin: 16px;
+    --leon-poster-width: 160px;
+    --leon-poster-height: 240px;
   }
 }
 
 @media (max-width: 599px) {
   :root {
     --leon-header-height: calc(100px + env(safe-area-inset-top, 0px));
+    --leon-poster-width: 128px;
+    --leon-poster-height: 192px;
   }
 }

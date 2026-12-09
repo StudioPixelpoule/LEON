@@ -1,6 +1,8 @@
 /**
  * Composant: ContinueWatchingRow
- * Affiche les films ET épisodes en cours de visionnage avec badge de progression
+ * Affiche les films ET épisodes en cours de visionnage : affiche avec barre de
+ * progression, boutons « i » (fiche) et × (retirer), titre et temps restant
+ * sous l'affiche.
  *
  * Optimisations :
  * - Refresh intelligent via document.visibilitychange (pas de polling en arrière-plan)
@@ -12,8 +14,10 @@
 
 import { useState, useEffect, useRef, useCallback, memo } from 'react'
 import TmdbImage from '@/components/TmdbImage/TmdbImage'
+import PosterRow from '@/components/PosterRow/PosterRow'
 import { IMAGE_SIZES } from '@/lib/images/image-sizes'
-import { X, ChevronLeft, ChevronRight } from 'lucide-react'
+import { formatEpisodeLabel, formatRemaining } from '@/lib/media-format'
+import { X } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
 import styles from './ContinueWatchingRow.module.css'
@@ -58,6 +62,41 @@ function itemLabel(item: MediaWithProgress): string {
     : item.title
 }
 
+/** Written under the poster: the movie title, or "Series, S1 É3" for an episode */
+function captionTitle(item: MediaWithProgress): string {
+  return item.content_type === 'episode' && item.season_number && item.episode_number
+    ? formatEpisodeLabel(item.title, item.season_number, item.episode_number)
+    : item.title
+}
+
+/** Poster with its progress bar; the title on a dark ground when it has none */
+function ProgressPoster({ item }: { item: MediaWithProgress }) {
+  const [failed, setFailed] = useState(false)
+  const hasPoster = Boolean(item.poster_url) && !failed
+
+  return (
+    <>
+      {hasPoster && item.poster_url ? (
+        <TmdbImage
+          src={item.poster_url}
+          kind="poster"
+          sizes={IMAGE_SIZES.rowPoster}
+          alt=""
+          width={240}
+          height={360}
+          className={styles.posterImage}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span className={styles.posterFallback} aria-hidden="true">{item.title}</span>
+      )}
+      <div className={styles.progressBar} aria-hidden="true">
+        <div className={styles.progressFill} style={{ width: `${item.progress_percent}%` }} />
+      </div>
+    </>
+  )
+}
+
 function ContinueWatchingRowComponent({
   onMovieClick,
   onMoviePlay,
@@ -75,21 +114,10 @@ function ContinueWatchingRowComponent({
   // Ref pour le set d'IDs supprimés localement (suppression optimiste)
   const deletedIdsRef = useRef<Set<string>>(new Set())
 
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const [canScrollLeft, setCanScrollLeft] = useState(false)
-  const [canScrollRight, setCanScrollRight] = useState(false)
-
   // Refs pour le refresh intelligent
   const lastRefreshRef = useRef<number>(0)
   const refreshTimerRef = useRef<NodeJS.Timeout | null>(null)
   const isMountedRef = useRef(true)
-
-  const checkScrollability = useCallback(() => {
-    const el = scrollRef.current
-    if (!el) return
-    setCanScrollLeft(el.scrollLeft > 20)
-    setCanScrollRight(el.scrollLeft < el.scrollWidth - el.clientWidth - 20)
-  }, [])
 
   // Chargement des données avec debounce
   const loadInProgressMedia = useCallback(async (silent = false) => {
@@ -204,32 +232,6 @@ function ContinueWatchingRowComponent({
     }
   }, [])
 
-  // Scrollability check
-  useEffect(() => {
-    checkScrollability()
-    const el = scrollRef.current
-    if (el) {
-      el.addEventListener('scroll', checkScrollability)
-      window.addEventListener('resize', checkScrollability)
-    }
-    return () => {
-      if (el) {
-        el.removeEventListener('scroll', checkScrollability)
-        window.removeEventListener('resize', checkScrollability)
-      }
-    }
-  }, [checkScrollability, media])
-
-  const scroll = (direction: 'left' | 'right') => {
-    const el = scrollRef.current
-    if (!el) return
-    const scrollAmount = el.clientWidth * 0.75
-    el.scrollBy({
-      left: direction === 'left' ? -scrollAmount : scrollAmount,
-      behavior: 'smooth'
-    })
-  }
-
   // Suppression optimiste avec rollback propre
   async function handleRemove(mediaId: string, mediaType: string | undefined) {
     if (!userId) return
@@ -290,30 +292,20 @@ function ContinueWatchingRowComponent({
 
   if (loading) {
     return (
-      <section className={styles.row}>
-        <h2 className={styles.title}>Continuer le visionnage</h2>
-        <div className={styles.loading}>Chargement...</div>
-      </section>
+      <PosterRow title="Continuer le visionnage" itemCount={0}>
+        <p className={styles.loading}>Chargement…</p>
+      </PosterRow>
     )
   }
 
   return (
-    <section className={styles.row}>
-      <h2 className={styles.title}>Continuer le visionnage</h2>
-
-      <div className={styles.scrollContainer}>
-        <button
-          className={`${styles.navArrow} ${styles.navLeft} ${canScrollLeft ? styles.visible : ''}`}
-          onClick={() => scroll('left')}
-          aria-label="Précédent"
-        >
-          <ChevronLeft size={32} strokeWidth={2.5} />
-        </button>
-
-        <div className={styles.scroll} ref={scrollRef}>
-          {media.map((item) => (
-            <div key={item.id} className={styles.card}>
-              {/* Poster button: resumes playback. Sibling of the two small
+    <PosterRow title="Continuer le visionnage" itemCount={media.length}>
+      {media.map((item) => {
+        const remaining = formatRemaining(item.position, item.saved_duration)
+        return (
+          <div key={item.id} className={styles.card}>
+            <div className={styles.poster}>
+              {/* Poster button: resumes playback. Sibling of the two round
                   buttons below, never their parent (no nested buttons). */}
               <button
                 type="button"
@@ -322,89 +314,40 @@ function ContinueWatchingRowComponent({
                 aria-label={`Reprendre la lecture de ${itemLabel(item)}`}
               />
 
-              {(item.content_type !== 'episode' || onEpisodeInfo) && (
+              <ProgressPoster item={item} />
+
+              <div className={styles.actions}>
+                {(item.content_type !== 'episode' || onEpisodeInfo) && (
+                  <button
+                    type="button"
+                    className={styles.roundBtn}
+                    onClick={() => handleInfo(item)}
+                    title="Ouvrir la fiche"
+                    aria-label={`Ouvrir la fiche de ${item.title}`}
+                  >
+                    <span aria-hidden="true">i</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  className={styles.infoBtn}
-                  onClick={() => handleInfo(item)}
-                  title="Voir la fiche"
-                  aria-label={`Voir la fiche de ${item.title}`}
+                  className={styles.roundBtn}
+                  onClick={() => handleRemove(item.id, item.content_type)}
+                  title="Retirer de la liste"
+                  aria-label={`Retirer ${itemLabel(item)} de la liste`}
                 >
-                  <span aria-hidden="true">i</span>
+                  <X size={18} strokeWidth={1.5} aria-hidden="true" />
                 </button>
-              )}
-
-              {/* Bouton supprimer */}
-              <button
-                type="button"
-                className={styles.removeBtn}
-                onClick={() => handleRemove(item.id, item.content_type)}
-                title="Marquer comme terminé"
-                aria-label={`Retirer ${itemLabel(item)} de la liste`}
-              >
-                <X size={16} />
-              </button>
-
-              {/* Poster avec barre de progression */}
-              <div className={styles.posterContainer}>
-                <TmdbImage
-                  src={item.poster_url || '/placeholder-poster.svg'}
-                  kind="poster"
-                  sizes={IMAGE_SIZES.rowPoster}
-                  alt={item.title}
-                  width={240}
-                  height={360}
-                  className={styles.poster}
-                />
-
-                {item.content_type === 'episode' && item.season_number && item.episode_number && (
-                  <div className={styles.episodeBadge}>
-                    S{item.season_number}E{item.episode_number}
-                  </div>
-                )}
-
-                <div className={styles.progressBar}>
-                  <div
-                    className={styles.progressFill}
-                    style={{ width: `${item.progress_percent}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* Info au hover */}
-              <div className={styles.cardHover}>
-                <h3 className={styles.cardTitle}>{item.title}</h3>
-                {item.subtitle && (
-                  <div className={styles.cardSubtitle}>{item.subtitle}</div>
-                )}
-                <div className={styles.cardMeta}>
-                  {item.year && <span>{item.year}</span>}
-                  {item.formatted_runtime && (
-                    <>
-                      <span>·</span>
-                      <span>{item.formatted_runtime}</span>
-                    </>
-                  )}
-                </div>
-                {item.progress_percent > 0 && (
-                  <div className={styles.cardProgress}>
-                    {item.progress_percent}% regardé
-                  </div>
-                )}
               </div>
             </div>
-          ))}
-        </div>
 
-        <button
-          className={`${styles.navArrow} ${styles.navRight} ${canScrollRight ? styles.visible : ''}`}
-          onClick={() => scroll('right')}
-          aria-label="Suivant"
-        >
-          <ChevronRight size={32} strokeWidth={2.5} />
-        </button>
-      </div>
-    </section>
+            <div className={styles.caption}>
+              <span className={styles.captionTitle}>{captionTitle(item)}</span>
+              {remaining && <span className={styles.captionRemaining}>{remaining}</span>}
+            </div>
+          </div>
+        )
+      })}
+    </PosterRow>
   )
 }
 

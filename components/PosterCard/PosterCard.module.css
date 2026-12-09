@@ -1,0 +1,167 @@
+/*
+ * PosterCard (mock-up validated on 2026-12-04, decision « survol des
+ * affiches » of 2026-12-08): 10px radius, 0.5px white outline at 8 %, at 26 %
+ * on hover and when selected, never a scale nor a shadow. The keyboard and TV
+ * remote also get the 2px selection outline used across LEON.
+ *
+ * Values that matter on screen are declared twice, a literal first, for TV
+ * browsers that do not read CSS variables (same rule as styles/globals.css).
+ */
+
+.card {
+  position: relative;
+  flex: 0 0 auto;
+  width: 240px;
+  width: var(--leon-poster-width);
+  height: 360px;
+  height: var(--leon-poster-height);
+  overflow: hidden;
+  border-radius: 10px;
+  border-radius: var(--leon-radius);
+  background: #0f1011;
+  background: var(--leon-surface);
+  cursor: pointer;
+}
+
+/* Search results: the card fills its grid cell */
+.grid {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+}
+
+/* The outline is drawn over the poster's edge, not around it */
+.card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  border: 0.5px solid rgba(255, 255, 255, 0.08);
+  border: var(--leon-hairline) solid var(--leon-rule);
+  border-radius: inherit;
+  pointer-events: none;
+  transition: border-color 150ms ease;
+}
+
+.poster {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Title, year and runtime, rating: over the bottom of the poster */
+.info {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 20px;
+  background: linear-gradient(to top, rgba(8, 9, 10, 0.94) 0%, rgba(8, 9, 10, 0.72) 40%, rgba(8, 9, 10, 0) 100%);
+  background: var(--leon-poster-scrim);
+  color: #8a8f98;
+  color: var(--leon-text);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.infoTitle {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 17px;
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
+  letter-spacing: -0.014em;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.infoMeta {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.infoRating {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* Hover (mouse) */
+.card:hover::after {
+  border-color: rgba(255, 255, 255, 0.26);
+  border-color: var(--leon-stroke);
+}
+
+.card:hover .info {
+  opacity: 1;
+}
+
+/*
+ * Selection (keyboard, TV remote): brighter outline, information shown, and
+ * the 2px outline. :focus first, so that browsers without :focus-visible
+ * (older TVs) still show it; the :not(:focus-visible) rules, dropped by those
+ * browsers, take it back after a mouse click.
+ */
+.card:focus {
+  outline: 2px solid #f7f8f8;
+  outline: 2px solid var(--leon-text-strong);
+  outline-offset: 3px;
+}
+
+.card:focus::after {
+  border-color: rgba(255, 255, 255, 0.26);
+  border-color: var(--leon-stroke);
+}
+
+.card:focus .info {
+  opacity: 1;
+}
+
+.card:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.card:focus:not(:focus-visible):not(:hover)::after {
+  border-color: rgba(255, 255, 255, 0.08);
+  border-color: var(--leon-rule);
+}
+
+.card:focus:not(:focus-visible):not(:hover) .info {
+  opacity: 0;
+}
+
+/* No poster: the title stays readable on the dark card */
+.noPoster .info {
+  background: none;
+  opacity: 1;
+}
+
+.noPoster:focus:not(:focus-visible):not(:hover) .info {
+  opacity: 1;
+}
+
+/* Narrow cards on phones: less padding, a slightly smaller title */
+@media (max-width: 599px) {
+  .info {
+    gap: 4px;
+    padding: 12px;
+  }
+
+  .infoTitle {
+    font-size: 15px;
+  }
+}

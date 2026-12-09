@@ -134,11 +134,11 @@ describe('ContinueWatchingRow', () => {
   it('opens the details sheet from the "i" button without starting playback', async () => {
     const handlers = setup()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Voir la fiche de Le Film' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ouvrir la fiche de Le Film' }))
     expect(handlers.onMovieClick).toHaveBeenCalledTimes(1)
     expect(handlers.onMovieClick.mock.calls[0][0]).toMatchObject({ id: 'movie-1' })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Voir la fiche de La Série' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ouvrir la fiche de La Série' }))
     expect(handlers.onEpisodeInfo).toHaveBeenCalledTimes(1)
     expect(handlers.onEpisodeInfo.mock.calls[0][0]).toMatchObject({ series_id: 'series-1' })
 
@@ -174,7 +174,7 @@ describe('ContinueWatchingRow', () => {
     // Tab order follows the DOM: poster, then "i", then the cross
     expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual([
       'Reprendre la lecture de Le Film',
-      'Voir la fiche de Le Film',
+      'Ouvrir la fiche de Le Film',
       'Retirer Le Film de la liste',
     ])
 
@@ -190,6 +190,30 @@ describe('ContinueWatchingRow', () => {
       button.focus()
       expect(document.activeElement).toBe(button)
     }
+  })
+
+  it('writes the title or « Série, S1 É3 » and the time left under each poster', async () => {
+    setup()
+
+    await screen.findByRole('button', { name: 'Reprendre la lecture de Le Film' })
+    // 600 s watched out of 6000 s: 90 minutes left
+    expect(screen.getByText('Le Film')).toBeTruthy()
+    expect(screen.getByText('reste 1 h 30')).toBeTruthy()
+    // 300 s watched out of 3000 s: 45 minutes left
+    expect(screen.getByText('La Série, S1 É3')).toBeTruthy()
+    expect(screen.getByText('reste 45 min')).toBeTruthy()
+  })
+
+  it('shows the title on the dark card when a poster is missing', async () => {
+    fetchMock.mockImplementation(async () =>
+      jsonResponse({ success: true, media: [{ ...movie, poster_url: null }] })
+    )
+    setup()
+
+    const play = await screen.findByRole('button', { name: 'Reprendre la lecture de Le Film' })
+    const poster = play.parentElement as HTMLElement
+    expect(poster.querySelector('img')).toBeNull()
+    expect(within(poster).getByText('Le Film')).toBeTruthy()
   })
 
   it('falls back to the details sheet when no direct playback handler is given', async () => {

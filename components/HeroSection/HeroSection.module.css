@@ -63,6 +63,9 @@
 }
 
 .title {
+  /* Smallest size useFitTitle may give the title before a long word is cut */
+  --title-min-size: 36px;
+
   margin: 0 0 20px;
   color: #f7f8f8;
   color: var(--leon-text-strong);
@@ -80,7 +83,9 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  /* A long single word wraps instead of running off a phone screen */
+  /* Last resort only: useFitTitle shrinks the title (down to 36px, 24px on
+     phones) so that its longest word fits; a word still too wide at that size
+     wraps instead of running off the screen */
   overflow-wrap: break-word;
 }
 
@@ -277,5 +282,13 @@
     flex: 1;
     min-width: 0;
     padding: 0 16px;
+  }
+}
+
+/* Phones (the header's two-line layout): the title may go down to 24px, so
+   that a long word such as « ENSORCELEUSES » stays whole */
+@media (max-width: 599px) {
+  .title {
+    --title-min-size: 24px;
   }
 }
