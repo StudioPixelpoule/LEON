@@ -49,11 +49,19 @@ test.describe('Polices et base de la charte', () => {
     await page.goto('/films')
     await page.waitForLoadState('networkidle')
 
-    const loaded = await page.evaluate(async () => {
-      const family = getComputedStyle(document.documentElement).getPropertyValue('--font-display')
-      const faces = await document.fonts.load(`900 64px ${family}`, 'LEON')
-      return faces.some((font) => /archivoExpanded/i.test(font.family))
+    // Load the Archivo face alone: the fallback faces next/font declares use
+    // local("Arial"), absent from Linux runners, which would reject the whole load.
+    const face = await page.evaluate(async () => {
+      const display = getComputedStyle(document.documentElement).getPropertyValue('--font-display')
+      const archivo = [...document.fonts].find(
+        (font) => /archivoExpanded/i.test(font.family) && !/Fallback/i.test(font.family),
+      )
+      if (!archivo) return { display, status: 'missing', weight: '' }
+      await archivo.load()
+      return { display, status: archivo.status, weight: archivo.weight }
     })
-    expect(loaded).toBe(true)
+    expect(face.display).toMatch(/archivoExpanded/i)
+    expect(face.status).toBe('loaded')
+    expect(face.weight).toBe('900')
   })
 })
