@@ -10,6 +10,11 @@
  * the card only comes for a video longer than a minute. The catalogue and
  * the series sheet are real; the credits' length is answered here (45 s, the
  * default) so the card's moment is known. Nothing is written to the database.
+ *
+ * The page's clock is Playwright's (page.clock): it runs as usual until the
+ * card is about to come, then it stops. The countdown's 5 s then pass only
+ * when a test moves the clock on (runFor), however slow the machine: the card
+ * stays on screen while it is checked, and each second is seen on purpose.
  */
 
 import { test, expect, type Locator, type Page } from '@playwright/test'
@@ -21,6 +26,11 @@ const STABLE_ROW = 'Récemment ajoutées'
 const CREDITS_SECONDS = 45
 /** Where the test puts the video: inside the credits, 25 s before the end */
 const SECONDS_BEFORE_END = 25
+/**
+ * Where the video goes first, to load its end: the start of the clip's last
+ * segment (60 s to 120 s), 14 s before the credits come (at 75 s)
+ */
+const PRELOAD_SECOND = 61
 
 interface CardOnScreen {
   player: Locator
@@ -45,12 +55,34 @@ function videoTime(page: Page): Promise<number> {
   return page.evaluate(() => document.querySelector('video')?.currentTime ?? 0)
 }
 
+/** The countdown's figure and the ring's progress, read at the same moment */
+function readCountdown(region: Locator): Promise<{ seconds: number, progress: number }> {
+  return region.evaluate((section) => ({
+    seconds: Number(section.querySelector('p')?.textContent?.replace(/\D/g, '')),
+    progress: Number(section.querySelector('svg[data-progress]')?.getAttribute('data-progress')),
+  }))
+}
+
+/**
+ * Stops the page's clock: no timer of the page fires until the test moves it
+ * on. The pause is set a little ahead of the page's time, which keeps running
+ * while the order travels (pausing in the past is refused).
+ */
+async function stopClock(page: Page): Promise<void> {
+  const now = await page.evaluate(() => Date.now())
+  await page.clock.pauseAt(now + 250)
+}
+
 /**
  * Opens the first episode of the first series of a stable row, waits for the
  * fake video to play, then moves it into the credits: the card is on screen.
  * With `hideControls`, the controls are first left to hide (no key, no move).
+ * The page's clock is stopped just before the move: the countdown shows 5 and
+ * waits for the test.
  */
 async function openCardInCredits(page: Page, { hideControls = false } = {}): Promise<CardOnScreen> {
+  // Time runs as usual until stopClock()
+  await page.clock.install()
   await routeFakePlayback(page, { clip: 'long' })
   await page.route(/\/api\/credits-duration\?/, (route) => route.fulfill({
     status: 200,
@@ -85,6 +117,28 @@ async function openCardInCredits(page: Page, { hideControls = false } = {}): Pro
     await expect(player.locator('[class*="controls"]').first()).toHaveCSS('opacity', '0', { timeout: 8_000 })
   }
 
+  // Once the clock stops, the stream's loader (driven by timers) stops too:
+  // the end of the video is loaded first. The video jumps to the start of its
+  // last segment, well before the credits, and the test waits until it is
+  // buffered past the point it then jumps to.
+  await page.evaluate((second) => {
+    const video = document.querySelector('video')
+    if (video) video.currentTime = second
+  }, PRELOAD_SECOND)
+  await page.waitForFunction(({ preload, before }) => {
+    const video = document.querySelector('video')
+    if (!video || video.currentTime < preload) return false
+    const target = video.duration - before
+    for (let i = 0; i < video.buffered.length; i++) {
+      if (video.buffered.start(i) <= target && video.buffered.end(i) >= target + 2) return true
+    }
+    return false
+  }, { preload: PRELOAD_SECOND, before: SECONDS_BEFORE_END }, { timeout: 20_000 })
+  // Still before the credits: the countdown has not started yet
+  await expect(player.getByRole('region', { name: 'Épisode suivant' })).toHaveCount(0)
+
+  // From here, the countdown only moves when the test says so
+  await stopClock(page)
   await page.evaluate((before) => {
     const video = document.querySelector('video')
     if (video) video.currentTime = video.duration - before
@@ -107,17 +161,14 @@ test.describe('Lecteur : carte « épisode suivant »', () => {
 
     await expect(card).toBeFocused()
 
-    // « À SUIVRE DANS n », counting down second by second
-    const countdown = region.getByText(/^À suivre dans [1-5]$/)
-    await expect(countdown).toBeVisible()
+    // « À SUIVRE DANS 5 »: the clock is stopped, the figure waits for the test
+    const countdown = region.locator('p')
+    await expect(countdown).toHaveText('À suivre dans 5')
     await expect(countdown).toHaveCSS('font-size', '13px')
     await expect(countdown).toHaveCSS('font-weight', '510')
     await expect(countdown).toHaveCSS('text-transform', 'uppercase')
     await expect(countdown).toHaveCSS('letter-spacing', '1.82px')
     await expect(countdown).toHaveCSS('color', 'rgb(247, 248, 248)')
-    const first = Number((await countdown.textContent())?.replace(/\D/g, ''))
-    await expect.poll(async () => Number((await region.locator('p').textContent())?.replace(/\D/g, '')),
-      { timeout: 3_000 }).toBeLessThan(first)
 
     // Card: 520px at most, 40px from the right and bottom edges (controls hidden)
     const box = await card.boundingBox()
@@ -147,9 +198,6 @@ test.describe('Lecteur : carte « épisode suivant »', () => {
     await expect(ring.locator('circle').first()).toHaveCSS('stroke', 'rgba(255, 255, 255, 0.26)')
     await expect(ring.locator('circle').last()).toHaveCSS('stroke', 'rgb(247, 248, 248)')
     await expect(ring.locator('circle').last()).toHaveCSS('transition-timing-function', 'linear')
-    const progress = async () => Number(await ring.getAttribute('data-progress'))
-    const start = await progress()
-    await expect.poll(progress, { timeout: 3_000 }).toBeGreaterThan(start)
 
     // Words: the series, « S1 · É2 Titre » in 20px, two lines at most
     const title = card.locator('[class*="nextEpisodeTitle"]')
@@ -164,6 +212,17 @@ test.describe('Lecteur : carte « épisode suivant »', () => {
     await expect(close).toHaveCSS('background-color', 'rgba(8, 9, 10, 0.6)')
     await expect(close).toHaveCSS('border-top-color', 'rgba(255, 255, 255, 0.26)')
     await expect(close.locator('svg')).toHaveAttribute('stroke-width', '1.5')
+
+    // Second by second: the figure goes down by one, the ring heads one fifth
+    // further (it aims at the next second while this one goes by)
+    expect(await readCountdown(region)).toEqual({ seconds: 5, progress: 0 })
+    await page.clock.runFor(1_000)
+    await expect(countdown).toHaveText('À suivre dans 4')
+    expect((await readCountdown(region)).progress).toBeCloseTo(0.4, 5)
+    await page.clock.runFor(1_000)
+    await expect(countdown).toHaveText('À suivre dans 3')
+    expect((await readCountdown(region)).progress).toBeCloseTo(0.6, 5)
+    await expect(card).toBeFocused()
   })
 
   test('un clic sur la carte lance l\'épisode suivant', async ({ page }) => {
@@ -180,8 +239,8 @@ test.describe('Lecteur : carte « épisode suivant »', () => {
 
     await close.click()
     await expect(region).toBeHidden()
-    // Past the countdown's 5 s: still this episode, still playing
-    await page.waitForTimeout(6_500)
+    // Past the countdown's 5 s on the page's clock: still this episode, still playing
+    await page.clock.runFor(6_500)
     await expect(region).toBeHidden()
     await expect(heading).toHaveText(current)
     expect(await page.evaluate(() => document.querySelector('video')?.paused)).toBe(false)
@@ -191,17 +250,17 @@ test.describe('Lecteur : carte « épisode suivant »', () => {
     const { player, region, card, close, nextCode } = await openCardInCredits(page)
     await expect(card).toBeFocused()
 
-    const before = await videoTime(page)
-    await page.keyboard.press('ArrowRight')
-    await expect(close).toBeFocused()
-    await page.keyboard.press('ArrowLeft')
-    await expect(card).toBeFocused()
-    await page.keyboard.press('ArrowUp')
-    await expect(close).toBeFocused()
-    await page.keyboard.press('ArrowDown')
-    await expect(card).toBeFocused()
-    // The arrows moved the selection, not the video (±10 s otherwise)
-    expect(Math.abs((await videoTime(page)) - before)).toBeLessThan(5)
+    // Each arrow moves the selection, not the video: a seek would move it by
+    // 10 s, each arrow is checked alone (a +10 s and a -10 s would cancel out)
+    const steps: Array<[string, Locator]> = [
+      ['ArrowRight', close], ['ArrowLeft', card], ['ArrowUp', close], ['ArrowDown', card],
+    ]
+    for (const [key, target] of steps) {
+      const before = await videoTime(page)
+      await page.keyboard.press(key)
+      await expect(target).toBeFocused()
+      expect(Math.abs((await videoTime(page)) - before), `${key} moved the video`).toBeLessThan(5)
+    }
 
     // Selected: the card's rule at 26 %, the white outline and its dark ring, no scale
     await expect(card).toHaveCSS('outline-style', 'solid')
@@ -221,13 +280,14 @@ test.describe('Lecteur : carte « épisode suivant »', () => {
     const { region, card } = await openCardInCredits(page)
     const fill = card.locator('svg[data-progress] circle').last()
     await expect(fill).toHaveCSS('transition-duration', '0s')
-    // The ring shows the seconds gone, step by step (both read at the same moment)
-    const read = () => region.evaluate((section) => ({
-      seconds: Number(section.querySelector('p')?.textContent?.replace(/\D/g, '')),
-      shown: Number(section.querySelector('svg[data-progress]')?.getAttribute('data-progress')),
-    }))
-    const { seconds, shown } = await read()
-    expect(shown).toBeCloseTo((5 - seconds) / 5, 2)
+    // The ring shows the seconds gone, step by step, never ahead of the figure
+    expect(await readCountdown(region)).toEqual({ seconds: 5, progress: 0 })
+    await page.clock.runFor(1_000)
+    await expect(region.locator('p')).toHaveText('À suivre dans 4')
+    expect((await readCountdown(region)).progress).toBeCloseTo(0.2, 5)
+    await page.clock.runFor(1_000)
+    await expect(region.locator('p')).toHaveText('À suivre dans 3')
+    expect((await readCountdown(region)).progress).toBeCloseTo(0.4, 5)
   })
 
   test('360 px : la carte tient en largeur, rien ne déborde', async ({ page }) => {
