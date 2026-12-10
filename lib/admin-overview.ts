@@ -7,8 +7,9 @@
  * - test accounts (address starting with `e2e-`) count nowhere;
  * - a playback is "now" when its position moved less than 5 minutes ago,
  *   the definition of the former /api/stats/watching (removed by ADMIN-6A);
- * - the signal colour is kept for pending film requests, failed conversions
- *   and a volume used at 90 % or more.
+ * - the signal colour is kept for pending film requests, failed conversions,
+ *   a volume used at 90 % or more, and a series cleanup that a safety guard
+ *   blocked or that left series aside (PROTECTION-SÉRIES).
  *
  * A source that could not be read arrives as null and its figures stay null:
  * the screen says so instead of showing a wrong zero.
@@ -66,6 +67,14 @@ export interface RequestReading {
   userId: string | null
 }
 
+/** Last report of the series safety guards (lib/series-safety.ts), null when all is well */
+export interface SeriesSafetyReading {
+  /** French sentence of the guard that blocked, null when nothing was blocked */
+  refusal: string | null
+  /** Titles of the series the cleanup left alone */
+  ignoredTitles: string[]
+}
+
 export interface OverviewSources {
   catalog: CatalogReading | null
   accounts: AccountReading[] | null
@@ -73,6 +82,7 @@ export interface OverviewSources {
   volume: VolumeReading | null
   transcode: TranscodeReading | null
   pendingRequests: RequestReading[] | null
+  seriesSafety: SeriesSafetyReading | null
   build: { version: string; startedAt: string }
 }
 
@@ -106,6 +116,8 @@ export type FollowUp =
   | { kind: 'pending-requests'; tone: 'signal'; count: number }
   | { kind: 'failed-conversions'; tone: 'signal'; count: number }
   | { kind: 'volume-full'; tone: 'signal'; usedRatio: number }
+  | { kind: 'series-cleanup-refused'; tone: 'signal'; message: string }
+  | { kind: 'series-cleanup-ignored'; tone: 'signal'; titles: string[] }
   | { kind: 'conversion-running'; tone: 'neutral'; title: string; progress: number }
 
 export interface AdminOverview {
@@ -192,8 +204,14 @@ export function buildFollowUps(input: {
   pendingRequests: number
   transcode: OverviewTranscode | null
   volume: OverviewVolume | null
+  seriesSafety?: SeriesSafetyReading | null
 }): FollowUp[] {
   const followUps: FollowUp[] = []
+  if (input.seriesSafety?.refusal) {
+    followUps.push({ kind: 'series-cleanup-refused', tone: 'signal', message: input.seriesSafety.refusal })
+  } else if (input.seriesSafety && input.seriesSafety.ignoredTitles.length > 0) {
+    followUps.push({ kind: 'series-cleanup-ignored', tone: 'signal', titles: input.seriesSafety.ignoredTitles })
+  }
   if (input.pendingRequests > 0) {
     followUps.push({ kind: 'pending-requests', tone: 'signal', count: input.pendingRequests })
   }
@@ -230,7 +248,7 @@ export function computeOverview(sources: OverviewSources, now: number): AdminOve
     .filter((request) => !request.userId || !excluded.has(request.userId))
     .length
 
-  const followUps = buildFollowUps({ pendingRequests, transcode, volume })
+  const followUps = buildFollowUps({ pendingRequests, transcode, volume, seriesSafety: sources.seriesSafety })
 
   return {
     generatedAt: new Date(now).toISOString(),
