@@ -1,12 +1,18 @@
 /**
  * API temporaire pour nettoyer les séries dupliquées
  * DELETE /api/admin/cleanup-duplicate?seriesId=xxx
+ *
+ * Supprime la série et tous ses épisodes. Garde-fou (PROTECTION-SÉRIES,
+ * lib/series-safety.ts) : refus sans rien supprimer (409) si le dossier des
+ * séries est illisible ou vide, signe d'un NAS mal monté ou d'un réglage faux.
  */
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
 import { createSupabaseAdmin } from '@/lib/supabase'
 import { invalidateMediaCaches } from '@/lib/cache-invalidation'
+import { seriesFolderRefusal } from '@/lib/series-safety'
+import { SERIES_DIR } from '@/lib/watcher/types'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,6 +29,13 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ error: 'seriesId requis' }, { status: 400 })
   }
   
+  // The series to delete exists in the database: an empty folder cannot be trusted
+  const refusal = await seriesFolderRefusal(SERIES_DIR, 1)
+  if (refusal) {
+    console.warn(`[API] cleanup-duplicate refused (${refusal.reason}): ${refusal.message}`)
+    return NextResponse.json({ success: false, refused: refusal.reason, error: refusal.message }, { status: 409 })
+  }
+
   try {
     const supabase = createSupabaseAdmin()
     

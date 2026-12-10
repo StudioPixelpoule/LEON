@@ -25,6 +25,7 @@ import { scanDirectory, watchDirectoryRecursive, isValidFileEvent, findNewFiles 
 import { importMovieToDatabase, forceMarkAsTranscoded } from './movie-importer'
 import { importSeriesEpisode } from './episode-importer'
 import { checkMissingInDatabase, checkSeriesNeedingEnrichment, cleanupDuplicateSeries, triggerEnrichmentScan } from './db-consistency'
+import { getSeriesSafetyReport } from '../series-safety'
 
 export class FileWatcher {
   private watchers: FSWatcher[] = []
@@ -356,6 +357,13 @@ export class FileWatcher {
     this.pollingInterval = setInterval(async () => {
       try {
         await this.pollForNewFiles()
+
+        // A ghost series cleanup blocked by a safety guard (NAS not mounted,
+        // wrong setting) is tried again until the guard lets it through, so
+        // the Tableau de bord stops showing it once the NAS is back
+        if (getSeriesSafetyReport()?.refusal) {
+          await cleanupDuplicateSeries()
+        }
 
         // Synchroniser les statuts is_transcoded (rattrapage continu)
         try {

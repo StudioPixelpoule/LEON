@@ -11,7 +11,9 @@
  *   last 5 minutes (definition of the former /api/stats/watching, removed by ADMIN-6A);
  * - conversion: the in-memory state of the transcoding service, as the
  *   Transcodage screen reads it;
- * - film requests: media_requests still pending.
+ * - film requests: media_requests still pending;
+ * - series safety: the last report of the guards of the ghost series cleanup
+ *   (in memory, lib/series-safety.ts), when a guard blocked or left series aside.
  * The figures are computed by lib/admin-overview.ts. A source that fails is
  * answered as null rather than failing the whole screen.
  *
@@ -30,9 +32,11 @@ import {
   type CatalogReading,
   type PositionReading,
   type RequestReading,
+  type SeriesSafetyReading,
   type TranscodeReading,
   type VolumeReading,
 } from '@/lib/admin-overview'
+import { getSeriesSafetyReport } from '@/lib/series-safety'
 
 export const dynamic = 'force-dynamic'
 
@@ -121,6 +125,15 @@ async function readVolume(): Promise<VolumeReading> {
   }
 }
 
+function readSeriesSafety(): SeriesSafetyReading | null {
+  const report = getSeriesSafetyReport()
+  if (!report) return null
+  return {
+    refusal: report.refusal?.message ?? null,
+    ignoredTitles: report.ignored.map((series) => series.title),
+  }
+}
+
 async function readTranscode(): Promise<TranscodeReading> {
   const stats = await transcodingService.getStats()
   const activeJobs = stats.activeJobs ?? []
@@ -159,6 +172,7 @@ export async function GET(request: NextRequest) {
       pendingRequests,
       volume,
       transcode,
+      seriesSafety: readSeriesSafety(),
       build: {
         version: process.env.NEXT_PUBLIC_BUILD_SHA || 'dev',
         startedAt: new Date(now - process.uptime() * 1000).toISOString(),

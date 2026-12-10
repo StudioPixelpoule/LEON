@@ -179,6 +179,13 @@ export { REQUESTS_ANCHOR }
 const REQUESTS_HREF = `${adminHref(adminLocationForView('library'))}#${REQUESTS_ANCHOR}`
 const TRANSCODE_HREF = adminHref(adminLocationForView('transcode'))
 
+/** "« A », « B », « C » et 2 autres" */
+function quotedTitles(titles: string[], shown = 3): string {
+  const quoted = titles.slice(0, shown).map((title) => `« ${title} »`).join(', ')
+  const rest = titles.length - shown
+  return rest > 0 ? `${quoted} et ${countLabel(rest, 'autre', 'autres')}` : quoted
+}
+
 export function followUpLine(followUp: FollowUp): FollowUpLine {
   switch (followUp.kind) {
     case 'pending-requests':
@@ -202,6 +209,23 @@ export function followUpLine(followUp: FollowUp): FollowUpLine {
         key: followUp.kind,
         tone: 'signal',
         text: `Le NAS est plein à ${formatPercent(followUp.usedRatio)}`,
+        action: null,
+      }
+    case 'series-cleanup-refused':
+      return {
+        key: followUp.kind,
+        tone: 'signal',
+        text: `Nettoyage des séries suspendu. ${followUp.message}`,
+        action: null,
+      }
+    case 'series-cleanup-ignored':
+      return {
+        key: followUp.kind,
+        tone: 'signal',
+        text: `${followUp.titles.length === 1
+          ? '1 série laissée de côté'
+          : `${formatCount(followUp.titles.length)} séries laissées de côté`} par le nettoyage des doublons, ` +
+          `hors du dossier des séries ou sans série principale : ${quotedTitles(followUp.titles)}`,
         action: null,
       }
     case 'conversion-running':

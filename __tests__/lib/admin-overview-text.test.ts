@@ -145,6 +145,25 @@ describe('"À suivre" lines', () => {
   })
 })
 
+describe('"À suivre" lines of the series safety (PROTECTION-SÉRIES)', () => {
+  it('shows the sentence of the guard that blocked', () => {
+    const line = followUpLine({ kind: 'series-cleanup-refused', tone: 'signal', message: 'Le dossier des séries est vide.' })
+    expect(line.tone).toBe('signal')
+    expect(line.text).toBe('Nettoyage des séries suspendu. Le dossier des séries est vide.')
+    expect(line.action).toBeNull()
+  })
+
+  it('names the series left aside, three at most', () => {
+    expect(followUpLine({ kind: 'series-cleanup-ignored', tone: 'signal', titles: ['Kaamelott'] }).text).toBe(
+      '1 série laissée de côté par le nettoyage des doublons, hors du dossier des séries ou sans série principale : « Kaamelott »'
+    )
+    expect(followUpLine({ kind: 'series-cleanup-ignored', tone: 'signal', titles: ['A', 'B', 'C', 'D', 'E'] }).text).toBe(
+      '5 séries laissées de côté par le nettoyage des doublons, hors du dossier des séries ou sans série principale : ' +
+      '« A », « B », « C » et 2 autres'
+    )
+  })
+})
+
 describe('bottom of the navigation column', () => {
   it('shortens a commit to seven characters and keeps other versions', () => {
     expect(shortVersion('2df8bd3a91c4e5f6')).toBe('2df8bd3')
