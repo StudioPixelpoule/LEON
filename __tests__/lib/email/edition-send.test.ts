@@ -13,6 +13,7 @@ import type { OutgoingEmail, SendResult } from '@/lib/email/send'
 import type { Recipient } from '@/lib/email/recipients'
 import { computeProposal, summarizeMarks } from '@/lib/email/edition'
 import { runDigestTick, type DigestSendDeps } from '@/lib/email/edition-send'
+import type { EditionRecord } from '@/lib/email/edition'
 import { MemoryDigestStore } from './memory-digest-store'
 
 const FRIDAY = new Date('2026-12-11T22:00:00Z')
@@ -174,7 +175,7 @@ describe('the Friday send', () => {
 
   it('sends Lionel’s order and word', async () => {
     store.seedEdition(FRIDAY, {
-      adjustments: { order: ['film:a', 'film:b'], added: [], discoveries: null, featured: null },
+      adjustments: { order: ['film:a', 'film:b'], added: [], discoveries: null, featured: null, postponed: [] },
       note: 'Belle soirée !',
     })
     clock = new Date('2026-12-11T22:00:00Z')
@@ -201,6 +202,68 @@ describe('the Friday send', () => {
     expect(resend.calls.find((email) => email.to === 'une@example.test')?.text).toContain('\nSalut Marie,\n')
     expect(resend.calls.find((email) => email.to === 'deux@example.test')?.text).toContain('\nSalut,\n')
     expect(resend.calls[0].html).toContain('Vendredi 11 décembre')
+  })
+})
+
+describe('a title postponed to next week (COURRIELS-2c)', () => {
+  const postpone = (keys: string[], values: Partial<EditionRecord> = {}) => store.seedEdition(FRIDAY, {
+    ...values,
+    adjustments: { order: null, added: [], discoveries: null, featured: null, postponed: keys, ...values.adjustments },
+  })
+
+  it('leaves this week unmarked, then comes back first the next week', async () => {
+    postpone(['film:a'])
+    clock = new Date('2026-12-11T22:00:00Z')
+    await runDigestTick(deps())
+    expect(store.editionAt(FRIDAY)?.frozen?.entries.map((entry) => entry.id)).toEqual(['b'])
+    expect(resend.calls[0].text).not.toContain('fiche=a\n')
+    // Only b is remembered as announced: a stays « to announce »
+    expect(store.marks.filter((mark) => mark.mark === 'announced').map((mark) => mark.dbKey)).toEqual(['b'])
+
+    // A newer title arrives during the week: the postponed one still comes first
+    catalogue = catalogueWith(film('a'), film('b'), film('c', { addedAt: '2026-12-15T12:00:00+00:00' }))
+    resend.calls = []
+    clock = new Date('2026-12-18T22:00:00Z')
+    await runDigestTick(deps())
+    expect(store.editionAt(NEXT_FRIDAY)?.frozen?.entries.map((entry) => entry.id)).toEqual(['a', 'c'])
+    expect(resend.calls[0].text.indexOf('Film a')).toBeLessThan(resend.calls[0].text.indexOf('Film c'))
+  })
+
+  it('cannot be the film of the week: LEON makes its own choice again', async () => {
+    catalogue = catalogueWith(
+      film('a', { rating: 9, backdropUrl: 'https://image.tmdb.org/t/p/original/a-wide.jpg' }),
+      film('b', { rating: 6, backdropUrl: 'https://image.tmdb.org/t/p/original/b-wide.jpg' }),
+    )
+    postpone(['film:a'], { adjustments: { order: null, added: [], discoveries: null, featured: 'film:a', postponed: ['film:a'] } })
+    clock = new Date('2026-12-11T22:00:00Z')
+    await runDigestTick(deps())
+    expect(store.editionAt(FRIDAY)?.frozen?.featured).toBe('film:b')
+    expect(resend.calls[0].subject).toBe('Cette semaine sur LEON : Film b')
+  })
+
+  it('makes a week with every title postponed a week with nothing new, and nothing leaves', async () => {
+    postpone(['film:a', 'film:b'])
+    clock = new Date('2026-12-11T22:00:00Z')
+    expect(await runDigestTick(deps())).toEqual({ kind: 'nothing_new' })
+    expect(resend.calls).toHaveLength(0)
+    expect(store.marks).toHaveLength(0)
+
+    clock = new Date('2026-12-18T22:00:00Z')
+    await runDigestTick(deps())
+    expect(store.editionAt(NEXT_FRIDAY)?.frozen?.entries.map((entry) => entry.id)).toEqual(['a', 'b'])
+  })
+
+  it('keeps the postponements of a suspended week: they come first the week after', async () => {
+    postpone(['film:a'], { status: 'suspended' })
+    clock = new Date('2026-12-11T22:00:00Z')
+    expect(await runDigestTick(deps())).toEqual({ kind: 'idle' })
+    expect(resend.calls).toHaveLength(0)
+
+    catalogue = catalogueWith(film('a'), film('b'), film('c', { addedAt: '2026-12-15T12:00:00+00:00' }))
+    clock = new Date('2026-12-18T22:00:00Z')
+    await runDigestTick(deps())
+    // a first (postponed), then the others latest first
+    expect(store.editionAt(NEXT_FRIDAY)?.frozen?.entries.map((entry) => entry.id)).toEqual(['a', 'c', 'b'])
   })
 })
 

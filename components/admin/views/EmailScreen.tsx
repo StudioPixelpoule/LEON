@@ -13,6 +13,9 @@
  * - « Le film de la semaine » (COURRIELS-2c): LEON's choice by default (the
  *   best rated new title with a wide picture); « Film de la semaine » on a
  *   line puts that title forward instead, saved with the other choices.
+ * - « Reporter » (COURRIELS-2c) holds a title of LEON's back for next week,
+ *   where it comes first; « Annuler le report » puts it back. « Retirer »
+ *   still removes it for good. A sentence and tooltips tell them apart.
  * - « À découvrir »: three titles, each replaced by another draw or a search.
  * - A short word (500 characters, plain text) shown at the top of the email.
  * - The preview of the email as it would leave, in an isolated frame,
@@ -31,7 +34,11 @@ import { TestEmailForm } from '@/components/admin/components/TestEmailForm'
 import { useAdminDialog } from '@/components/admin/hooks/useAdminDialog'
 import { useEmailDigest, type PreviewResult } from '@/components/admin/hooks/useEmailDigest'
 import {
+  CARRIED_LABEL,
   EMAIL_FOOTER,
+  POSTPONE_HELP,
+  POSTPONE_TOOLTIP,
+  REMOVE_TOOLTIP,
   NOTE_MAX_LENGTH,
   SETUP_MISSING_MESSAGE,
   deliveryLabel,
@@ -64,6 +71,8 @@ interface DraftState {
   note: string
   /** The line the administrator put forward; null: LEON's choice */
   featured: string | null
+  /** LEON's titles held back for next week */
+  postponed: EditionEntryView[]
 }
 
 function initialDraft(view: DigestScreenView): DraftState {
@@ -73,6 +82,7 @@ function initialDraft(view: DigestScreenView): DraftState {
     discoveries: view.edition.discoveries,
     note: view.edition.note,
     featured: view.edition.featured,
+    postponed: view.edition.postponed ?? [],
   }
 }
 
@@ -86,6 +96,7 @@ function toDraft(sendAt: string, state: DraftState): DigestDraft {
     note: state.note,
     // A choice whose line was removed falls back to LEON's
     featured: state.featured && state.entries.some((entry) => entry.key === state.featured) ? state.featured : null,
+    postponed: state.postponed.map((entry) => entry.key),
   }
 }
 
@@ -97,6 +108,7 @@ function signature(state: DraftState): string {
     discoveries: state.discoveries.map((item) => `${item.kind}:${item.id}`),
     note: state.note.trim(),
     featured: state.featured && state.entries.some((entry) => entry.key === state.featured) ? state.featured : null,
+    postponed: state.postponed.map((entry) => entry.key),
   })
 }
 
@@ -127,6 +139,8 @@ export function EmailScreen() {
   const testButtonRef = useRef<HTMLButtonElement>(null)
   const resetCancelRef = useRef<HTMLButtonElement>(null)
   const pendingFocus = useRef<string | null>(null)
+  /** Where each title postponed on this screen stood, to put it back in its place */
+  const postponedFrom = useRef(new Map<string, number>())
 
   // A new answer of the server (load, save, action) starts a fresh draft
   useEffect(() => {
@@ -212,6 +226,29 @@ export function EmailScreen() {
     pendingFocus.current = 'email-entries-heading'
   }
 
+  /** « Reporter »: out of this week, first next week; nothing is marked. */
+  function postponeEntry(entry: EditionEntryView) {
+    if (!draft) return
+    postponedFrom.current.set(entry.key, draft.entries.findIndex((item) => item.key === entry.key))
+    update((state) => ({
+      ...state,
+      entries: state.entries.filter((item) => item.key !== entry.key),
+      postponed: [...state.postponed, entry],
+    }))
+    pendingFocus.current = 'email-entries-heading'
+  }
+
+  /** « Annuler le report »: back in this week's digest, where it stood. */
+  function cancelPostpone(entry: EditionEntryView) {
+    const at = postponedFrom.current.get(entry.key)
+    postponedFrom.current.delete(entry.key)
+    update((state) => {
+      const entries = [...state.entries]
+      entries.splice(at === undefined || at < 0 ? entries.length : Math.min(at, entries.length), 0, entry)
+      return { ...state, entries, postponed: state.postponed.filter((item) => item.key !== entry.key) }
+    })
+  }
+
   function restoreEntry(entry: EditionEntryView) {
     update((state) => ({
       ...state,
@@ -227,6 +264,11 @@ export function EmailScreen() {
     const removed = draft.removed.find((entry) => titleKey(entry) === key)
     if (removed) {
       restoreEntry(removed)
+      return null
+    }
+    const postponed = draft.postponed.find((entry) => titleKey(entry) === key)
+    if (postponed) {
+      cancelPostpone(postponed)
       return null
     }
     const entry: EditionEntryView = {
@@ -401,6 +443,7 @@ export function EmailScreen() {
             <h2 id="email-entries-heading" className={styles.sectionTitle} tabIndex={-1}>
               Nouveautés <span className={styles.count}>{draft.entries.length}</span>
             </h2>
+            <p id="email-entries-help" className={styles.note}>{POSTPONE_HELP}</p>
             {draft.entries.length === 0 ? (
               <p className={styles.placeholder}>Aucun titre à annoncer pour le moment.</p>
             ) : (
@@ -412,6 +455,7 @@ export function EmailScreen() {
                       <span className={styles.entryTitle}>{entry.title}{yearSuffix(entry.year)}</span>
                       {entry.detail && <span className={styles.entryDetail}>{entry.detail}</span>}
                       {entry.pick && <span className={styles.entryDetail}>Ajouté par vous</span>}
+                      {entry.carried && <span className={styles.entryDetail}>{CARRIED_LABEL}</span>}
                       {entry.key === featuredKey && (
                         <span className={styles.entryFeatured}>{featuredLabel(currentDraft?.featured === entry.key)}</span>
                       )}
@@ -451,10 +495,25 @@ export function EmailScreen() {
                       >
                         Descendre
                       </button>
+                      {!entry.pick && (
+                        <button
+                          type="button"
+                          className={styles.textButton}
+                          aria-label={`Reporter ${entry.title} à vendredi prochain`}
+                          aria-describedby="email-entries-help"
+                          title={POSTPONE_TOOLTIP}
+                          disabled={frozen}
+                          onClick={() => postponeEntry(entry)}
+                        >
+                          Reporter
+                        </button>
+                      )}
                       <button
                         type="button"
                         className={styles.textButton}
                         aria-label={`Retirer ${entry.title}`}
+                        aria-describedby="email-entries-help"
+                        title={REMOVE_TOOLTIP}
                         disabled={frozen}
                         onClick={() => removeEntry(entry)}
                       >
@@ -464,6 +523,28 @@ export function EmailScreen() {
                   </li>
                 ))}
               </ol>
+            )}
+
+            {draft.postponed.length > 0 && (
+              <div className={styles.removed} aria-label="Titres reportés à vendredi prochain" role="group">
+                <p className={styles.note}>Reportés à vendredi prochain, où ils passeront en tête des nouveautés :</p>
+                <ul className={styles.removedList}>
+                  {draft.postponed.map((entry) => (
+                    <li key={entry.key} className={styles.removedItem}>
+                      <span>{entry.title}</span>
+                      <button
+                        type="button"
+                        className={styles.textButton}
+                        aria-label={`Annuler le report de ${entry.title}`}
+                        disabled={frozen}
+                        onClick={() => cancelPostpone(entry)}
+                      >
+                        Annuler le report
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
 
             {draft.removed.length > 0 && (
@@ -599,7 +680,7 @@ export function EmailScreen() {
               onKeyDown={(event) => { if (event.key === 'Escape' && !busy) setConfirmingReset(false) }}
             >
               <p className={styles.confirmText}>
-                Revenir à la proposition de LEON ? Vos choix de cette semaine (ordre, titres ajoutés ou retirés, À découvrir, petit mot) seront perdus.
+                Revenir à la proposition de LEON ? Vos choix de cette semaine (ordre, titres ajoutés, retirés ou reportés, film de la semaine, À découvrir, petit mot) seront perdus.
               </p>
               <div className={styles.actions}>
                 <button type="button" className={styles.button} disabled={busy} onClick={() => void handleReset()}>

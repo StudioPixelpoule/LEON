@@ -249,7 +249,7 @@ describe('mergeEntries', () => {
   })
 
   it('keeps Lionel’s order and titles, and adds titles that became available after them', () => {
-    const adjustments = { order: ['film:a', 'film:old', 'film:b'], added: ['film:old'], discoveries: null, featured: null }
+    const adjustments = { order: ['film:a', 'film:old', 'film:b'], added: ['film:old'], discoveries: null, featured: null, postponed: [] }
     const withNew = computeProposal(snapshot({
       films: [...catalogue.films, film('c', { addedAt: '2026-12-10T10:00:00+00:00' })],
     }), NO_MARKS)
@@ -259,7 +259,7 @@ describe('mergeEntries', () => {
   })
 
   it('drops a chosen title that left the catalogue, never shows one twice', () => {
-    const adjustments = { order: ['film:gone', 'film:b', 'film:b'], added: ['film:gone'], discoveries: null, featured: null }
+    const adjustments = { order: ['film:gone', 'film:b', 'film:b'], added: ['film:gone'], discoveries: null, featured: null, postponed: [] }
     expect(mergeEntries(proposal, adjustments, resolve).map((entry) => entry.key)).toEqual(['film:b', 'film:a'])
   })
 
@@ -270,15 +270,15 @@ describe('mergeEntries', () => {
       episodes: [episode('s', 3, 1)],
     })
     const shown = computeProposal(shows, NO_MARKS)
-    const merged = mergeEntries(shown, { order: ['series:s', 'film:a'], added: ['series:s'], discoveries: null, featured: null },
+    const merged = mergeEntries(shown, { order: ['series:s', 'film:a'], added: ['series:s'], discoveries: null, featured: null, postponed: [] },
       (key) => resolveAddedTitle(shows, key, NO_MARKS))
     expect(merged.map((entry) => entry.key)).toEqual(['episodes:s', 'film:a'])
   })
 
   it('keeps nothing when the order equals the proposal (the edition stays recomputed)', () => {
-    const wanted = { order: ['film:b', 'film:a'], added: [], discoveries: null, featured: null }
+    const wanted = { order: ['film:b', 'film:a'], added: [], discoveries: null, featured: null, postponed: [] }
     expect(normalizeAdjustments(catalogue, NO_MARKS, wanted, FRIDAY).order).toBeNull()
-    const moved = { order: ['film:a', 'film:b'], added: [], discoveries: null, featured: null }
+    const moved = { order: ['film:a', 'film:b'], added: [], discoveries: null, featured: null, postponed: [] }
     expect(normalizeAdjustments(catalogue, NO_MARKS, moved, FRIDAY).order).toEqual(['film:a', 'film:b'])
   })
 })

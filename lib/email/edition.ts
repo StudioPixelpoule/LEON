@@ -25,6 +25,11 @@
  * - « Le film de la semaine » (COURRIELS-2c): LEON's choice by default
  *   (lib/email/featured.ts), Lionel's when he made one, kept with his other
  *   adjustments; the frozen edition remembers the title that was put forward.
+ * - Postponed titles (COURRIELS-2c): Lionel can hold a new title back for a
+ *   week. It leaves this edition without being marked (announced nor
+ *   removed), so it stays « to announce »; the next editions read the
+ *   postponements of the editions before them and put those titles first.
+ *   An edition that was suspended or not sent keeps its postponements.
  */
 
 import {
@@ -80,9 +85,14 @@ export interface EditionAdjustments {
   discoveries: TitleRef[] | null
   /** Key of the entry he put forward as « Le film de la semaine »; null: LEON's choice (COURRIELS-2c) */
   featured: string | null
+  /** Keys of LEON's entries he held back for next week: left out now, first next time (COURRIELS-2c) */
+  postponed: string[]
 }
 
-export const EMPTY_ADJUSTMENTS: EditionAdjustments = { order: null, added: [], discoveries: null, featured: null }
+export const EMPTY_ADJUSTMENTS: EditionAdjustments = { order: null, added: [], discoveries: null, featured: null, postponed: [] }
+
+/** How many earlier editions are read for their postponements: two months. */
+export const POSTPONE_LOOKBACK = 8
 
 /** An entry as kept in a frozen edition (dates as ISO strings), with its details since COURRIELS-2c. */
 export interface FrozenEntry extends TitleDetails {
@@ -127,6 +137,7 @@ export function isAdjusted(adjustments: EditionAdjustments, note: string): boole
     || adjustments.added.length > 0
     || adjustments.discoveries !== null
     || adjustments.featured !== null
+    || adjustments.postponed.length > 0
     || note.trim() !== ''
 }
 
@@ -242,6 +253,25 @@ export const ADDED_KEY_PATTERN = /^(film|series):[A-Za-z0-9-]{1,64}$/
 
 export function entryKey(kind: DigestEntry['kind'], id: string): string {
   return `${kind}:${id}`
+}
+
+/**
+ * Keys of the titles postponed by editions before `sendAt`, whatever became
+ * of those editions (sent, suspended, missed, nothing new). A title announced
+ * since is no longer proposed, so an old postponement does no harm.
+ */
+export function carriedKeys(previous: readonly Pick<EditionRecord, 'sendAt' | 'adjustments'>[], sendAt: Date): Set<string> {
+  const keys = new Set<string>()
+  for (const edition of previous) {
+    if (new Date(edition.sendAt).getTime() >= sendAt.getTime()) continue
+    for (const key of edition.adjustments.postponed) keys.add(key)
+  }
+  return keys
+}
+
+/** The proposal with the titles postponed before first, each group keeping its order. */
+export function withCarriedFirst<T extends { key: string }>(proposal: readonly T[], carried: ReadonlySet<string>): T[] {
+  return [...proposal.filter((entry) => carried.has(entry.key)), ...proposal.filter((entry) => !carried.has(entry.key))]
 }
 
 /** The catalogue title an entry stands for: `film:<id>` or `series:<id>`. */
@@ -552,8 +582,12 @@ export function discoveryMarks(catalogue: CatalogueSnapshot, discoveries: readon
 // ─── The whole edition ───────────────────────────────────────────────────────
 
 export interface ComposedEdition {
-  /** LEON's proposal, without Lionel's choices */
+  /** LEON's proposal, without Lionel's choices (titles postponed before first, this week's postponed left out) */
   proposal: EditionEntry[]
+  /** Entries Lionel held back for next week */
+  postponed: EditionEntry[]
+  /** Keys of the titles postponed by an earlier edition */
+  carried: ReadonlySet<string>
   /** What the email will announce, in order */
   entries: EditionEntry[]
   discoveries: Discovery[]
@@ -579,33 +613,47 @@ export function editionSeed(sendAt: Date): string {
   return `digest:${sendAt.toISOString()}`
 }
 
+/** What is left out of an edition: removed on the screen and not saved yet, or postponed. */
+function leftOut(everything: readonly EditionEntry[], excludeKeys: ReadonlySet<string>, postponed: ReadonlySet<string>) {
+  const out = (entry: EditionEntry) => excludeKeys.has(entry.key) || postponed.has(entry.key)
+  return {
+    proposal: everything.filter((entry) => !out(entry)),
+    postponed: everything.filter((entry) => postponed.has(entry.key) && !excludeKeys.has(entry.key)),
+    // Left out of « À découvrir » too: they are new titles, announced later or never
+    unsaved: new MarkSet(everything.filter(out).flatMap((entry) => entry.items)),
+  }
+}
+
 /**
  * LEON's proposal and Lionel's choices, put together: what the email of
  * `sendAt` says. `excludeKeys`: entries of the proposal Lionel removed and
- * has not saved yet (the admin's preview).
+ * has not saved yet (the admin's preview). `carried`: titles postponed by
+ * earlier editions (carriedKeys), put first.
  */
 export function composeEdition(
   catalogue: CatalogueSnapshot,
   marks: MarkSummary,
   adjustments: EditionAdjustments,
   sendAt: Date,
-  excludeKeys: ReadonlySet<string> = new Set()
+  excludeKeys: ReadonlySet<string> = new Set(),
+  carried: ReadonlySet<string> = new Set()
 ): ComposedEdition {
-  const everything = computeProposal(catalogue, marks)
-  const proposal = everything.filter((entry) => !excludeKeys.has(entry.key))
-  // Titles removed on the screen and not saved yet are left out of the draw too
-  const unsaved = new MarkSet(everything.filter((entry) => excludeKeys.has(entry.key)).flatMap((entry) => entry.items))
+  const everything = withCarriedFirst(computeProposal(catalogue, marks), carried)
+  const { proposal, postponed, unsaved } = leftOut(everything, excludeKeys, new Set(adjustments.postponed))
   const entries = mergeEntries(proposal, adjustments, (key) => resolveAddedTitle(catalogue, key, marks))
   const choice = chooseDiscoveries(catalogue, entries, adjustments.discoveries, avoidInDraw(marks, unsaved), editionSeed(sendAt))
   const sameEntries = entries.length === proposal.length && entries.every((entry, i) => entry.key === proposal[i].key)
   const sameDiscoveries = adjustments.discoveries === null
   return {
     proposal,
+    postponed,
+    carried,
     entries,
     discoveries: choice.discoveries,
     pool: choice.pool,
+    // A postponed title is not among the entries: it cannot be put forward this week
     featured: featuredEntryKey(entries, adjustments.featured),
-    matchesProposal: sameEntries && sameDiscoveries && adjustments.featured === null,
+    matchesProposal: sameEntries && sameDiscoveries && adjustments.featured === null && postponed.length === 0,
   }
 }
 
@@ -614,24 +662,31 @@ export function composeEdition(
  * and nothing added is no adjustment (the edition stays recomputed), and
  * « À découvrir » equal to LEON's draw neither. « Le film de la semaine » is
  * kept only when it names one of the new titles, with a wide picture, other
- * than the one LEON would put forward.
+ * than the one LEON would put forward. A postponement is kept only for an
+ * entry LEON proposes.
  */
 export function normalizeAdjustments(
   catalogue: CatalogueSnapshot,
   marks: MarkSummary,
   wanted: EditionAdjustments,
-  sendAt: Date
+  sendAt: Date,
+  carried: ReadonlySet<string> = new Set()
 ): EditionAdjustments {
-  const proposal = computeProposal(catalogue, marks)
+  const everything = withCarriedFirst(computeProposal(catalogue, marks), carried)
+  const knownKeys = new Set(everything.map((entry) => entry.key))
+  const postponed = Array.from(new Set(wanted.postponed.filter((key) => ENTRY_KEY_PATTERN.test(key) && knownKeys.has(key))))
+  const { proposal, unsaved } = leftOut(everything, new Set(), new Set(postponed))
   const added = Array.from(new Set(wanted.added.filter((key) => ADDED_KEY_PATTERN.test(key))))
-  let order = wanted.order === null ? null : Array.from(new Set(wanted.order.filter((key) => ENTRY_KEY_PATTERN.test(key))))
+  let order = wanted.order === null
+    ? null
+    : Array.from(new Set(wanted.order.filter((key) => ENTRY_KEY_PATTERN.test(key) && !postponed.includes(key))))
   if (order !== null && added.length === 0) {
     const proposedKeys = proposal.map((entry) => entry.key)
     const inProposal = order.filter((key) => proposedKeys.includes(key))
     if (inProposal.length === proposedKeys.length && inProposal.every((key, i) => key === proposedKeys[i])) order = null
   }
 
-  const entries = mergeEntries(proposal, { order, added, discoveries: null, featured: null }, (key) => resolveAddedTitle(catalogue, key, marks))
+  const entries = mergeEntries(proposal, { ...EMPTY_ADJUSTMENTS, order, added }, (key) => resolveAddedTitle(catalogue, key, marks))
 
   let featured = wanted.featured !== null && ENTRY_KEY_PATTERN.test(wanted.featured) ? wanted.featured : null
   if (featured !== null) {
@@ -642,11 +697,11 @@ export function normalizeAdjustments(
 
   let discoveries = wanted.discoveries
   if (discoveries !== null) {
-    const draw = chooseDiscoveries(catalogue, entries, null, avoidInDraw(marks), editionSeed(sendAt)).proposed
+    const draw = chooseDiscoveries(catalogue, entries, null, avoidInDraw(marks, unsaved), editionSeed(sendAt)).proposed
     const same = draw.length === discoveries.length && draw.every((d, i) => refKey(d) === refKey(discoveries![i]))
     if (same) discoveries = null
   }
-  return { order, added, discoveries, featured }
+  return { order, added, discoveries, featured, postponed }
 }
 
 /** The details an entry carries, as kept in a frozen edition. */

@@ -6,7 +6,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { CatalogueFilm, CatalogueSnapshot } from '@/lib/email/digest'
-import type { DigestDraft } from '@/lib/admin-email'
+import { upcomingSentence, type DigestDraft } from '@/lib/admin-email'
 import {
   buildDraftEmail,
   getDigestScreen,
@@ -52,7 +52,7 @@ let store: MemoryDigestStore
 let deps: DigestAdminDeps
 
 function draft(values: Partial<DigestDraft> = {}): DigestDraft {
-  return { sendAt: FRIDAY, order: ['film:b', 'film:a'], removed: [], added: [], discoveries: [], note: '', featured: null, ...values }
+  return { sendAt: FRIDAY, order: ['film:b', 'film:a'], removed: [], added: [], discoveries: [], note: '', featured: null, postponed: [], ...values }
 }
 
 beforeEach(() => {
@@ -142,6 +142,55 @@ describe('Enregistrer', () => {
     if (!answer.ok || answer.value.empty) throw new Error('unexpected')
     expect(answer.value.email.subject).toBe('Cette semaine sur LEON : 2 nouveautés, dont Film a')
     expect(answer.value.email.html).toContain('Salut Lionel,')
+  })
+
+  it('postpones a title, then cancels the postponement (COURRIELS-2c)', async () => {
+    await saveDigestDraft(WEDNESDAY, draft({ order: ['film:b'], postponed: ['film:a'] }), deps)
+    expect(store.editionAt(new Date(FRIDAY))?.adjustments.postponed).toEqual(['film:a'])
+    let view = await screen()
+    expect(view.edition.entries.map((entry) => entry.key)).toEqual(['film:b'])
+    expect(view.edition.postponed.map((entry) => entry.key)).toEqual(['film:a'])
+    expect(view.edition.adjusted).toBe(true)
+    // Not removed: nothing is marked
+    expect(store.marks).toEqual([])
+
+    // The preview no longer shows it, and « À découvrir » does not draw it either
+    const answer = await buildDraftEmail(WEDNESDAY, draft({ order: ['film:b'], postponed: ['film:a'] }), 'f'.repeat(64), deps)
+    if (!answer.ok || answer.value.empty) throw new Error('unexpected')
+    expect(answer.value.email.text).not.toContain('fiche=a')
+
+    // « Annuler le report »: back in this week's digest, nothing kept
+    await saveDigestDraft(WEDNESDAY, draft({ order: ['film:b', 'film:a'], postponed: [] }), deps)
+    view = await screen()
+    expect(view.edition.postponed).toEqual([])
+    expect(view.edition.entries.map((entry) => entry.key)).toEqual(['film:b', 'film:a'])
+    expect(store.editionAt(new Date(FRIDAY))?.adjustments).toMatchObject({ order: null, postponed: [] })
+  })
+
+  it('takes the postponements back with « Revenir à la proposition de LEON »', async () => {
+    await saveDigestDraft(WEDNESDAY, draft({ order: ['film:b'], postponed: ['film:a'] }), deps)
+    await resetDigestDraft(WEDNESDAY, FRIDAY, deps)
+    const view = await screen()
+    expect(view.edition.postponed).toEqual([])
+    expect(view.edition.entries.map((entry) => entry.key)).toEqual(['film:b', 'film:a'])
+  })
+
+  it('says « nothing new » when every title is postponed', async () => {
+    await saveDigestDraft(WEDNESDAY, draft({ order: [], postponed: ['film:a', 'film:b'] }), deps)
+    const view = await screen()
+    expect(view.edition.entries).toEqual([])
+    expect(upcomingSentence(view.edition)).toBe('Rien de nouveau cette semaine : pas d’envoi.')
+    const answer = await buildDraftEmail(WEDNESDAY, draft({ order: [], postponed: ['film:a', 'film:b'] }), 'f'.repeat(64), deps)
+    expect(answer).toEqual({ ok: true, value: { empty: true } })
+  })
+
+  it('shows first, and says so, a title postponed the week before', async () => {
+    store.seedEdition(new Date('2026-12-04T22:00:00Z'), {
+      status: 'nothing_new',
+      adjustments: { order: null, added: [], discoveries: null, featured: null, postponed: ['film:a'] },
+    })
+    const view = await screen()
+    expect(view.edition.entries.map((entry) => [entry.key, entry.carried === true])).toEqual([['film:a', true], ['film:b', false]])
   })
 
   it('refuses a malformed choice of the film of the week', () => {

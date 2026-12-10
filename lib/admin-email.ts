@@ -26,6 +26,8 @@ export interface EditionEntryView {
   rating: number | null
   /** Has a wide picture, so it can be « Le film de la semaine » */
   wide: boolean
+  /** Postponed by an earlier week, hence first (COURRIELS-2c) */
+  carried?: boolean
 }
 
 export interface DiscoveryView {
@@ -60,6 +62,8 @@ export interface UpcomingEditionView {
   removedCount: number
   /** Key of the entry the administrator put forward; null: LEON's choice (COURRIELS-2c) */
   featured: string | null
+  /** LEON's titles held back for next week, already saved (COURRIELS-2c) */
+  postponed: EditionEntryView[]
   /** People it would reach now; null when unknown */
   recipients: number | null
 }
@@ -91,6 +95,8 @@ export interface DigestDraft {
   note: string
   /** Key of the entry put forward as « Le film de la semaine »; null: LEON's choice */
   featured: string | null
+  /** Keys of LEON's titles held back for next week (not removed: announced next week, first) */
+  postponed: string[]
 }
 
 export interface CatalogueTitleView {
@@ -244,6 +250,13 @@ export function moveItem<T>(items: readonly T[], index: number, offset: -1 | 1):
 export function featuredLine(entries: readonly EditionEntryView[], chosen: string | null): string | null {
   return resolveFeaturedKey(entries.map((entry) => ({ key: entry.key, rating: entry.rating, wide: entry.wide })), chosen)
 }
+
+/** What « Reporter » and « Retirer » do, said once under the list of new titles. */
+export const POSTPONE_HELP =
+  '« Reporter » garde le titre pour vendredi prochain, en tête des nouveautés. « Retirer » l’écarte pour de bon : il ne sera plus proposé.'
+export const POSTPONE_TOOLTIP = 'Annoncer ce titre vendredi prochain, en tête des nouveautés'
+export const REMOVE_TOOLTIP = 'Ne jamais annoncer ce titre'
+export const CARRIED_LABEL = 'Reporté de la semaine dernière'
 
 /** « Film de la semaine, choisi par LEON » or « …, choisi par vous ». */
 export function featuredLabel(byAdministrator: boolean): string {
