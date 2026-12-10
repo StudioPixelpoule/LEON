@@ -7,7 +7,9 @@
 import { describe, it, expect } from 'vitest'
 import {
   PROCESSED_LIMIT,
+  EMAIL_WILL_FOLLOW,
   addedNote,
+  notificationStatus,
   onDay,
   pendingRows,
   pendingSummary,
@@ -174,5 +176,53 @@ describe('wording', () => {
     expect(restoredNote(dune)).toBe('« Dune » (2021) est remis en attente.')
     expect(processedToggleLabel(false)).toBe('Voir les demandes traitées')
     expect(processedToggleLabel(true)).toBe('Masquer les demandes traitées')
+  })
+})
+
+describe('the email « Ta demande est arrivée » on a processed line (COURRIELS-3)', () => {
+  const added = (notification: RequestRow['notification'], extra: Partial<RequestRow> = {}) =>
+    row('n', { status: 'added', decidedAt: '2026-12-05T12:00:00Z', person: 'Marie', notification, ...extra })
+
+  it('reads the email columns of the route, absent before the migration', () => {
+    const [before] = toRequestRows([answer('a', { status: 'added' })])
+    expect(before.notification).toBeUndefined()
+    const [after] = toRequestRows([answer('b', { status: 'added', notify_status: 'sent', notify_reason: null, notified_at: '2026-12-06T15:00:00Z' })])
+    expect(after.notification).toEqual({ status: 'sent', reason: null, at: '2026-12-06T15:00:00Z' })
+    const [waiting] = toRequestRows([answer('c', { status: 'added', notify_status: null })])
+    expect(waiting.notification).toEqual({ status: null, reason: null, at: null })
+    const [free] = toRequestRows([answer('d', { tmdb_id: null })])
+    expect(free.freeMessage).toBe(true)
+  })
+
+  it('« Prévenue le … », or why not', () => {
+    expect(notificationStatus(added({ status: 'sent', reason: null, at: '2026-12-06T15:00:00Z' }), NOW, PARIS)).toBe('Prévenue le 6 décembre')
+    expect(notificationStatus(added({ status: null, reason: null, at: null }), NOW, PARIS)).toBe('Courriel prévu dans les prochaines minutes')
+    expect(notificationStatus(added({ status: 'sending', reason: null, at: null }), NOW, PARIS)).toBe('Courriel en cours d’envoi')
+    expect(notificationStatus(added({ status: 'refused', reason: 'unauthorized', at: null }), NOW, PARIS)).toBe('Pas prévenue : refus de Resend')
+    expect(notificationStatus(added({ status: 'refused', reason: 'interrupted', at: null }), NOW, PARIS)).toBe('Pas prévenue : envoi interrompu')
+    expect(notificationStatus(added({ status: 'skipped', reason: 'no_account', at: null }), NOW, PARIS)).toBe('Pas prévenue : compte supprimé')
+    expect(notificationStatus(added({ status: 'skipped', reason: 'not_confirmed', at: null }), NOW, PARIS)).toBe('Pas prévenue : compte non confirmé')
+    expect(notificationStatus(added({ status: 'skipped', reason: 'before_launch', at: null }), NOW, PARIS)).toBe('Ajoutée avant les courriels, pas prévenue')
+    expect(notificationStatus(added({ status: 'skipped', reason: 'something_new', at: null }), NOW, PARIS)).toBe('Pas prévenue')
+    expect(notificationStatus(added({ status: null, reason: null, at: null }, { freeMessage: true }), NOW, PARIS)).toBe('Pas prévenue : message libre, sans titre précis')
+  })
+
+  it('nothing for a refused request, nor before the migration', () => {
+    expect(notificationStatus(row('r', { status: 'rejected', notification: { status: null, reason: null, at: null } }), NOW, PARIS)).toBeNull()
+    expect(notificationStatus(added(undefined), NOW, PARIS)).toBeNull()
+  })
+
+  it('follows the decision on the processed line', () => {
+    expect(processedDetails(added({ status: 'sent', reason: null, at: '2026-12-06T15:00:00Z' }), NOW, PARIS))
+      .toBe(', par Marie · Ajouté le 5 décembre · Prévenue le 6 décembre')
+    expect(processedDetails(added(undefined), NOW, PARIS)).toBe(', par Marie · Ajouté le 5 décembre')
+  })
+
+  it('« Marquer comme ajouté » says the email will follow, only when it will', () => {
+    const dune = { title: 'Dune', year: 2021 }
+    expect(addedNote({ ...dune, notification: { status: null, reason: null, at: null } })).toBe(`« Dune » (2021) est marqué comme ajouté. ${EMAIL_WILL_FOLLOW}`)
+    expect(addedNote({ ...dune, notification: { status: 'sent', reason: null, at: 'x' } })).toBe('« Dune » (2021) est marqué comme ajouté.')
+    expect(addedNote({ ...dune, notification: { status: null, reason: null, at: null }, freeMessage: true })).toBe('« Dune » (2021) est marqué comme ajouté.')
+    expect(addedNote(dune)).toBe('« Dune » (2021) est marqué comme ajouté.')
   })
 })
