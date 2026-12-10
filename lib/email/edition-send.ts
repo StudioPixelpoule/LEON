@@ -136,7 +136,7 @@ async function freeze(deps: DigestSendDeps, edition: EditionRecord, token: strin
 
   if (composed.entries.length === 0) {
     await store.setStatus(edition.id, ['draft'], 'nothing_new', {
-      frozen: { entries: [], discoveries: [], note: edition.note },
+      frozen: { entries: [], discoveries: [], note: edition.note, featured: null },
       frozenAt: deps.now().toISOString(),
       recipientCount: 0,
       completedAt: deps.now().toISOString(),
@@ -160,6 +160,7 @@ async function freeze(deps: DigestSendDeps, edition: EditionRecord, token: strin
     entries: composed.entries.map(freezeEntry),
     discoveries: composed.discoveries,
     note: edition.note,
+    featured: composed.featured,
   }
   const moved = await store.setStatus(edition.id, ['draft'], 'sending', {
     frozen,
@@ -198,7 +199,7 @@ async function deliver(
 
   const recipients = knownRecipients ?? await deps.loadRecipients()
   if (!recipients) return { kind: 'waiting', reason: 'recipients_unavailable' }
-  const addresses = new Map(recipients.map((recipient) => [recipient.userId, recipient.email]))
+  const people = new Map(recipients.map((recipient) => [recipient.userId, recipient]))
   const newArrivals = frozen.entries.map(thawEntry)
 
   let sentSome = false
@@ -218,8 +219,8 @@ async function deliver(
     deps.markBusy()
     await store.extendLock(edition.id, token, new Date(now.getTime() + LOCK_MS))
 
-    const address = addresses.get(line.userId)
-    if (!address) {
+    const person = people.get(line.userId)
+    if (!person) {
       await store.finishDelivery(edition.id, line.userId, { status: 'skipped', reason: 'no_account', resendId: null }, deps.now())
       continue
     }
@@ -237,10 +238,13 @@ async function deliver(
       newArrivals,
       discoveries: frozen.discoveries,
       note: frozen.note,
+      featured: frozen.featured,
+      sendAt: new Date(edition.sendAt),
+      displayName: person.displayName,
       unsubscribeToken: preference.value.token,
     })
     const result = await deps.send({
-      to: address,
+      to: person.email,
       subject: email.subject,
       html: email.html,
       text: email.text,

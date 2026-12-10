@@ -10,6 +10,9 @@
  * - Nouveautés: LEON's proposal for the next Friday, each line removable and
  *   movable (buttons, so the keyboard works), and any title of the catalogue
  *   can be added by a search.
+ * - « Le film de la semaine » (COURRIELS-2c): LEON's choice by default (the
+ *   best rated new title with a wide picture); « Film de la semaine » on a
+ *   line puts that title forward instead, saved with the other choices.
  * - « À découvrir »: three titles, each replaced by another draw or a search.
  * - A short word (500 characters, plain text) shown at the top of the email.
  * - The preview of the email as it would leave, in an isolated frame,
@@ -32,6 +35,8 @@ import {
   NOTE_MAX_LENGTH,
   SETUP_MISSING_MESSAGE,
   deliveryLabel,
+  featuredLabel,
+  featuredLine,
   frenchDate,
   moveItem,
   noteLength,
@@ -57,6 +62,8 @@ interface DraftState {
   removed: EditionEntryView[]
   discoveries: DiscoveryView[]
   note: string
+  /** The line the administrator put forward; null: LEON's choice */
+  featured: string | null
 }
 
 function initialDraft(view: DigestScreenView): DraftState {
@@ -65,6 +72,7 @@ function initialDraft(view: DigestScreenView): DraftState {
     removed: [],
     discoveries: view.edition.discoveries,
     note: view.edition.note,
+    featured: view.edition.featured,
   }
 }
 
@@ -76,6 +84,8 @@ function toDraft(sendAt: string, state: DraftState): DigestDraft {
     added: state.entries.filter((entry) => entry.pick).map((entry) => entry.key),
     discoveries: state.discoveries.map(({ kind, id }) => ({ kind, id })),
     note: state.note,
+    // A choice whose line was removed falls back to LEON's
+    featured: state.featured && state.entries.some((entry) => entry.key === state.featured) ? state.featured : null,
   }
 }
 
@@ -86,6 +96,7 @@ function signature(state: DraftState): string {
     removed: state.removed.map((entry) => entry.key),
     discoveries: state.discoveries.map((item) => `${item.kind}:${item.id}`),
     note: state.note.trim(),
+    featured: state.featured && state.entries.some((entry) => entry.key === state.featured) ? state.featured : null,
   })
 }
 
@@ -227,9 +238,16 @@ export function EmailScreen() {
       posterUrl: title.posterUrl,
       detail: title.kind === 'series' ? 'Série' : null,
       pick: true,
+      rating: title.rating ?? null,
+      wide: title.wide === true,
     }
     update((state) => ({ ...state, entries: [...state.entries, entry] }))
     return null
+  }
+
+  /** Puts this line forward as « Le film de la semaine », or gives the choice back to LEON. */
+  function toggleFeatured(entry: EditionEntryView, featuredNow: boolean) {
+    update((state) => ({ ...state, featured: featuredNow ? null : entry.key }))
   }
 
   function setDiscovery(slot: number, discovery: DiscoveryView) {
@@ -311,6 +329,7 @@ export function EmailScreen() {
   // ─── Render ──────────────────────────────────────────────────────────────
 
   const headline = view ? screenHeadline(view) : null
+  const featuredKey = draft ? featuredLine(draft.entries, currentDraft?.featured ?? null) : null
   const noteCount = draft ? noteLength(draft.note) : 0
 
   const testButton = (
@@ -393,8 +412,25 @@ export function EmailScreen() {
                       <span className={styles.entryTitle}>{entry.title}{yearSuffix(entry.year)}</span>
                       {entry.detail && <span className={styles.entryDetail}>{entry.detail}</span>}
                       {entry.pick && <span className={styles.entryDetail}>Ajouté par vous</span>}
+                      {entry.key === featuredKey && (
+                        <span className={styles.entryFeatured}>{featuredLabel(currentDraft?.featured === entry.key)}</span>
+                      )}
                     </div>
                     <div className={styles.entryActions}>
+                      {entry.wide && (
+                        <button
+                          type="button"
+                          className={`${styles.textButton} ${entry.key === featuredKey ? styles.textButtonOn : ''}`}
+                          aria-pressed={entry.key === featuredKey}
+                          aria-label={entry.key === featuredKey && currentDraft?.featured === entry.key
+                            ? `Rendre à LEON le choix du film de la semaine (actuellement ${entry.title})`
+                            : `Mettre ${entry.title} en film de la semaine`}
+                          disabled={frozen || (entry.key === featuredKey && currentDraft?.featured !== entry.key)}
+                          onClick={() => toggleFeatured(entry, currentDraft?.featured === entry.key)}
+                        >
+                          Film de la semaine
+                        </button>
+                      )}
                       <button
                         type="button"
                         id={entryButtonId(entry.key, 'up')}
@@ -512,7 +548,7 @@ export function EmailScreen() {
           <section aria-labelledby="email-note-heading" className={styles.section}>
             <h2 id="email-note-heading" className={styles.sectionTitle}>Petit mot</h2>
             <label htmlFor="email-note" className={styles.note}>
-              Affiché en tête du courriel, signé Lionel. Texte simple, {NOTE_MAX_LENGTH} caractères au plus.
+              Affiché sous le film de la semaine, sous « Le mot de Lionel ». Texte simple, {NOTE_MAX_LENGTH} caractères au plus.
             </label>
             <textarea
               id="email-note"

@@ -119,11 +119,13 @@ function titleRefs(value: unknown): TitleRef[] | null {
 /** Lionel's choices as stored (jsonb written by LEON only, read defensively). */
 export function parseAdjustments(value: unknown): EditionAdjustments {
   if (!value || typeof value !== 'object') return EMPTY_ADJUSTMENTS
-  const raw = value as { order?: unknown; added?: unknown; discoveries?: unknown }
+  const raw = value as { order?: unknown; added?: unknown; discoveries?: unknown; featured?: unknown }
   return {
     order: Array.isArray(raw.order) ? stringList(raw.order, ENTRY_KEY_PATTERN) : null,
     added: stringList(raw.added, ADDED_KEY_PATTERN),
     discoveries: titleRefs(raw.discoveries),
+    // « Le film de la semaine » (COURRIELS-2c): absent from adjustments saved before
+    featured: typeof raw.featured === 'string' && ENTRY_KEY_PATTERN.test(raw.featured) ? raw.featured : null,
   }
 }
 
@@ -134,6 +136,10 @@ function parseFrozen(value: unknown): FrozenEdition | null {
     entries: Array.isArray(raw.entries) ? raw.entries : [],
     discoveries: Array.isArray(raw.discoveries) ? raw.discoveries : [],
     note: typeof raw.note === 'string' ? raw.note.slice(0, MAX_EDITION_NOTE_LENGTH * 4) : '',
+    // Missing (frozen before COURRIELS-2c) stays missing: the email then makes LEON's choice
+    ...(raw.featured === null || (typeof raw.featured === 'string' && ENTRY_KEY_PATTERN.test(raw.featured))
+      ? { featured: raw.featured }
+      : {}),
   }
 }
 
@@ -174,6 +180,7 @@ function adjustmentsJson(adjustments: EditionAdjustments): Record<string, unknow
     order: adjustments.order,
     added: adjustments.added,
     discoveries: adjustments.discoveries,
+    featured: adjustments.featured,
   }
 }
 

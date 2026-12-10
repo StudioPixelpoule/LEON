@@ -3,6 +3,8 @@
  * and episodes, in pages, with the service-role key, on the server only.
  * Read only: nothing is written. The choices themselves are made by the pure
  * functions of lib/email/digest.ts and lib/email/edition.ts (COURRIELS-2b).
+ * Since COURRIELS-2c it also reads what the warm layout shows: wide picture,
+ * summary, length and genres.
  */
 
 import { createSupabaseAdmin } from '@/lib/supabase'
@@ -22,6 +24,10 @@ interface FilmRow {
   created_at: string | null
   is_transcoded: boolean | null
   tmdb_id: number | null
+  backdrop_url: string | null
+  overview: string | null
+  formatted_runtime: string | null
+  genres: string[] | null
 }
 
 interface SeriesRow {
@@ -32,6 +38,9 @@ interface SeriesRow {
   rating: number | null
   created_at: string | null
   tmdb_id: number | null
+  backdrop_url: string | null
+  overview: string | null
+  genres: string[] | null
 }
 
 interface EpisodeRow {
@@ -73,12 +82,12 @@ export async function loadCatalogueSnapshot(): Promise<CatalogueSnapshot | null>
     const [films, series, episodes] = await Promise.all([
       readAll<FilmRow>('media', (from, to) => supabase
         .from('media')
-        .select('id, title, year, poster_url, rating, created_at, is_transcoded, tmdb_id')
+        .select('id, title, year, poster_url, rating, created_at, is_transcoded, tmdb_id, backdrop_url, overview, formatted_runtime, genres')
         .order('id')
         .range(from, to)),
       readAll<SeriesRow>('series', (from, to) => supabase
         .from('series')
-        .select('id, title, first_air_date, poster_url, rating, created_at, tmdb_id')
+        .select('id, title, first_air_date, poster_url, rating, created_at, tmdb_id, backdrop_url, overview, genres')
         .order('id')
         .range(from, to)),
       readAll<EpisodeRow>('episodes', (from, to) => supabase
@@ -100,6 +109,10 @@ export async function loadCatalogueSnapshot(): Promise<CatalogueSnapshot | null>
         playable: row.is_transcoded === true,
         identified: row.tmdb_id !== null,
         tmdbId: row.tmdb_id,
+        backdropUrl: row.backdrop_url,
+        overview: row.overview,
+        runtime: row.formatted_runtime,
+        genres: row.genres,
       })),
       series: series.map((row): CatalogueSeries => ({
         id: row.id,
@@ -109,6 +122,9 @@ export async function loadCatalogueSnapshot(): Promise<CatalogueSnapshot | null>
         rating: row.rating,
         addedAt: row.created_at,
         tmdbId: row.tmdb_id,
+        backdropUrl: row.backdrop_url,
+        overview: row.overview,
+        genres: row.genres,
       })),
       episodes: episodes
         .filter((row): row is EpisodeRow & { series_id: string } => row.series_id !== null)

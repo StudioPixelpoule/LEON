@@ -16,6 +16,7 @@ import { authErrorResponse, requireAdmin } from '@/lib/api-auth'
 import { allowAttempt } from '@/lib/rate-limit'
 import { sendEmail } from '@/lib/email/send'
 import { getDigestPreference } from '@/lib/email/preferences'
+import { loadDisplayName } from '@/lib/email/recipients'
 import { buildDraftEmail, parseDraft } from '@/lib/email/edition-admin'
 import { digestAdminDeps, failureResponse, invalidDraftResponse, storeErrorResponse } from '@/lib/email/edition-admin-deps'
 import { NOT_CONFIGURED_MESSAGE, REFUSAL_MESSAGES } from '@/lib/email/refusal-messages'
@@ -44,7 +45,7 @@ export async function POST(request: NextRequest) {
 
   let built
   try {
-    built = await buildDraftEmail(new Date(), draft, token, digestAdminDeps())
+    built = await buildDraftEmail(new Date(), draft, token, digestAdminDeps(), await loadDisplayName(admin.id))
   } catch (failure) {
     return storeErrorResponse(failure, 'email-digest/send-preview')
   }
