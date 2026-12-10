@@ -32,6 +32,7 @@ import {
   type TitleRef,
 } from './digest'
 import { buildDigestEmail, type DigestEmail } from './digest-email'
+import { hasWidePicture } from './featured'
 import type { DigestStore } from './edition-store'
 import {
   ADDED_KEY_PATTERN,
@@ -102,8 +103,12 @@ export function parseDraft(body: unknown): DigestDraft | null {
   const added = keyList(raw.added ?? [], ADDED_KEY_PATTERN)
   const discoveries = refList(raw.discoveries ?? [])
   const note = normalizeNote(raw.note)
-  if (!order || !removed || !added || !discoveries || note === null) return null
-  return { sendAt: new Date(raw.sendAt).toISOString(), order, removed, added, discoveries, note }
+  // « Le film de la semaine » (COURRIELS-2c): null or missing is LEON's choice
+  const featured = raw.featured === undefined || raw.featured === null
+    ? null
+    : typeof raw.featured === 'string' && ENTRY_KEY_PATTERN.test(raw.featured) ? raw.featured : undefined
+  if (!order || !removed || !added || !discoveries || note === null || featured === undefined) return null
+  return { sendAt: new Date(raw.sendAt).toISOString(), order, removed, added, discoveries, note, featured }
 }
 
 // ─── Views ───────────────────────────────────────────────────────────────────
@@ -128,6 +133,8 @@ function entryView(entry: EditionEntry): EditionEntryView {
     posterUrl: thumbnail(entry.posterUrl),
     detail: entryDetail(entry),
     pick: entry.pick === true,
+    rating: typeof entry.rating === 'number' ? entry.rating : null,
+    wide: hasWidePicture(entry.backdropUrl),
   }
 }
 
@@ -219,6 +226,7 @@ export async function getDigestScreen(now: Date, deps: DigestAdminDeps): Promise
         discoveries: composed.discoveries.map(discoveryView),
         removedCount,
         recipients,
+        featured: edition.adjustments.featured,
       },
       recent,
       pool: composed.pool.map(discoveryView),
@@ -260,9 +268,13 @@ export async function saveDigestDraft(now: Date, draft: DigestDraft, deps: Diges
     order: draft.order.filter((key) => !draft.removed.includes(key)),
     added: draft.added,
     discoveries: draft.discoveries,
+    featured: draft.featured,
   }, sendAt)
   await store.saveChoices(edition.id, adjustments, draft.note)
-  console.log(`[EMAIL] digest choices saved: edition=${edition.sendAt} removed=${draft.removed.length} added=${adjustments.added.length}`)
+  console.log(
+    `[EMAIL] digest choices saved: edition=${edition.sendAt} removed=${draft.removed.length} `
+    + `added=${adjustments.added.length} featured=${adjustments.featured ? 'chosen' : 'leon'}`
+  )
   return { ok: true, value: null }
 }
 
@@ -294,13 +306,15 @@ export type DraftEmail = { empty: true } | { empty: false; email: DigestEmail; t
 /**
  * The email of the draft as the screen shows it, saved or not. Nothing is
  * written. `unsubscribeToken`: an inert one for the preview, the
- * administrator's own for « M'envoyer cet aperçu ».
+ * administrator's own for « M'envoyer cet aperçu ». `displayName`: the
+ * administrator's, so the preview greets them as the digest will.
  */
 export async function buildDraftEmail(
   now: Date,
   draft: DigestDraft,
   unsubscribeToken: string,
-  deps: DigestAdminDeps
+  deps: DigestAdminDeps,
+  displayName: string | null = null
 ): Promise<AdminAnswer<DraftEmail>> {
   const upcomingAt = nextSendAt(now)
   if (draft.sendAt !== upcomingAt.toISOString()) return { ok: false, failure: 'stale' }
@@ -311,7 +325,7 @@ export async function buildDraftEmail(
   const composed = composeEdition(
     catalogue,
     summarizeMarks(rows, upcomingAt),
-    { order: draft.order, added: draft.added, discoveries: draft.discoveries },
+    { order: draft.order, added: draft.added, discoveries: draft.discoveries, featured: draft.featured },
     upcomingAt,
     new Set(draft.removed)
   )
@@ -325,6 +339,9 @@ export async function buildDraftEmail(
         newArrivals: composed.entries,
         discoveries: composed.discoveries,
         note: draft.note,
+        featured: composed.featured,
+        sendAt: upcomingAt,
+        displayName,
         unsubscribeToken,
       }),
     },

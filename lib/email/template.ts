@@ -31,6 +31,10 @@
  * Only links to leon.direct and posters from TMDB are kept: anything else
  * given to this function is dropped (see lib/email/links.ts). A title without
  * a poster (imageUrl null) keeps its place, with a dark frame instead.
+ *
+ * The pieces (document shell, grid, button, footer) are shared with the warm
+ * layout of the Friday digest (lib/email/digest-layout.ts, COURRIELS-2c);
+ * renderEmail() itself lays out the test email.
  */
 
 import { SITE_URL } from './config'
@@ -97,7 +101,7 @@ export const MAX_DIGEST_POSTERS = 24
 /** A longer word than this is cut: the email is a digest, not a letter. */
 export const MAX_NOTE_LENGTH = 1000
 
-const COLORS = {
+export const COLORS = {
   page: '#08090a',
   strong: '#f7f8f8',
   text: '#8a8f98',
@@ -107,13 +111,14 @@ const COLORS = {
   buttonOutline: '#c9ccd1',
 }
 
-const FONT = "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif"
-const DISPLAY_FONT = "'Archivo Expanded', 'Arial Black', 'Helvetica Neue', Helvetica, Arial, sans-serif"
+export const FONT = "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif"
+export const DISPLAY_FONT = "'Archivo Expanded', 'Arial Black', 'Helvetica Neue', Helvetica, Arial, sans-serif"
 
 const DEFAULT_BUTTON = { label: 'Voir sur LEON', href: `${SITE_URL}/films` }
 
 // Grid sizes: 600 px letter, 40 px margins, 12 px half-gutter around each poster
-const CONTENT_WIDTH = 520
+export const LETTER_WIDTH = 600
+export const CONTENT_WIDTH = 520
 const GUTTER = 12
 const GRID_WIDTH = CONTENT_WIDTH + 2 * GUTTER
 const COLUMNS = 3
@@ -154,6 +159,14 @@ function posterAlt(poster: EmailPoster): string {
   return poster.year ? `Affiche de ${poster.title} (${poster.year})` : `Affiche de ${poster.title}`
 }
 
+/** Options of a grid of posters. */
+export interface GridOptions {
+  /** Space above the grid, px */
+  top?: number
+  /** Size of each title under its poster, px */
+  titleSize?: number
+}
+
 function smallLine(text: string): string {
   return `<p style="margin:2px 0 0;font-family:${FONT};font-size:13px;line-height:18px;color:${COLORS.text};">${escapeHtml(text)}</p>`
 }
@@ -166,20 +179,24 @@ function posterPicture(poster: EmailPoster, href: string): string {
   return `<a href="${href}" style="text-decoration:none;"><img src="${escapeHtml(poster.imageUrl)}" width="${IMAGE_WIDTH}" height="${IMAGE_HEIGHT}" alt="${escapeHtml(posterAlt(poster))}" style="display:block;width:100%;max-width:${IMAGE_WIDTH}px;height:auto;aspect-ratio:2/3;object-fit:cover;border:0;border-radius:8px;background-color:${COLORS.placeholder};color:${COLORS.text};font-family:${FONT};font-size:12px;"></a>`
 }
 
-function posterCell(poster: EmailPoster): string {
+function posterCell(poster: EmailPoster, titleSize: number): string {
   const href = escapeHtml(poster.href)
+  const titleLine = Math.round(titleSize * 1.4)
   const year = poster.year ? smallLine(String(poster.year)) : ''
   const detail = poster.detail?.trim() ? smallLine(poster.detail.trim()) : ''
   return `<div class="poster" style="display:inline-block;vertical-align:top;width:100%;max-width:${CELL_WIDTH}px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:0 ${GUTTER}px 28px;">
 ${posterPicture(poster, href)}
-<p style="margin:12px 0 0;font-family:${FONT};font-size:14px;line-height:20px;font-weight:500;color:${COLORS.strong};"><a href="${href}" style="color:${COLORS.strong};text-decoration:none;">${escapeHtml(poster.title)}</a></p>
+<p style="margin:12px 0 0;font-family:${FONT};font-size:${titleSize}px;line-height:${titleLine}px;font-weight:500;color:${COLORS.strong};"><a href="${href}" style="color:${COLORS.strong};text-decoration:none;">${escapeHtml(poster.title)}</a></p>
 ${year}${detail}</td></tr></table>
 </div>`
 }
 
-function posterGrid(posters: EmailPoster[], top: number = 40): string {
+/** A grid of posters, 3 per row (2 on a phone), as rows of the letter's table. */
+export function posterGrid(posters: EmailPoster[], options: GridOptions = {}): string {
   if (posters.length === 0) return ''
+  const top = options.top ?? 40
+  const titleSize = options.titleSize ?? 14
 
   // Outlook on Windows does not lay out inline blocks: a "ghost" table, only
   // it can see, puts three posters on each row
@@ -189,7 +206,7 @@ function posterGrid(posters: EmailPoster[], top: number = 40): string {
       : index % COLUMNS === 0
         ? `<!--[if mso]></td></tr><tr><td width="${CELL_WIDTH}" valign="top"><![endif]-->`
         : `<!--[if mso]></td><td width="${CELL_WIDTH}" valign="top"><![endif]-->`
-    return opening + posterCell(poster)
+    return opening + posterCell(poster, titleSize)
   })
 
   return `<tr><td class="grid" style="padding:${top}px ${40 - GUTTER}px 0;font-size:0;line-height:0;text-align:left;">
@@ -226,11 +243,12 @@ function sectionRows(section: EmailSection): string {
 <h2 style="margin:0;font-family:${DISPLAY_FONT};font-size:22px;line-height:28px;font-weight:900;letter-spacing:0.02em;color:${COLORS.strong};">${escapeHtml(heading)}</h2>
 </td></tr>
 ${intro}
-${posterGrid(posters, 32)}
+${posterGrid(posters, { top: 32 })}
 ${footnote}`
 }
 
-function buttonRow(button: { label: string; href: string }): string {
+/** The light pill button, with its Outlook version (VML). */
+export function buttonRow(button: { label: string; href: string }): string {
   const href = escapeHtml(button.href)
   const label = escapeHtml(button.label)
   return `<tr><td class="pad" style="padding:12px 40px 0;">
@@ -241,29 +259,54 @@ function buttonRow(button: { label: string; href: string }): string {
 </td></tr>`
 }
 
-function footerRow(reason: string, unsubscribeUrl: string | null): string {
+/** A thin rule across the letter. */
+export function ruleRow(top: number): string {
+  return `<tr><td class="pad" style="padding:${top}px 40px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid ${COLORS.rule};font-size:0;line-height:0;height:1px;">&nbsp;</td></tr></table></td></tr>`
+}
+
+/** The quiet notes at the very end: why this email, unsubscribe, LEON. */
+export function footerNotesRow(reason: string, unsubscribeUrl: string | null, top: number = 24): string {
   const unsubscribe = unsubscribeUrl
     ? `<p style="margin:12px 0 0;font-family:${FONT};font-size:12px;line-height:18px;color:${COLORS.text};"><a href="${escapeHtml(unsubscribeUrl)}" style="color:${COLORS.text};text-decoration:underline;">Se désabonner du résumé du vendredi</a></p>`
     : ''
-  return `<tr><td class="pad" style="padding:56px 40px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid ${COLORS.rule};font-size:0;line-height:0;height:1px;">&nbsp;</td></tr></table></td></tr>
-<tr><td class="pad" style="padding:24px 40px 48px;">
+  return `<tr><td class="pad" style="padding:${top}px 40px 48px;">
 <p style="margin:0;font-family:${FONT};font-size:12px;line-height:18px;color:${COLORS.text};">${escapeHtml(reason)}</p>
 ${unsubscribe}
 <p style="margin:12px 0 0;font-family:${FONT};font-size:12px;line-height:18px;color:${COLORS.text};"><a href="${SITE_URL}" style="color:${COLORS.text};text-decoration:none;">LEON · leon.direct</a></p>
 </td></tr>`
 }
 
-interface Kept {
-  posters: EmailPoster[]
-  note: EmailNote | null
-  sections: EmailSection[]
-  button: { label: string; href: string }
-  unsubscribeUrl: string | null
+function footerRow(reason: string, unsubscribeUrl: string | null): string {
+  return `${ruleRow(56)}\n${footerNotesRow(reason, unsubscribeUrl)}`
 }
 
-function renderHtml(content: EmailContent, kept: Kept): string {
-  const { posters, note, sections, button, unsubscribeUrl } = kept
-  const title = content.title.toLocaleUpperCase('fr-FR')
+/** « LEON » and its rust square, as a small table. */
+export function logoTable(): string {
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="font-family:${FONT};font-size:15px;line-height:20px;font-weight:600;letter-spacing:0.18em;color:${COLORS.strong};"><a href="${SITE_URL}" style="color:${COLORS.strong};text-decoration:none;">LEON</a></td>
+<td width="4" style="font-size:0;line-height:0;">&nbsp;</td>
+<td valign="bottom" style="padding-bottom:5px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="6" height="6" bgcolor="${COLORS.rust}" style="width:6px;height:6px;background-color:${COLORS.rust};font-size:0;line-height:0;">&nbsp;</td></tr></table></td>
+</tr></table>`
+}
+
+/** What every LEON email is wrapped in. */
+export interface EmailDocument {
+  /** The document's <title> */
+  title: string
+  preheader: string
+  /** Rows (<tr>) of the 600 px letter */
+  rows: string
+  /** More rules for the phone (inside the max-width media query) */
+  phoneCss?: string
+  /** More rules outside any media query */
+  css?: string
+}
+
+/**
+ * The shell of an email: head, hidden preheader, the dark page and its
+ * 600 px letter (with Outlook's fixed-width table), then the given rows.
+ */
+export function emailDocument(doc: EmailDocument): string {
   // Filler after the preheader, so the inbox does not show the start of the body after it
   const filler = '&#847;&zwnj;&nbsp;'.repeat(60)
 
@@ -277,7 +320,7 @@ function renderHtml(content: EmailContent, kept: Kept): string {
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
 <meta name="color-scheme" content="dark">
 <meta name="supported-color-schemes" content="dark">
-<title>${escapeHtml(content.title)}</title>
+<title>${escapeHtml(doc.title)}</title>
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
 <style>
 :root { color-scheme: dark; supported-color-schemes: dark; }
@@ -285,6 +328,7 @@ body { margin: 0 !important; padding: 0 !important; width: 100% !important; back
 table { border-collapse: collapse; mso-table-lspace: 0; mso-table-rspace: 0; }
 img { -ms-interpolation-mode: bicubic; }
 a { text-decoration: none; }
+${doc.css ?? ''}
 @media only screen and (max-width: 520px) {
   .pad { padding-left: 20px !important; padding-right: 20px !important; }
   .grid { padding-left: ${20 - GUTTER}px !important; padding-right: ${20 - GUTTER}px !important; padding-top: 32px !important; }
@@ -293,21 +337,40 @@ a { text-decoration: none; }
   .top { padding-top: 32px !important; }
   .title-row { padding-top: 44px !important; }
   .section { padding-top: 44px !important; }
+${doc.phoneCss ?? ''}
 }
 </style>
 </head>
 <body style="margin:0;padding:0;background-color:${COLORS.page};" bgcolor="${COLORS.page}">
-<div style="display:none;max-height:0;max-width:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:${COLORS.page};opacity:0;">${escapeHtml(content.preheader)}${filler}</div>
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:${COLORS.page};opacity:0;">${escapeHtml(doc.preheader)}${filler}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${COLORS.page}" style="background-color:${COLORS.page};">
 <tr><td align="center" style="padding:0;">
-<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td><![endif]-->
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${COLORS.page}" style="max-width:600px;margin:0 auto;background-color:${COLORS.page};">
-<tr><td class="pad top" style="padding:44px 40px 0;">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td style="font-family:${FONT};font-size:15px;line-height:20px;font-weight:600;letter-spacing:0.18em;color:${COLORS.strong};"><a href="${SITE_URL}" style="color:${COLORS.strong};text-decoration:none;">LEON</a></td>
-<td width="4" style="font-size:0;line-height:0;">&nbsp;</td>
-<td valign="bottom" style="padding-bottom:5px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="6" height="6" bgcolor="${COLORS.rust}" style="width:6px;height:6px;background-color:${COLORS.rust};font-size:0;line-height:0;">&nbsp;</td></tr></table></td>
-</tr></table>
+<!--[if mso]><table role="presentation" width="${LETTER_WIDTH}" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${COLORS.page}" style="max-width:${LETTER_WIDTH}px;margin:0 auto;background-color:${COLORS.page};">
+${doc.rows}
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr>
+</table>
+</body>
+</html>
+`
+}
+
+interface Kept {
+  posters: EmailPoster[]
+  note: EmailNote | null
+  sections: EmailSection[]
+  button: { label: string; href: string }
+  unsubscribeUrl: string | null
+}
+
+function renderHtml(content: EmailContent, kept: Kept): string {
+  const { posters, note, sections, button, unsubscribeUrl } = kept
+  const title = content.title.toLocaleUpperCase('fr-FR')
+
+  const rows = `<tr><td class="pad top" style="padding:44px 40px 0;">
+${logoTable()}
 </td></tr>
 <tr><td class="pad title-row" style="padding:64px 40px 0;">
 <h1 class="title" style="margin:0;font-family:${DISPLAY_FONT};font-size:34px;line-height:40px;font-weight:900;letter-spacing:0.02em;color:${COLORS.strong};">${escapeHtml(title)}</h1>
@@ -320,14 +383,9 @@ ${posterGrid(posters)}
 ${content.footnote?.trim() ? paragraphRow(content.footnote.trim(), 0) : ''}
 ${sections.map(sectionRows).join('\n')}
 ${buttonRow(button)}
-${footerRow(content.reason, unsubscribeUrl)}
-</table>
-<!--[if mso]></td></tr></table><![endif]-->
-</td></tr>
-</table>
-</body>
-</html>
-`
+${footerRow(content.reason, unsubscribeUrl)}`
+
+  return emailDocument({ title: content.title, preheader: content.preheader, rows })
 }
 
 function textPosters(lines: string[], posters: EmailPoster[]): void {

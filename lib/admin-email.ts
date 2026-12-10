@@ -7,6 +7,8 @@
 
 export type EditionStatusView = 'draft' | 'sending' | 'sent' | 'nothing_new' | 'suspended' | 'missed'
 
+import { resolveFeaturedKey } from '@/lib/email/featured'
+
 export interface EditionEntryView {
   /** `film:<id>`, `series:<id>` or `episodes:<seriesId>` */
   key: string
@@ -20,6 +22,10 @@ export interface EditionEntryView {
   detail: string | null
   /** Added by the administrator from the catalogue */
   pick: boolean
+  /** TMDB rating, for « Le film de la semaine » (COURRIELS-2c) */
+  rating: number | null
+  /** Has a wide picture, so it can be « Le film de la semaine » */
+  wide: boolean
 }
 
 export interface DiscoveryView {
@@ -52,6 +58,8 @@ export interface UpcomingEditionView {
   discoveries: DiscoveryView[]
   /** Titles removed in this edition, already saved */
   removedCount: number
+  /** Key of the entry the administrator put forward; null: LEON's choice (COURRIELS-2c) */
+  featured: string | null
   /** People it would reach now; null when unknown */
   recipients: number | null
 }
@@ -81,6 +89,8 @@ export interface DigestDraft {
   added: string[]
   discoveries: Array<{ kind: 'film' | 'series'; id: string }>
   note: string
+  /** Key of the entry put forward as « Le film de la semaine »; null: LEON's choice */
+  featured: string | null
 }
 
 export interface CatalogueTitleView {
@@ -89,6 +99,10 @@ export interface CatalogueTitleView {
   title: string
   year: number | null
   posterUrl: string | null
+  /** TMDB rating (COURRIELS-2c) */
+  rating?: number | null
+  /** Has a wide picture: can be « Le film de la semaine » once added */
+  wide?: boolean
 }
 
 export const NOTE_MAX_LENGTH = 500
@@ -219,6 +233,21 @@ export function moveItem<T>(items: readonly T[], index: number, offset: -1 | 1):
   const copy = [...items]
   ;[copy[index], copy[target]] = [copy[target], copy[index]]
   return copy
+}
+
+/**
+ * The line put forward as « Le film de la semaine » on the screen, as the
+ * email will show it: the administrator's choice when it is still there with
+ * a wide picture, else LEON's (best rated with a wide picture). Null: the
+ * email will show its grid alone.
+ */
+export function featuredLine(entries: readonly EditionEntryView[], chosen: string | null): string | null {
+  return resolveFeaturedKey(entries.map((entry) => ({ key: entry.key, rating: entry.rating, wide: entry.wide })), chosen)
+}
+
+/** « Film de la semaine, choisi par LEON » or « …, choisi par vous ». */
+export function featuredLabel(byAdministrator: boolean): string {
+  return byAdministrator ? 'Film de la semaine, choisi par vous' : 'Film de la semaine, choisi par LEON'
 }
 
 /** Characters of the word, as the server counts them. */

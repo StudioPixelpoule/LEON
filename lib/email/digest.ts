@@ -179,6 +179,25 @@ function within(period: DigestPeriod, date: Date | null): date is Date {
 
 // ─── Catalogue snapshot ──────────────────────────────────────────────────────
 
+/**
+ * What the warm digest shows of a title besides its poster (COURRIELS-2c):
+ * its wide picture, its TMDB summary, rating, length and genres. Optional
+ * everywhere: an edition frozen before COURRIELS-2c carries none, and the
+ * email then simply leaves them out.
+ */
+export interface TitleDetails {
+  /** TMDB wide picture (backdrop), or null */
+  backdropUrl?: string | null
+  /** TMDB summary, French */
+  overview?: string | null
+  /** TMDB rating, out of 10 */
+  rating?: number | null
+  /** Length as the site shows it (« 1h 42min »); films only */
+  runtime?: string | null
+  /** TMDB genres, French, main one first */
+  genres?: string[] | null
+}
+
 export interface CatalogueFilm {
   id: string
   title: string
@@ -194,6 +213,14 @@ export interface CatalogueFilm {
   identified: boolean
   /** media.tmdb_id: the same film after it was recreated in the database (COURRIELS-2b) */
   tmdbId?: number | null
+  /** media.backdrop_url (COURRIELS-2c) */
+  backdropUrl?: string | null
+  /** media.overview (COURRIELS-2c) */
+  overview?: string | null
+  /** media.formatted_runtime (COURRIELS-2c) */
+  runtime?: string | null
+  /** media.genres (COURRIELS-2c) */
+  genres?: string[] | null
 }
 
 export interface CatalogueSeries {
@@ -206,6 +233,12 @@ export interface CatalogueSeries {
   addedAt: string | null
   /** series.tmdb_id: the same series after it was recreated in the database (COURRIELS-2b) */
   tmdbId?: number | null
+  /** series.backdrop_url (COURRIELS-2c) */
+  backdropUrl?: string | null
+  /** series.overview (COURRIELS-2c) */
+  overview?: string | null
+  /** series.genres (COURRIELS-2c) */
+  genres?: string[] | null
 }
 
 export interface CatalogueEpisode {
@@ -232,7 +265,7 @@ export interface TitleRef {
   id: string
 }
 
-interface EntryBase {
+interface EntryBase extends TitleDetails {
   id: string
   title: string
   year: number | null
@@ -360,13 +393,35 @@ export function newEpisodesSentence(title: string, seasons: readonly number[], e
 
 // ─── À découvrir ─────────────────────────────────────────────────────────────
 
-export interface Discovery {
+export interface Discovery extends TitleDetails {
   kind: 'film' | 'series'
   id: string
   title: string
   year: number | null
   posterUrl: string
   rating: number
+}
+
+/** The details of a film, as an entry or a suggestion carries them (COURRIELS-2c). */
+export function filmDetails(film: CatalogueFilm): TitleDetails {
+  return {
+    backdropUrl: film.backdropUrl ?? null,
+    overview: film.overview ?? null,
+    rating: film.rating,
+    runtime: film.runtime ?? null,
+    genres: film.genres ?? null,
+  }
+}
+
+/** The details of a series (no length: it has episodes). */
+export function seriesDetails(series: CatalogueSeries): TitleDetails {
+  return {
+    backdropUrl: series.backdropUrl ?? null,
+    overview: series.overview ?? null,
+    rating: series.rating,
+    runtime: null,
+    genres: series.genres ?? null,
+  }
 }
 
 export interface DiscoveryOptions {
@@ -433,11 +488,11 @@ export function pickDiscoveries(catalogue: CatalogueSnapshot, options: Discovery
   const candidates: Discovery[] = []
   for (const film of catalogue.films) {
     if (!film.playable || !film.identified || !film.posterUrl || film.rating === null || !film.title.trim()) continue
-    candidates.push({ kind: 'film', id: film.id, title: film.title, year: film.year, posterUrl: film.posterUrl, rating: film.rating })
+    candidates.push({ ...filmDetails(film), kind: 'film', id: film.id, title: film.title, year: film.year, posterUrl: film.posterUrl, rating: film.rating })
   }
   for (const series of catalogue.series) {
     if (!playable.has(series.id) || !series.posterUrl || series.rating === null || !series.title.trim()) continue
-    candidates.push({ kind: 'series', id: series.id, title: series.title, year: series.year, posterUrl: series.posterUrl, rating: series.rating })
+    candidates.push({ ...seriesDetails(series), kind: 'series', id: series.id, title: series.title, year: series.year, posterUrl: series.posterUrl, rating: series.rating })
   }
 
   // Sorted first, so that the draw does not depend on the order the database returned

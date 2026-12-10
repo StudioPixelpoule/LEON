@@ -118,6 +118,13 @@
   cursor: pointer;
 }
 
+.textButton.textButtonOn,
+.textButton.textButtonOn:disabled {
+  color: var(--admin-ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+
 .textButton:hover:not(:disabled) {
   color: var(--admin-ink);
 }
@@ -231,6 +238,13 @@
   font-size: 13px;
   line-height: 1.4;
   color: var(--admin-grey);
+}
+
+.entryFeatured {
+  display: block;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--admin-ink);
 }
 
 .entryActions {

@@ -22,6 +22,9 @@
  *   each time. With some, his order is kept and titles that became
  *   available since are added after it.
  * - decideTick() says what the Friday timer must do at an instant.
+ * - « Le film de la semaine » (COURRIELS-2c): LEON's choice by default
+ *   (lib/email/featured.ts), Lionel's when he made one, kept with his other
+ *   adjustments; the frozen edition remembers the title that was put forward.
  */
 
 import {
@@ -30,14 +33,18 @@ import {
   parseCatalogueDate,
   pickDiscoveries,
   DISCOVERY_COUNT,
+  filmDetails,
+  seriesDetails,
   type CatalogueEpisode,
   type CatalogueFilm,
   type CatalogueSeries,
   type CatalogueSnapshot,
   type DigestEntry,
   type Discovery,
+  type TitleDetails,
   type TitleRef,
 } from './digest'
+import { featureCandidate, resolveFeaturedKey } from './featured'
 
 /**
  * Friday 4 December 2026, 17:00 in Toronto (standard time, UTC-5): titles
@@ -71,12 +78,14 @@ export interface EditionAdjustments {
   added: string[]
   /** « À découvrir » as he chose it; null: LEON's draw */
   discoveries: TitleRef[] | null
+  /** Key of the entry he put forward as « Le film de la semaine »; null: LEON's choice (COURRIELS-2c) */
+  featured: string | null
 }
 
-export const EMPTY_ADJUSTMENTS: EditionAdjustments = { order: null, added: [], discoveries: null }
+export const EMPTY_ADJUSTMENTS: EditionAdjustments = { order: null, added: [], discoveries: null, featured: null }
 
-/** An entry as kept in a frozen edition (dates as ISO strings). */
-export interface FrozenEntry {
+/** An entry as kept in a frozen edition (dates as ISO strings), with its details since COURRIELS-2c. */
+export interface FrozenEntry extends TitleDetails {
   kind: DigestEntry['kind']
   id: string
   title: string
@@ -93,6 +102,8 @@ export interface FrozenEdition {
   entries: FrozenEntry[]
   discoveries: Discovery[]
   note: string
+  /** Key of the entry put forward; null: none had a wide picture; missing: frozen before COURRIELS-2c */
+  featured?: string | null
 }
 
 export interface EditionRecord {
@@ -115,6 +126,7 @@ export function isAdjusted(adjustments: EditionAdjustments, note: string): boole
   return adjustments.order !== null
     || adjustments.added.length > 0
     || adjustments.discoveries !== null
+    || adjustments.featured !== null
     || note.trim() !== ''
 }
 
@@ -279,6 +291,7 @@ function isShownFilm(film: CatalogueFilm): boolean {
 
 function filmEntry(film: CatalogueFilm, pick: boolean): EditionEntry {
   return {
+    ...filmDetails(film),
     kind: 'film',
     key: entryKey('film', film.id),
     id: film.id,
@@ -294,6 +307,7 @@ function filmEntry(film: CatalogueFilm, pick: boolean): EditionEntry {
 function seriesEntry(series: CatalogueSeries, episodes: CatalogueEpisode[], pick: boolean): EditionEntry {
   const added = parseCatalogueDate(series.addedAt) ?? DIGEST_EPOCH
   return {
+    ...seriesDetails(series),
     kind: 'series',
     key: entryKey('series', series.id),
     id: series.id,
@@ -342,6 +356,7 @@ export function computeProposal(catalogue: CatalogueSnapshot, marks: MarkSummary
     const fresh = playable.filter((episode) => onOrAfter(parseCatalogueDate(episode.addedAt), since))
     if (fresh.length === 0) continue
     entries.push({
+      ...seriesDetails(series),
       kind: 'episodes',
       key: entryKey('episodes', series.id),
       id: series.id,
@@ -439,14 +454,14 @@ function discoveryCandidates(catalogue: CatalogueSnapshot): Array<{ discovery: D
   for (const film of catalogue.films) {
     if (!isShownFilm(film) || !film.posterUrl) continue
     candidates.push({
-      discovery: { kind: 'film', id: film.id, title: film.title, year: film.year, posterUrl: film.posterUrl, rating: film.rating ?? 0 },
+      discovery: { ...filmDetails(film), kind: 'film', id: film.id, title: film.title, year: film.year, posterUrl: film.posterUrl, rating: film.rating ?? 0 },
       mark: filmMark(film),
     })
   }
   for (const series of catalogue.series) {
     if (!series.title.trim() || !series.posterUrl || !index.playableEpisodes.has(series.id)) continue
     candidates.push({
-      discovery: { kind: 'series', id: series.id, title: series.title, year: series.year, posterUrl: series.posterUrl, rating: series.rating ?? 0 },
+      discovery: { ...seriesDetails(series), kind: 'series', id: series.id, title: series.title, year: series.year, posterUrl: series.posterUrl, rating: series.rating ?? 0 },
       mark: seriesMark(series),
     })
   }
@@ -543,8 +558,15 @@ export interface ComposedEdition {
   entries: EditionEntry[]
   discoveries: Discovery[]
   pool: Discovery[]
+  /** Key of the entry put forward as « Le film de la semaine », null when none has a wide picture */
+  featured: string | null
   /** True when the edition, as composed, equals LEON's proposal */
   matchesProposal: boolean
+}
+
+/** The entry put forward among these: Lionel's choice when it can be shown, else LEON's. */
+export function featuredEntryKey(entries: readonly DigestEntry[], chosen: string | null): string | null {
+  return resolveFeaturedKey(entries.map(featureCandidate), chosen)
 }
 
 /** What « À découvrir » never draws: suggested in the last 8 weeks, or removed by Lionel. */
@@ -577,13 +599,22 @@ export function composeEdition(
   const choice = chooseDiscoveries(catalogue, entries, adjustments.discoveries, avoidInDraw(marks, unsaved), editionSeed(sendAt))
   const sameEntries = entries.length === proposal.length && entries.every((entry, i) => entry.key === proposal[i].key)
   const sameDiscoveries = adjustments.discoveries === null
-  return { proposal, entries, discoveries: choice.discoveries, pool: choice.pool, matchesProposal: sameEntries && sameDiscoveries }
+  return {
+    proposal,
+    entries,
+    discoveries: choice.discoveries,
+    pool: choice.pool,
+    featured: featuredEntryKey(entries, adjustments.featured),
+    matchesProposal: sameEntries && sameDiscoveries && adjustments.featured === null,
+  }
 }
 
 /**
  * Lionel's choices as they should be stored: an order equal to the proposal
  * and nothing added is no adjustment (the edition stays recomputed), and
- * « À découvrir » equal to LEON's draw neither.
+ * « À découvrir » equal to LEON's draw neither. « Le film de la semaine » is
+ * kept only when it names one of the new titles, with a wide picture, other
+ * than the one LEON would put forward.
  */
 export function normalizeAdjustments(
   catalogue: CatalogueSnapshot,
@@ -600,19 +631,39 @@ export function normalizeAdjustments(
     if (inProposal.length === proposedKeys.length && inProposal.every((key, i) => key === proposedKeys[i])) order = null
   }
 
+  const entries = mergeEntries(proposal, { order, added, discoveries: null, featured: null }, (key) => resolveAddedTitle(catalogue, key, marks))
+
+  let featured = wanted.featured !== null && ENTRY_KEY_PATTERN.test(wanted.featured) ? wanted.featured : null
+  if (featured !== null) {
+    const candidates = entries.map(featureCandidate)
+    const shown = candidates.some((candidate) => candidate.key === featured && candidate.wide)
+    if (!shown || resolveFeaturedKey(candidates, null) === featured) featured = null
+  }
+
   let discoveries = wanted.discoveries
   if (discoveries !== null) {
-    const entries = mergeEntries(proposal, { order, added, discoveries: null }, (key) => resolveAddedTitle(catalogue, key, marks))
     const draw = chooseDiscoveries(catalogue, entries, null, avoidInDraw(marks), editionSeed(sendAt)).proposed
     const same = draw.length === discoveries.length && draw.every((d, i) => refKey(d) === refKey(discoveries![i]))
     if (same) discoveries = null
   }
-  return { order, added, discoveries }
+  return { order, added, discoveries, featured }
+}
+
+/** The details an entry carries, as kept in a frozen edition. */
+function detailsOf(entry: TitleDetails): TitleDetails {
+  return {
+    backdropUrl: entry.backdropUrl ?? null,
+    overview: entry.overview ?? null,
+    rating: entry.rating ?? null,
+    runtime: entry.runtime ?? null,
+    genres: entry.genres ?? null,
+  }
 }
 
 /** The entry as kept in a frozen edition. */
 export function freezeEntry(entry: EditionEntry): FrozenEntry {
   return {
+    ...detailsOf(entry),
     kind: entry.kind,
     id: entry.id,
     title: entry.title,
@@ -627,6 +678,7 @@ export function freezeEntry(entry: EditionEntry): FrozenEntry {
 /** A frozen entry back to an entry of the email. */
 export function thawEntry(entry: FrozenEntry): DigestEntry {
   const base = {
+    ...detailsOf(entry),
     id: entry.id,
     title: entry.title,
     year: entry.year,

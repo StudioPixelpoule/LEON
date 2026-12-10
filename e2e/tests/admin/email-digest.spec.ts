@@ -1,5 +1,6 @@
 /**
- * E2E: the Courriel screen of the admin, the Friday digest (COURRIELS-2b).
+ * E2E: the Courriel screen of the admin, the Friday digest (COURRIELS-2b),
+ * and the choice of « Le film de la semaine » (COURRIELS-2c).
  *
  * No email leaves and nothing is written from here: every call of the screen
  * to /api/admin/email-digest (the edition, save, suspend, reset, preview,
@@ -25,12 +26,15 @@ interface Entry {
   posterUrl: null
   detail: string | null
   pick: boolean
+  rating: number | null
+  wide: boolean
 }
 
+// Le Film B is the best rated but has no wide picture: LEON puts Le Film A forward
 const ENTRIES: Entry[] = [
-  { key: 'film:a', kind: 'film', id: 'a', title: 'Le Film A', year: 2024, posterUrl: null, detail: null, pick: false },
-  { key: 'episodes:s', kind: 'episodes', id: 's', title: 'La Série S', year: 2021, posterUrl: null, detail: 'Saison 2 : 3 nouveaux épisodes', pick: false },
-  { key: 'film:b', kind: 'film', id: 'b', title: 'Le Film B', year: 2023, posterUrl: null, detail: null, pick: false },
+  { key: 'film:a', kind: 'film', id: 'a', title: 'Le Film A', year: 2024, posterUrl: null, detail: null, pick: false, rating: 8, wide: true },
+  { key: 'episodes:s', kind: 'episodes', id: 's', title: 'La Série S', year: 2021, posterUrl: null, detail: 'Saison 2 : 3 nouveaux épisodes', pick: false, rating: 7.1, wide: true },
+  { key: 'film:b', kind: 'film', id: 'b', title: 'Le Film B', year: 2023, posterUrl: null, detail: null, pick: false, rating: 9, wide: false },
 ]
 
 const POOL = ['p', 'q', 'r', 't', 'u'].map((id) => ({ kind: 'film' as const, id, title: `Classique ${id.toUpperCase()}`, year: 1990, posterUrl: null }))
@@ -41,10 +45,11 @@ interface Simulated {
   note: string
   entries: Entry[]
   discoveries: typeof POOL
+  featured: string | null
 }
 
 function proposal(): Simulated {
-  return { status: 'draft', adjusted: false, note: '', entries: ENTRIES, discoveries: POOL.slice(0, 3) }
+  return { status: 'draft', adjusted: false, note: '', entries: ENTRIES, discoveries: POOL.slice(0, 3), featured: null }
 }
 
 function screenAnswer(state: Simulated) {
@@ -61,6 +66,7 @@ function screenAnswer(state: Simulated) {
       discoveries: state.discoveries,
       removedCount: 0,
       recipients: 5,
+      featured: state.featured,
     },
     recent: null,
     pool: POOL,
@@ -104,8 +110,9 @@ async function openEmail(page: Page): Promise<Captured> {
         ...state,
         adjusted: true,
         note: String(body.note ?? ''),
+        featured: typeof body.featured === 'string' ? body.featured : null,
         entries: order.map((key) => known.get(key) ?? {
-          key, kind: 'film', id: key.split(':')[1], title: 'Le Classique Ajouté', year: 1985, posterUrl: null, detail: null, pick: true,
+          key, kind: 'film', id: key.split(':')[1], title: 'Le Classique Ajouté', year: 1985, posterUrl: null, detail: null, pick: true, rating: null, wide: false,
         }),
       }
       return json(route, screenAnswer(state))
@@ -120,11 +127,13 @@ async function openEmail(page: Page): Promise<Captured> {
     const body = route.request().postDataJSON() as Record<string, unknown>
     captured.previews.push(body)
     const order = (body.order as string[]).join(', ')
+    // The simulated server puts forward the chosen title, else LEON's (Le Film A)
+    const featured = ENTRIES.find((entry) => entry.key === (body.featured ?? 'film:a'))?.title ?? ''
     return json(route, {
       success: true,
       empty: false,
-      subject: 'Cette semaine sur LEON : 3 nouveautés',
-      html: `<!DOCTYPE html><html><body><h1>Aperçu simulé</h1><p id="order">${order}</p><p id="note">${String(body.note)}</p></body></html>`,
+      subject: `Cette semaine sur LEON : 3 nouveautés, dont ${featured}`,
+      html: `<!DOCTYPE html><html><body><h1>Aperçu simulé</h1><p id="featured">LE FILM DE LA SEMAINE : ${featured}</p><p id="order">${order}</p><p id="note">${String(body.note)}</p></body></html>`,
     })
   })
   await page.route('**/api/admin/email-digest/send-preview', async (route) => {
@@ -185,7 +194,7 @@ test.describe('Ecran Courriel', () => {
     await expect(entries(page).last()).toContainText('Ajouté par vous')
 
     // A word, counted
-    await page.getByLabel(/Affiché en tête du courriel/).fill('Bonne semaine à toutes et à tous !')
+    await page.getByLabel(/Affiché sous le film de la semaine/).fill('Bonne semaine à toutes et à tous !')
     await expect(page.getByText('34 / 500')).toBeVisible()
 
     // The preview follows the draft before it is saved
@@ -201,8 +210,44 @@ test.describe('Ecran Courriel', () => {
       added: ['film:classic'],
       discoveries: POOL.slice(0, 3).map(({ kind, id }) => ({ kind, id })),
       note: 'Bonne semaine à toutes et à tous !',
+      featured: null,
     }])
     await expect(page.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
+  })
+
+  test('choisir le film de la semaine, enregistrer, l\'apercu le montre', async ({ page }) => {
+    const captured = await openEmail(page)
+
+    // LEON's choice: the best rated title with a wide picture
+    await expect(entries(page).first()).toContainText('Film de la semaine, choisi par LEON')
+    await expect(page.getByRole('button', { name: 'Mettre Le Film A en film de la semaine' })).toHaveAttribute('aria-pressed', 'true')
+    // A title without a wide picture cannot be put forward
+    await expect(page.getByRole('button', { name: 'Mettre Le Film B en film de la semaine' })).toHaveCount(0)
+    await expect(preview(page).locator('#featured')).toHaveText('LE FILM DE LA SEMAINE : Le Film A')
+
+    // Lionel chooses the series: the line says so, the preview follows before saving
+    await page.getByRole('button', { name: 'Mettre La Série S en film de la semaine' }).click()
+    await expect(entries(page).nth(1)).toContainText('Film de la semaine, choisi par vous')
+    await expect(entries(page).first()).not.toContainText('choisi par')
+    await expect(page.getByRole('button', { name: 'Mettre Le Film A en film de la semaine' })).toHaveAttribute('aria-pressed', 'false')
+    await expect(preview(page).locator('#featured')).toHaveText('LE FILM DE LA SEMAINE : La Série S')
+    await expect(page.getByText('Cette semaine sur LEON : 3 nouveautés, dont La Série S')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Enregistrer' }).click()
+    await expect(page.getByText('Le résumé partira avec vos choix.')).toBeVisible()
+    expect(captured.saves).toHaveLength(1)
+    expect(captured.saves[0].featured).toBe('episodes:s')
+
+    // Saved: the screen and the preview still show Lionel's choice
+    await expect(entries(page).nth(1)).toContainText('Film de la semaine, choisi par vous')
+    await expect(page.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
+    await expect(preview(page).locator('#featured')).toHaveText('LE FILM DE LA SEMAINE : La Série S')
+    expect(captured.previews.at(-1)?.featured).toBe('episodes:s')
+
+    // The choice goes back to LEON in one click
+    await page.getByRole('button', { name: /Rendre à LEON le choix du film de la semaine/ }).click()
+    await expect(entries(page).first()).toContainText('Film de la semaine, choisi par LEON')
+    await expect(preview(page).locator('#featured')).toHaveText('LE FILM DE LA SEMAINE : Le Film A')
   })
 
   test('A decouvrir : un autre tirage remplace un titre', async ({ page }) => {
@@ -223,7 +268,7 @@ test.describe('Ecran Courriel', () => {
     const frame = page.locator('iframe[title="Aperçu du courriel"]')
     await expect(frame).toHaveAttribute('sandbox', '')
     await expect(preview(page).getByRole('heading', { name: 'Aperçu simulé' })).toBeVisible()
-    await expect(page.getByText('Cette semaine sur LEON : 3 nouveautés')).toBeVisible()
+    await expect(page.getByText('Cette semaine sur LEON : 3 nouveautés, dont Le Film A')).toBeVisible()
 
     await page.getByRole('button', { name: 'M\'envoyer cet aperçu' }).click()
     await expect(page.getByText('Aperçu envoyé à votre adresse.')).toBeVisible()
@@ -243,7 +288,7 @@ test.describe('Ecran Courriel', () => {
 
   test('revenir a la proposition de LEON, apres confirmation', async ({ page }) => {
     const captured = await openEmail(page)
-    await page.getByLabel(/Affiché en tête du courriel/).fill('Un mot')
+    await page.getByLabel(/Affiché sous le film de la semaine/).fill('Un mot')
     await page.getByRole('button', { name: 'Enregistrer' }).click()
     await expect(page.getByText('Le résumé partira avec vos choix.')).toBeVisible()
 
@@ -252,7 +297,7 @@ test.describe('Ecran Courriel', () => {
     await expect(confirm.getByRole('button', { name: 'Annuler' })).toBeFocused()
     await confirm.getByRole('button', { name: 'Revenir à la proposition', exact: true }).click()
 
-    await expect(page.getByLabel(/Affiché en tête du courriel/)).toHaveValue('')
+    await expect(page.getByLabel(/Affiché sous le film de la semaine/)).toHaveValue('')
     expect(captured.actions).toEqual([{ action: 'reset', sendAt: SEND_AT }])
   })
 })
@@ -287,7 +332,7 @@ test.describe('Ecran Courriel - acces', () => {
 
     test('chaque route lui est refusee', async ({ page }) => {
       await page.goto('/films')
-      const draft = { sendAt: SEND_AT, order: [], removed: [], added: [], discoveries: [], note: '' }
+      const draft = { sendAt: SEND_AT, order: [], removed: [], added: [], discoveries: [], note: '', featured: null }
       const answers = await Promise.all([
         page.request.get(DIGEST_URL, { maxRedirects: 0, failOnStatusCode: false }),
         page.request.put(DIGEST_URL, { data: draft, maxRedirects: 0, failOnStatusCode: false }),
