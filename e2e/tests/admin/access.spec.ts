@@ -48,9 +48,9 @@ test.describe('Acces admin - administrateur', () => {
       )
     }
 
-    // The four entries of the admin menu
+    // The five entries of the admin menu
     const menu = page.getByRole('navigation', { name: 'Administration' })
-    const entries = ['Tableau de bord', 'Médiathèque', 'Transcodage', 'Personnes']
+    const entries = ['Tableau de bord', 'Médiathèque', 'Transcodage', 'Personnes', 'Courriel']
 
     for (const entryName of entries) {
       const entry = menu.getByRole('link', { name: entryName, exact: true })

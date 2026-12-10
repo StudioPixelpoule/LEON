@@ -1,5 +1,5 @@
 /**
- * E2E: the admin shell navigation (four entries, address).
+ * E2E: the admin shell navigation (five entries, address).
  * No entry has sub-tabs left: the former addresses of the Médiathèque
  * (ADMIN-4C) are checked in library-finish.spec.ts, those of Personnes
  * (ADMIN-5) in people.spec.ts.
@@ -57,6 +57,11 @@ const ENTRIES: { entry: string; screens: ScreenCheck[] }[] = [
     // A single screen since ADMIN-5, opening on its title-sentence
     screens: [{ tab: null, url: /\/admin\?vue=personnes$/, heading: 'Personnes', region: 'Liste des personnes', hiddenTitle: true }],
   },
+  {
+    entry: 'Courriel',
+    // The Friday digest (COURRIELS-2b), opening on its title-sentence
+    screens: [{ tab: null, url: /\/admin\?vue=courriel$/, heading: 'Courriel', hiddenTitle: true }],
+  },
 ]
 
 function menu(page: Page) {
@@ -93,7 +98,7 @@ async function openAdmin(page: Page, address = '/admin') {
 test.describe('Navigation admin', () => {
   test.use({ storageState: ADMIN_STATE })
 
-  test('parcourt les 4 entrees et leurs sous-onglets', async ({ page }) => {
+  test('parcourt les 5 entrees et leurs sous-onglets', async ({ page }) => {
     await openAdmin(page)
 
     for (const { entry, screens } of ENTRIES) {
@@ -196,7 +201,7 @@ test.describe('Navigation admin', () => {
 
       // Every entry fits within the screen width (no entry has sub-tabs since ADMIN-5)
       const links = await menu(page).getByRole('link').all()
-      expect(links).toHaveLength(4)
+      expect(links).toHaveLength(5)
 
       // The way back to the site and the sign-out stay reachable (not clicked)
       const column = page.getByRole('complementary')

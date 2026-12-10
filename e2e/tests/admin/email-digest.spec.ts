@@ -1,0 +1,302 @@
+/**
+ * E2E: the Courriel screen of the admin, the Friday digest (COURRIELS-2b).
+ *
+ * No email leaves and nothing is written from here: every call of the screen
+ * to /api/admin/email-digest (the edition, save, suspend, reset, preview,
+ * « M'envoyer cet aperçu », search) is answered in the browser by a
+ * simulated server and never reaches LEON. Only the access tests reach the
+ * real routes, with requests that are refused or only read.
+ */
+
+import { test, expect, type Page, type Route } from '@playwright/test'
+import path from 'path'
+
+const BASE_URL = process.env.TEST_BASE_URL || 'http://localhost:3000'
+const USER_STATE = path.resolve(__dirname, '../../.auth/user.json')
+const DIGEST_URL = `${BASE_URL}/api/admin/email-digest`
+const SEND_AT = '2026-12-11T22:00:00.000Z'
+
+interface Entry {
+  key: string
+  kind: 'film' | 'series' | 'episodes'
+  id: string
+  title: string
+  year: number | null
+  posterUrl: null
+  detail: string | null
+  pick: boolean
+}
+
+const ENTRIES: Entry[] = [
+  { key: 'film:a', kind: 'film', id: 'a', title: 'Le Film A', year: 2024, posterUrl: null, detail: null, pick: false },
+  { key: 'episodes:s', kind: 'episodes', id: 's', title: 'La Série S', year: 2021, posterUrl: null, detail: 'Saison 2 : 3 nouveaux épisodes', pick: false },
+  { key: 'film:b', kind: 'film', id: 'b', title: 'Le Film B', year: 2023, posterUrl: null, detail: null, pick: false },
+]
+
+const POOL = ['p', 'q', 'r', 't', 'u'].map((id) => ({ kind: 'film' as const, id, title: `Classique ${id.toUpperCase()}`, year: 1990, posterUrl: null }))
+
+interface Simulated {
+  status: 'draft' | 'suspended'
+  adjusted: boolean
+  note: string
+  entries: Entry[]
+  discoveries: typeof POOL
+}
+
+function proposal(): Simulated {
+  return { status: 'draft', adjusted: false, note: '', entries: ENTRIES, discoveries: POOL.slice(0, 3) }
+}
+
+function screenAnswer(state: Simulated) {
+  return {
+    success: true,
+    setup: 'ready',
+    now: '2026-12-09T15:00:00.000Z',
+    edition: {
+      sendAt: SEND_AT,
+      status: state.status,
+      adjusted: state.adjusted,
+      note: state.note,
+      entries: state.entries,
+      discoveries: state.discoveries,
+      removedCount: 0,
+      recipients: 5,
+    },
+    recent: null,
+    pool: POOL,
+    history: [{
+      sendAt: '2026-12-04T22:00:00.000Z',
+      status: 'nothing_new',
+      completedAt: '2026-12-04T22:00:10.000Z',
+      titles: 0,
+      recipients: 0,
+      sent: 0,
+      refused: 0,
+    }],
+  }
+}
+
+interface Captured {
+  saves: Record<string, unknown>[]
+  actions: Record<string, unknown>[]
+  previews: Record<string, unknown>[]
+  sent: Record<string, unknown>[]
+}
+
+function json(route: Route, body: unknown, status = 200) {
+  return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+}
+
+/** Open the Courriel screen with a simulated server for every call of the screen. */
+async function openEmail(page: Page): Promise<Captured> {
+  const captured: Captured = { saves: [], actions: [], previews: [], sent: [] }
+  let state = proposal()
+
+  await page.route('**/api/admin/email-digest', async (route) => {
+    const request = route.request()
+    if (request.method() === 'GET') return json(route, screenAnswer(state))
+    const body = request.postDataJSON() as Record<string, unknown>
+    if (request.method() === 'PUT') {
+      captured.saves.push(body)
+      const order = body.order as string[]
+      const known = new Map(ENTRIES.map((entry) => [entry.key, entry]))
+      state = {
+        ...state,
+        adjusted: true,
+        note: String(body.note ?? ''),
+        entries: order.map((key) => known.get(key) ?? {
+          key, kind: 'film', id: key.split(':')[1], title: 'Le Classique Ajouté', year: 1985, posterUrl: null, detail: null, pick: true,
+        }),
+      }
+      return json(route, screenAnswer(state))
+    }
+    captured.actions.push(body)
+    if (body.action === 'suspend') state = { ...state, status: 'suspended' }
+    if (body.action === 'resume') state = { ...state, status: 'draft' }
+    if (body.action === 'reset') state = proposal()
+    return json(route, screenAnswer(state))
+  })
+  await page.route('**/api/admin/email-digest/preview', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>
+    captured.previews.push(body)
+    const order = (body.order as string[]).join(', ')
+    return json(route, {
+      success: true,
+      empty: false,
+      subject: 'Cette semaine sur LEON : 3 nouveautés',
+      html: `<!DOCTYPE html><html><body><h1>Aperçu simulé</h1><p id="order">${order}</p><p id="note">${String(body.note)}</p></body></html>`,
+    })
+  })
+  await page.route('**/api/admin/email-digest/send-preview', async (route) => {
+    captured.sent.push(route.request().postDataJSON() as Record<string, unknown>)
+    return json(route, { success: true, status: 'sent', message: 'Aperçu envoyé à votre adresse.' })
+  })
+  await page.route('**/api/admin/email-digest/search**', (route) => json(route, {
+    success: true,
+    titles: [{ kind: 'film', id: 'classic', title: 'Le Classique Ajouté', year: 1985, posterUrl: null }],
+  }))
+  // Nothing else of the email features reaches LEON
+  await page.route('**/api/admin/email-test', (route) => route.abort())
+
+  await page.goto('/admin?vue=courriel')
+  if (!page.url().includes('/admin')) {
+    throw new Error('Admin redirected: TEST_ADMIN_EMAIL must be listed in ADMIN_EMAILS of the server')
+  }
+  await expect(page.getByText('Envoi prévu vendredi 11 décembre à 17 h, à 5 personnes.')).toBeVisible({ timeout: 15_000 })
+  return captured
+}
+
+function entries(page: Page) {
+  return page.getByRole('list', { name: 'Nouveautés du résumé, dans l\'ordre' }).getByRole('listitem')
+}
+
+function preview(page: Page) {
+  return page.frameLocator('iframe[title="Aperçu du courriel"]')
+}
+
+test.describe('Ecran Courriel', () => {
+  test('montre l\'etat de la semaine, les nouveautes, A decouvrir et l\'historique', async ({ page }) => {
+    await openEmail(page)
+    await expect(entries(page)).toHaveCount(3)
+    await expect(entries(page).nth(1)).toContainText('Saison 2 : 3 nouveaux épisodes')
+    await expect(page.getByRole('list', { name: 'Titres à découvrir' }).getByRole('listitem')).toHaveCount(3)
+    await expect(page.getByRole('table').getByRole('row', { name: /4 décembre 2026/ })).toContainText('Sans nouveauté')
+    // Nothing to save before a change
+    await expect(page.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
+  })
+
+  test('ajuster au clavier puis enregistrer', async ({ page }) => {
+    const captured = await openEmail(page)
+
+    // Move the series to the top with the keyboard: the focus follows it
+    await page.getByRole('button', { name: 'Monter La Série S' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(entries(page).first()).toContainText('La Série S')
+    await expect(page.getByRole('button', { name: 'Descendre La Série S' })).toBeFocused()
+
+    // Remove a title (it can be put back until saved)
+    await page.getByRole('button', { name: 'Retirer Le Film B' }).click()
+    await expect(page.getByRole('group', { name: 'Titres retirés, pas encore enregistrés' })).toContainText('Le Film B')
+
+    // Add a title of the catalogue
+    await page.getByRole('button', { name: 'Ajouter un titre' }).click()
+    await page.getByLabel('Ajouter un titre du catalogue').fill('classique')
+    await page.getByRole('button', { name: /Le Classique Ajouté/ }).click()
+    await expect(entries(page).last()).toContainText('Ajouté par vous')
+
+    // A word, counted
+    await page.getByLabel(/Affiché en tête du courriel/).fill('Bonne semaine à toutes et à tous !')
+    await expect(page.getByText('34 / 500')).toBeVisible()
+
+    // The preview follows the draft before it is saved
+    await expect(preview(page).locator('#note')).toHaveText('Bonne semaine à toutes et à tous !')
+    await expect(preview(page).locator('#order')).toHaveText('episodes:s, film:a, film:classic')
+
+    await page.getByRole('button', { name: 'Enregistrer' }).click()
+    await expect(page.getByText('Le résumé partira avec vos choix.')).toBeVisible()
+    expect(captured.saves).toEqual([{
+      sendAt: SEND_AT,
+      order: ['episodes:s', 'film:a', 'film:classic'],
+      removed: ['film:b'],
+      added: ['film:classic'],
+      discoveries: POOL.slice(0, 3).map(({ kind, id }) => ({ kind, id })),
+      note: 'Bonne semaine à toutes et à tous !',
+    }])
+    await expect(page.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
+  })
+
+  test('A decouvrir : un autre tirage remplace un titre', async ({ page }) => {
+    const captured = await openEmail(page)
+    await page.getByRole('button', { name: 'Autre tirage à la place de Classique P' }).click()
+    const discoveries = page.getByRole('list', { name: 'Titres à découvrir' }).getByRole('listitem')
+    await expect(discoveries.first()).toContainText('Classique T')
+
+    await page.getByRole('button', { name: 'Enregistrer' }).click()
+    await expect.poll(() => captured.saves.length).toBe(1)
+    expect(captured.saves[0].discoveries).toEqual([
+      { kind: 'film', id: 't' }, { kind: 'film', id: 'q' }, { kind: 'film', id: 'r' },
+    ])
+  })
+
+  test('l\'apercu est isole et part seulement vers l\'administrateur', async ({ page }) => {
+    const captured = await openEmail(page)
+    const frame = page.locator('iframe[title="Aperçu du courriel"]')
+    await expect(frame).toHaveAttribute('sandbox', '')
+    await expect(preview(page).getByRole('heading', { name: 'Aperçu simulé' })).toBeVisible()
+    await expect(page.getByText('Cette semaine sur LEON : 3 nouveautés')).toBeVisible()
+
+    await page.getByRole('button', { name: 'M\'envoyer cet aperçu' }).click()
+    await expect(page.getByText('Aperçu envoyé à votre adresse.')).toBeVisible()
+    // The page never names an address: the server reads it from the session
+    expect(captured.sent).toHaveLength(1)
+    expect(JSON.stringify(captured.sent[0])).not.toContain('@')
+  })
+
+  test('suspendre puis reprendre la semaine', async ({ page }) => {
+    const captured = await openEmail(page)
+    await page.getByRole('button', { name: 'Suspendre cette semaine' }).click()
+    await expect(page.getByText('Suspendu cette semaine.')).toBeVisible()
+    await page.getByRole('button', { name: 'Reprendre' }).click()
+    await expect(page.getByText('Envoi prévu vendredi 11 décembre à 17 h, à 5 personnes.')).toBeVisible()
+    expect(captured.actions).toEqual([{ action: 'suspend', sendAt: SEND_AT }, { action: 'resume', sendAt: SEND_AT }])
+  })
+
+  test('revenir a la proposition de LEON, apres confirmation', async ({ page }) => {
+    const captured = await openEmail(page)
+    await page.getByLabel(/Affiché en tête du courriel/).fill('Un mot')
+    await page.getByRole('button', { name: 'Enregistrer' }).click()
+    await expect(page.getByText('Le résumé partira avec vos choix.')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Revenir à la proposition de LEON' }).click()
+    const confirm = page.getByRole('group', { name: 'Revenir à la proposition de LEON' })
+    await expect(confirm.getByRole('button', { name: 'Annuler' })).toBeFocused()
+    await confirm.getByRole('button', { name: 'Revenir à la proposition', exact: true }).click()
+
+    await expect(page.getByLabel(/Affiché en tête du courriel/)).toHaveValue('')
+    expect(captured.actions).toEqual([{ action: 'reset', sendAt: SEND_AT }])
+  })
+})
+
+test.describe('Ecran Courriel - acces', () => {
+  test('sans connexion, les routes refusent sans rediriger', async ({ playwright }) => {
+    const anonymous = await playwright.request.newContext({ storageState: { cookies: [], origins: [] } })
+    try {
+      const response = await anonymous.get(DIGEST_URL, { maxRedirects: 0, failOnStatusCode: false })
+      expect(response.status()).toBe(401)
+      expect(response.headers().location).toBeUndefined()
+    } finally {
+      await anonymous.dispose()
+    }
+  })
+
+  test('l\'administrateur lit l\'ecran (lecture seule)', async ({ page }) => {
+    await page.goto('/admin')
+    const response = await page.request.get(DIGEST_URL, { failOnStatusCode: false })
+    expect(response.status()).toBe(200)
+    // « missing » until the migration is applied, « ready » afterwards
+    expect(['missing', 'ready']).toContain((await response.json()).setup)
+  })
+
+  test.describe('simple utilisateur', () => {
+    test.use({ storageState: USER_STATE })
+
+    test('l\'ecran le renvoie vers les films', async ({ page }) => {
+      await page.goto('/admin?vue=courriel')
+      await expect(page).toHaveURL(/\/films/, { timeout: 15_000 })
+    })
+
+    test('chaque route lui est refusee', async ({ page }) => {
+      await page.goto('/films')
+      const draft = { sendAt: SEND_AT, order: [], removed: [], added: [], discoveries: [], note: '' }
+      const answers = await Promise.all([
+        page.request.get(DIGEST_URL, { maxRedirects: 0, failOnStatusCode: false }),
+        page.request.put(DIGEST_URL, { data: draft, maxRedirects: 0, failOnStatusCode: false }),
+        page.request.post(DIGEST_URL, { data: { action: 'suspend', sendAt: SEND_AT }, maxRedirects: 0, failOnStatusCode: false }),
+        page.request.post(`${DIGEST_URL}/preview`, { data: draft, maxRedirects: 0, failOnStatusCode: false }),
+        page.request.post(`${DIGEST_URL}/send-preview`, { data: draft, maxRedirects: 0, failOnStatusCode: false }),
+        page.request.get(`${DIGEST_URL}/search?q=film`, { maxRedirects: 0, failOnStatusCode: false }),
+      ])
+      expect(answers.map((response) => response.status())).toEqual([403, 403, 403, 403, 403, 403])
+    })
+  })
+})

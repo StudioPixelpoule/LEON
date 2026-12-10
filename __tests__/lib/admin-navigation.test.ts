@@ -19,12 +19,13 @@ function viewAt(query: string): AdminView {
 }
 
 describe('admin navigation: entries', () => {
-  it('lists the four entries in order', () => {
+  it('lists the five entries in order', () => {
     expect(ADMIN_SECTIONS.map((section) => section.label)).toEqual([
       'Tableau de bord',
       'Médiathèque',
       'Transcodage',
       'Personnes',
+      'Courriel',
     ])
   })
 
@@ -49,13 +50,13 @@ describe('admin navigation: entries', () => {
     expect(views).not.toContain('stats')
   })
 
-  it('reaches every view of the four entries exactly once', () => {
+  it('reaches every view of the five entries exactly once', () => {
     const views = ADMIN_SECTIONS.flatMap((section) => [section.view, ...section.tabs.map((tab) => tab.view)])
       .filter((view): view is AdminView => view !== null)
       .sort()
     // posters, credits, requests and scan are now part of the Médiathèque
     // screen; users and activity of the Personnes screen
-    expect(views).toEqual(['dashboard', 'library', 'people', 'transcode'].sort())
+    expect(views).toEqual(['dashboard', 'email', 'library', 'people', 'transcode'].sort())
   })
 })
 
@@ -66,6 +67,7 @@ describe('admin navigation: address to view', () => {
     ['vue=mediatheque', 'library'],
     ['vue=transcodage', 'transcode'],
     ['vue=personnes', 'people'],
+    ['vue=courriel', 'email'],
   ])('?%s shows %s', (query, view) => {
     expect(viewAt(query)).toBe(view)
   })
