@@ -121,6 +121,25 @@ function yearSuffix(year: number | null): string {
   return year ? ` (${year})` : ''
 }
 
+/**
+ * The preview only (the email that leaves is untouched): a scrollbar always
+ * shown in the frame, so a long email never looks cut where the frame ends,
+ * even where the system hides scrollbars until they are used.
+ */
+const PREVIEW_SCROLLBAR_STYLE = '<style>'
+  + 'html{overflow-y:scroll;}'
+  + '::-webkit-scrollbar{width:12px;}'
+  + '::-webkit-scrollbar-track{background:#1c1d20;}'
+  + '::-webkit-scrollbar-thumb{background:#6b6e73;border:3px solid #1c1d20;border-radius:6px;}'
+  + '@supports not selector(::-webkit-scrollbar){html{scrollbar-color:#6b6e73 #1c1d20;}}'
+  + '</style>'
+
+function withVisibleScrollbar(html: string): string {
+  return html.includes('</head>')
+    ? html.replace('</head>', () => `${PREVIEW_SCROLLBAR_STYLE}</head>`)
+    : `${PREVIEW_SCROLLBAR_STYLE}${html}`
+}
+
 type SearchTarget = { kind: 'entry' } | { kind: 'discovery'; slot: number }
 
 export function EmailScreen() {
@@ -451,74 +470,76 @@ export function EmailScreen() {
                 {draft.entries.map((entry, index) => (
                   <li key={entry.key} className={styles.entry}>
                     <Poster url={entry.posterUrl} />
-                    <div className={styles.entryText}>
-                      <span className={styles.entryTitle}>{entry.title}{yearSuffix(entry.year)}</span>
-                      {entry.detail && <span className={styles.entryDetail}>{entry.detail}</span>}
-                      {entry.pick && <span className={styles.entryDetail}>Ajouté par vous</span>}
-                      {entry.carried && <span className={styles.entryDetail}>{CARRIED_LABEL}</span>}
-                      {entry.key === featuredKey && (
-                        <span className={styles.entryFeatured}>{featuredLabel(currentDraft?.featured === entry.key)}</span>
-                      )}
-                    </div>
-                    <div className={styles.entryActions}>
-                      {entry.wide && (
+                    <div className={styles.entryBody}>
+                      <div className={styles.entryText}>
+                        <EntryTitle title={entry.title} year={entry.year} />
+                        {entry.detail && <span className={styles.entryDetail}>{entry.detail}</span>}
+                        {entry.pick && <span className={styles.entryDetail}>Ajouté par vous</span>}
+                        {entry.carried && <span className={styles.entryDetail}>{CARRIED_LABEL}</span>}
+                        {entry.key === featuredKey && (
+                          <span className={styles.entryFeatured}>{featuredLabel(currentDraft?.featured === entry.key)}</span>
+                        )}
+                      </div>
+                      <div className={styles.entryActions}>
+                        {entry.wide && (
+                          <button
+                            type="button"
+                            className={`${styles.textButton} ${entry.key === featuredKey ? styles.textButtonOn : ''}`}
+                            aria-pressed={entry.key === featuredKey}
+                            aria-label={entry.key === featuredKey && currentDraft?.featured === entry.key
+                              ? `Rendre à LEON le choix du film de la semaine (actuellement ${entry.title})`
+                              : `Mettre ${entry.title} en film de la semaine`}
+                            disabled={frozen || (entry.key === featuredKey && currentDraft?.featured !== entry.key)}
+                            onClick={() => toggleFeatured(entry, currentDraft?.featured === entry.key)}
+                          >
+                            Film de la semaine
+                          </button>
+                        )}
                         <button
                           type="button"
-                          className={`${styles.textButton} ${entry.key === featuredKey ? styles.textButtonOn : ''}`}
-                          aria-pressed={entry.key === featuredKey}
-                          aria-label={entry.key === featuredKey && currentDraft?.featured === entry.key
-                            ? `Rendre à LEON le choix du film de la semaine (actuellement ${entry.title})`
-                            : `Mettre ${entry.title} en film de la semaine`}
-                          disabled={frozen || (entry.key === featuredKey && currentDraft?.featured !== entry.key)}
-                          onClick={() => toggleFeatured(entry, currentDraft?.featured === entry.key)}
+                          id={entryButtonId(entry.key, 'up')}
+                          className={styles.textButton}
+                          aria-label={`Monter ${entry.title}`}
+                          disabled={frozen || index === 0}
+                          onClick={() => moveEntry(index, -1)}
                         >
-                          Film de la semaine
+                          Monter
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        id={entryButtonId(entry.key, 'up')}
-                        className={styles.textButton}
-                        aria-label={`Monter ${entry.title}`}
-                        disabled={frozen || index === 0}
-                        onClick={() => moveEntry(index, -1)}
-                      >
-                        Monter
-                      </button>
-                      <button
-                        type="button"
-                        id={entryButtonId(entry.key, 'down')}
-                        className={styles.textButton}
-                        aria-label={`Descendre ${entry.title}`}
-                        disabled={frozen || index === draft.entries.length - 1}
-                        onClick={() => moveEntry(index, 1)}
-                      >
-                        Descendre
-                      </button>
-                      {!entry.pick && (
+                        <button
+                          type="button"
+                          id={entryButtonId(entry.key, 'down')}
+                          className={styles.textButton}
+                          aria-label={`Descendre ${entry.title}`}
+                          disabled={frozen || index === draft.entries.length - 1}
+                          onClick={() => moveEntry(index, 1)}
+                        >
+                          Descendre
+                        </button>
+                        {!entry.pick && (
+                          <button
+                            type="button"
+                            className={styles.textButton}
+                            aria-label={`Reporter ${entry.title} à vendredi prochain`}
+                            aria-describedby="email-entries-help"
+                            title={POSTPONE_TOOLTIP}
+                            disabled={frozen}
+                            onClick={() => postponeEntry(entry)}
+                          >
+                            Reporter
+                          </button>
+                        )}
                         <button
                           type="button"
                           className={styles.textButton}
-                          aria-label={`Reporter ${entry.title} à vendredi prochain`}
+                          aria-label={`Retirer ${entry.title}`}
                           aria-describedby="email-entries-help"
-                          title={POSTPONE_TOOLTIP}
+                          title={REMOVE_TOOLTIP}
                           disabled={frozen}
-                          onClick={() => postponeEntry(entry)}
+                          onClick={() => removeEntry(entry)}
                         >
-                          Reporter
+                          Retirer
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className={styles.textButton}
-                        aria-label={`Retirer ${entry.title}`}
-                        aria-describedby="email-entries-help"
-                        title={REMOVE_TOOLTIP}
-                        disabled={frozen}
-                        onClick={() => removeEntry(entry)}
-                      >
-                        Retirer
-                      </button>
+                      </div>
                     </div>
                   </li>
                 ))}
@@ -587,29 +608,31 @@ export function EmailScreen() {
               {draft.discoveries.map((discovery, slot) => (
                 <li key={`${slot}-${discovery.kind}-${discovery.id}`} className={styles.entry}>
                   <Poster url={discovery.posterUrl} />
-                  <div className={styles.entryText}>
-                    <span className={styles.entryTitle}>{discovery.title}{yearSuffix(discovery.year)}</span>
-                    {discovery.kind === 'series' && <span className={styles.entryDetail}>Série</span>}
-                  </div>
-                  <div className={styles.entryActions}>
-                    <button
-                      type="button"
-                      className={styles.textButton}
-                      aria-label={`Autre tirage à la place de ${discovery.title}`}
-                      disabled={frozen}
-                      onClick={() => redraw(slot)}
-                    >
-                      Autre tirage
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.textButton}
-                      aria-label={`Choisir un titre à la place de ${discovery.title}`}
-                      disabled={frozen}
-                      onClick={() => setSearchTarget({ kind: 'discovery', slot })}
-                    >
-                      Choisir
-                    </button>
+                  <div className={styles.entryBody}>
+                    <div className={styles.entryText}>
+                      <EntryTitle title={discovery.title} year={discovery.year} />
+                      {discovery.kind === 'series' && <span className={styles.entryDetail}>Série</span>}
+                    </div>
+                    <div className={styles.entryActions}>
+                      <button
+                        type="button"
+                        className={styles.textButton}
+                        aria-label={`Autre tirage à la place de ${discovery.title}`}
+                        disabled={frozen}
+                        onClick={() => redraw(slot)}
+                      >
+                        Autre tirage
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.textButton}
+                        aria-label={`Choisir un titre à la place de ${discovery.title}`}
+                        disabled={frozen}
+                        onClick={() => setSearchTarget({ kind: 'discovery', slot })}
+                      >
+                        Choisir
+                      </button>
+                    </div>
                   </div>
                 </li>
               ))}
@@ -705,12 +728,14 @@ export function EmailScreen() {
           {preview?.kind === 'email' && (
             <>
               <p className={styles.subject}><span className={styles.subjectLabel}>Objet :</span> {preview.subject}</p>
+              <p id="email-preview-scroll" className={styles.note}>Le courriel défile dans le cadre, jusqu&apos;à sa signature.</p>
               {/* An empty sandbox: no script, no form, no navigation out of the frame */}
               <iframe
                 className={styles.previewFrame}
                 title="Aperçu du courriel"
+                aria-describedby="email-preview-scroll"
                 sandbox=""
-                srcDoc={preview.html}
+                srcDoc={withVisibleScrollbar(preview.html)}
               />
             </>
           )}
@@ -752,6 +777,12 @@ export function EmailScreen() {
 
 function entryButtonId(key: string, direction: 'up' | 'down'): string {
   return `email-entry-${key.replace(':', '-')}-${direction}`
+}
+
+/** A title on two lines at most; the whole title stays in the tooltip and for screen readers. */
+function EntryTitle({ title, year }: { title: string; year: number | null }) {
+  const full = `${title}${yearSuffix(year)}`
+  return <span className={styles.entryTitle} title={full}>{full}</span>
 }
 
 function Poster({ url }: { url: string | null }) {
@@ -828,8 +859,8 @@ function TitleSearch({ label, search, onChoose, onClose }: TitleSearchProps) {
                 onClick={() => setMessage(onChoose(title))}
               >
                 <Poster url={title.posterUrl} />
-                <span>
-                  {title.title}{yearSuffix(title.year)}
+                <span className={styles.resultText}>
+                  <EntryTitle title={title.title} year={title.year} />
                   <span className={styles.entryDetail}>{title.kind === 'series' ? 'Série' : 'Film'}</span>
                 </span>
               </button>
