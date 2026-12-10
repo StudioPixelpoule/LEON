@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import Hls from 'hls.js'
 import { X } from 'lucide-react'
 import styles from './SimpleVideoPlayer.module.css'
@@ -257,6 +257,17 @@ export default function SimpleVideoPlayer({
   // Mise à jour du bridge après useNextEpisode
   checkNextEpisodeRef.current = checkNextEpisode
 
+  // Length of the next episode (minutes) for its card, from the episodes list
+  // the player already has
+  const nextEpisodeRuntime = useMemo(() => {
+    if (!nextEpisode || !allSeasons) return undefined
+    for (const season of allSeasons) {
+      const episode = season.episodes.find(ep => ep.id === nextEpisode.id)
+      if (episode) return episode.runtime
+    }
+    return undefined
+  }, [nextEpisode, allSeasons])
+
   // Restaurer la position initiale (UNE SEULE FOIS)
   const hasRestoredPositionRef = useRef(false)
   
@@ -404,7 +415,10 @@ export default function SimpleVideoPlayer({
         seekWarning={seekWarning}
         showNextEpisodeUI={showNextEpisodeUI}
         nextEpisode={nextEpisode}
+        seriesTitle={title}
+        nextEpisodeRuntime={nextEpisodeRuntime}
         nextEpisodeCountdown={nextEpisodeCountdown}
+        controlsVisible={showControls}
         onNextEpisode={onNextEpisode}
         onPlayNextNow={handlePlayNextNow}
         onCancelNextEpisode={handleCancelNextEpisode}

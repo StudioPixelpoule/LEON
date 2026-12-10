@@ -15,6 +15,7 @@
 
 import styles from './SimpleVideoPlayer.module.css'
 import NextEpisodeOverlay from './NextEpisodeOverlay'
+import { NEXT_EPISODE_COUNTDOWN_SECONDS } from './utils/nextEpisodeCard'
 import type { EpisodeInfo, PlayerPreferences } from './types'
 
 interface PlayerOverlaysProps {
@@ -27,7 +28,12 @@ interface PlayerOverlaysProps {
   // Épisode suivant
   showNextEpisodeUI: boolean
   nextEpisode?: EpisodeInfo
+  /** Series name and next episode's length, shown on the next-episode card */
+  seriesTitle?: string
+  nextEpisodeRuntime?: number
   nextEpisodeCountdown: number
+  /** The controls are on screen: the next-episode card moves up above them */
+  controlsVisible: boolean
   onNextEpisode?: (prefs: PlayerPreferences) => void
   onPlayNextNow: () => void
   onCancelNextEpisode: () => void
@@ -40,7 +46,8 @@ interface PlayerOverlaysProps {
 export default function PlayerOverlays({
   isLoading, isSeeking, isRemuxing, isPlaying, error,
   seekWarning,
-  showNextEpisodeUI, nextEpisode, nextEpisodeCountdown,
+  showNextEpisodeUI, nextEpisode, seriesTitle, nextEpisodeRuntime,
+  nextEpisodeCountdown, controlsVisible,
   onNextEpisode, onPlayNextNow, onCancelNextEpisode,
   onPlayPause, onRetry, onClose
 }: PlayerOverlaysProps) {
@@ -95,7 +102,11 @@ export default function PlayerOverlays({
       {showNextEpisodeUI && nextEpisode && onNextEpisode && (
         <NextEpisodeOverlay
           nextEpisode={nextEpisode}
+          seriesTitle={seriesTitle}
+          runtimeMinutes={nextEpisodeRuntime}
           countdown={nextEpisodeCountdown}
+          countdownTotal={NEXT_EPISODE_COUNTDOWN_SECONDS}
+          controlsVisible={controlsVisible}
           onPlayNow={onPlayNextNow}
           onCancel={onCancelNextEpisode}
         />

@@ -56,6 +56,9 @@
   /* Lines and shapes */
   --leon-hairline: 0.5px;
   --leon-radius: 10px;
+  /* A picture laid inside a framed card (the still of the player's
+     next-episode card): 2px less than its 10px frame */
+  --leon-radius-small: 8px;
   --leon-radius-pill: 9999px;
 
   /*
