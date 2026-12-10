@@ -15,6 +15,7 @@ import { existsSync } from 'fs'
 import os from 'os'
 import path from 'path'
 import { NextRequest } from 'next/server'
+import { ActivityTracker } from '@/lib/server-activity'
 
 const CHUNK = 16
 const MARGIN = 1000
@@ -625,5 +626,61 @@ describe('access', () => {
     state.auth = { user: null, error: 'Accès réservé aux administrateurs', status: 403 }
     expect((await call()).status).toBe(403)
     expect(await tree(base)).toEqual([])
+  })
+})
+
+describe('LEON busy for the updates while an upload goes on (MISE-À-JOUR-1)', () => {
+  const THREE_MINUTES = 3 * 60 * 1000
+  let now = 0
+
+  async function busy(): Promise<boolean> {
+    const { GET } = await import('@/app/api/health/route')
+    return ((await (await GET()).json()) as Json).busy as boolean
+  }
+
+  beforeEach(() => {
+    now = 1_000_000
+    // A fresh tracker with a simulated clock, in place of the process one
+    globalThis.__leonActivityTracker = new ActivityTracker(() => now)
+  })
+
+  it('opening, each chunk and the completion make LEON busy for 3 minutes', async () => {
+    const data = content(40)
+    expect(await busy()).toBe(false)
+
+    const id = ((await openUpload(film('Dune.mkv', data.length))).json.upload as Json).id as string
+    expect(await busy()).toBe(true)
+    now += THREE_MINUTES
+    expect(await busy()).toBe(false)
+
+    await putChunk(id, 0, data.subarray(0, CHUNK))
+    now += THREE_MINUTES - 1
+    expect(await busy()).toBe(true)
+    // An upload paused or waiting to be resumed keeps nothing busy
+    now += 1
+    expect(await busy()).toBe(false)
+
+    await sendAll(id, data, CHUNK)
+    now += THREE_MINUTES
+    expect(await busy()).toBe(false)
+    await completeUpload(id)
+    expect(await busy()).toBe(true)
+  })
+
+  it('looking at the upload screen does not make LEON busy', async () => {
+    const id = ((await openUpload(film('Dune.mkv', 40))).json.upload as Json).id as string
+    now += THREE_MINUTES
+    await listUploads()
+    await getUpload(id)
+    await destinations()
+    await askPresent({ files: [{ type: 'film', fileName: 'Dune.mkv' }] })
+    await abortUpload(id)
+    expect(await busy()).toBe(false)
+  })
+
+  it('a refused request does not make LEON busy', async () => {
+    state.auth = { user: null, error: 'Accès réservé aux administrateurs', status: 403 }
+    await openUpload(film('Dune.mkv', 40))
+    expect(await busy()).toBe(false)
   })
 })

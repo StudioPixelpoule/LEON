@@ -1,6 +1,8 @@
 /**
  * Playback activity tracker: busy right after a media is served, idle after
- * the busy window, idle at startup.
+ * the busy window, idle at startup. It is the playback side of the shared
+ * activity tracker: an upload makes LEON busy for the updates, not for the
+ * transcoder.
  */
 
 import { describe, it, expect } from 'vitest'
@@ -9,11 +11,13 @@ import {
   PLAYBACK_BUSY_WINDOW_MS,
   PlaybackActivityTracker,
 } from '@/lib/playback-activity'
+import { ActivityTracker, getActivityTracker } from '@/lib/server-activity'
 
-function createTracker(): { tracker: PlaybackActivityTracker; advance: (ms: number) => void } {
+function createTracker(): { tracker: PlaybackActivityTracker; activity: ActivityTracker; advance: (ms: number) => void } {
   let now = 1_000_000
-  const tracker = new PlaybackActivityTracker(() => now)
-  return { tracker, advance: (ms: number) => { now += ms } }
+  const activity = new ActivityTracker(() => now)
+  const tracker = new PlaybackActivityTracker(activity)
+  return { tracker, activity, advance: (ms: number) => { now += ms } }
 }
 
 describe('PlaybackActivityTracker', () => {
@@ -51,7 +55,21 @@ describe('PlaybackActivityTracker', () => {
     expect(tracker.isBusy()).toBe(true)
   })
 
-  it('shares one tracker per process', () => {
+  it('records into the activity tracker: the health probe sees playback', () => {
+    const { tracker, activity } = createTracker()
+    tracker.markMediaServed()
+    expect(activity.isBusy()).toBe(true)
+  })
+
+  it('ignores uploads: the transcoder keeps running during an upload', () => {
+    const { tracker, activity } = createTracker()
+    activity.record('upload')
+    expect(tracker.isBusy()).toBe(false)
+  })
+
+  it('shares one tracker per process, over the shared activity tracker', () => {
     expect(getPlaybackActivityTracker()).toBe(getPlaybackActivityTracker())
+    getPlaybackActivityTracker().markMediaServed()
+    expect(getActivityTracker().isBusy('playback')).toBe(true)
   })
 })
