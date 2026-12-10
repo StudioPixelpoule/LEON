@@ -23,6 +23,10 @@
  * background keeps the dark cell, on which the title stays readable. Every
  * dark area is also a bgcolor attribute, so a client that forces a light
  * page around the email keeps the letter dark and readable.
+ *
+ * The welcome, the wide picture with its title, the play button and the
+ * paragraphs are exported, unchanged, for the shorter email « Ta demande est
+ * arrivée » (lib/email/request-arrived-email.ts, COURRIELS-3).
  */
 
 import { SITE_URL } from './config'
@@ -114,7 +118,7 @@ export function featureTitleSize(title: string, width: number, min: number, max:
   return Math.max(min, Math.min(max, Math.floor(width / (longest * DISPLAY_CHAR_EM))))
 }
 
-function legendStyle(color: string = COLORS.strong): string {
+export function legendStyle(color: string = COLORS.strong): string {
   return `margin:0;font-family:${FONT};font-size:12px;line-height:16px;font-weight:600;letter-spacing:0.16em;text-transform:uppercase;color:${color};`
 }
 
@@ -133,7 +137,7 @@ function headerRow(date: string): string {
 </td></tr>`
 }
 
-function welcomeRows(greeting: string, intro: string): string {
+export function welcomeRows(greeting: string, intro: string): string {
   return `<tr><td class="pad welcome" style="padding:56px 40px 0;">
 <h1 style="margin:0;font-family:${FONT};font-size:26px;line-height:34px;font-weight:500;color:${COLORS.strong};">${escapeHtml(greeting)}</h1>
 <p style="margin:12px 0 0;font-family:${FONT};font-size:16px;line-height:26px;color:${COLORS.text};">${escapeHtml(intro)}</p>
@@ -145,7 +149,7 @@ function triangle(): string {
   return `<span style="display:inline-block;width:0;height:0;border-top:6px solid transparent;border-bottom:6px solid transparent;border-left:10px solid ${COLORS.rust};vertical-align:-1px;margin-right:10px;font-size:0;line-height:0;"></span>`
 }
 
-function playButton(button: { label: string; href: string }): string {
+export function playButton(button: { label: string; href: string }): string {
   const href = escapeHtml(button.href)
   const label = escapeHtml(button.label)
   return `<!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${href}" style="height:46px;v-text-anchor:middle;width:230px;" arcsize="50%" strokecolor="${COLORS.buttonOutline}" fillcolor="${COLORS.strong}"><w:anchorlock/><center style="color:${COLORS.page};font-family:Arial,sans-serif;font-size:15px;font-weight:bold;"><span style="color:${COLORS.rust};">&#9654;</span>&nbsp;&nbsp;${label}</center></v:roundrect><![endif]-->
@@ -154,7 +158,7 @@ function playButton(button: { label: string; href: string }): string {
 </td></tr></table><!--<![endif]-->`
 }
 
-function featureRows(feature: FeatureBlock): string {
+export function featureRows(feature: FeatureBlock): string {
   const href = escapeHtml(feature.href)
   const image = escapeHtml(feature.imageUrl)
   const title = escapeHtml(feature.title.toLocaleUpperCase('fr-FR'))
@@ -196,7 +200,7 @@ ${playButton(feature.button)}
 }
 
 /** The phone size of the film's title, computed for this title. */
-function featurePhoneCss(feature: FeatureBlock | null): string {
+export function featurePhoneCss(feature: FeatureBlock | null): string {
   if (!feature) return ''
   const size = featureTitleSize(feature.title, PHONE_CONTENT_WIDTH, 22, 32)
   return `  .feature-title { font-size: ${size}px !important; line-height: ${Math.round(size * 1.1)}px !important; }`
@@ -221,7 +225,7 @@ ${legend(text)}
 </td></tr>`
 }
 
-function paragraphRow(text: string, top: number, color: string = COLORS.text, size: number = 15): string {
+export function paragraphRow(text: string, top: number, color: string = COLORS.text, size: number = 15): string {
   return `<tr><td class="pad" style="padding:${top}px 40px 0;">
 <p style="margin:0;font-family:${FONT};font-size:${size}px;line-height:${Math.round(size * 1.6)}px;color:${color};">${escapeHtml(text)}</p>
 </td></tr>`

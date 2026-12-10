@@ -10,6 +10,10 @@
  * - pending requests: the most recent first (same order as the route and as
  *   the list of the Médiathèque);
  * - processed requests (added or refused): the 20 most recently decided.
+ * - an added request also says whether the person was told by the email
+ *   « Ta demande est arrivée » (COURRIELS-3), and when, or why not; nothing
+ *   is said before the migration of COURRIELS-3 (the route gives no
+ *   notify_status then).
  */
 
 import { formatCount } from '@/lib/admin-overview-text'
@@ -31,6 +35,21 @@ export interface MediaRequestAnswer {
   status: RequestStatus
   created_at: string
   updated_at: string | null
+  /** COURRIELS-3, absent before its migration */
+  notify_status?: NotifyStatus | null
+  notify_reason?: string | null
+  notified_at?: string | null
+}
+
+/** The email « Ta demande est arrivée » of a request (COURRIELS-3). */
+export type NotifyStatus = 'sending' | 'sent' | 'refused' | 'skipped'
+
+export interface RequestNotification {
+  /** null: not sent yet */
+  status: NotifyStatus | null
+  reason: string | null
+  /** When it was sent */
+  at: string | null
 }
 
 export interface RequestRow {
@@ -43,6 +62,10 @@ export interface RequestRow {
   requestedAt: string
   /** Last change of status (the decision, for a processed request) */
   decidedAt: string | null
+  /** The email of COURRIELS-3; undefined before its migration */
+  notification?: RequestNotification
+  /** A free message, not a title of TMDB: it never gets the email */
+  freeMessage?: boolean
 }
 
 /** Processed requests shown under "Voir les demandes traitées" */
@@ -55,9 +78,26 @@ export const REQUESTS_TITLE = 'Demandes'
 const UNKNOWN_PERSON = 'Inconnu'
 
 const STATUSES: readonly RequestStatus[] = ['pending', 'added', 'rejected']
+const NOTIFY_STATUSES: readonly NotifyStatus[] = ['sending', 'sent', 'refused', 'skipped']
+
+/** The email part of an answer; undefined when the route does not give it (migration not applied). */
+function notificationOf(answer: MediaRequestAnswer): RequestNotification | undefined {
+  if (!('notify_status' in answer)) return undefined
+  const status = NOTIFY_STATUSES.find((value) => value === answer.notify_status) ?? null
+  return { status, reason: answer.notify_reason ?? null, at: answer.notified_at ?? null }
+}
 
 function isStatus(value: unknown): value is RequestStatus {
   return typeof value === 'string' && (STATUSES as readonly string[]).includes(value)
+}
+
+/** The email fields of a row, only those that are known (rows stay as they were before COURRIELS-3). */
+function withNotification(answer: MediaRequestAnswer): Pick<RequestRow, 'notification' | 'freeMessage'> {
+  const notification = notificationOf(answer)
+  return {
+    ...(notification ? { notification } : {}),
+    ...(answer.tmdb_id === null ? { freeMessage: true } : {}),
+  }
 }
 
 /** Requests to show: test accounts left out, unreadable lines dropped */
@@ -72,6 +112,7 @@ export function toRequestRows(answers: MediaRequestAnswer[]): RequestRow[] {
       status: answer.status,
       requestedAt: answer.created_at,
       decidedAt: answer.updated_at ?? null,
+      ...withNotification(answer),
     }))
 }
 
@@ -139,9 +180,53 @@ export function processedStatus(row: Pick<RequestRow, 'status' | 'decidedAt' | '
   return day ? `${label} ${day}` : label
 }
 
+const SKIP_LABELS: Record<string, string> = {
+  before_launch: 'Ajoutée avant les courriels, pas prévenue',
+  no_account: 'Pas prévenue : compte supprimé',
+  not_confirmed: 'Pas prévenue : compte non confirmé',
+  banned: 'Pas prévenue : compte suspendu',
+  test_account: 'Pas prévenue : compte de test',
+  no_address: 'Pas prévenue : compte sans adresse',
+  free_message: 'Pas prévenue : message libre, sans titre précis',
+  duplicate: 'Pas prévenue de nouveau : même titre déjà annoncé',
+}
+
+/**
+ * Whether the person was told that their request arrived (COURRIELS-3):
+ * « Prévenue le 7 décembre », « Pas prévenue : compte supprimé »… null for a
+ * request that is not added, or before the migration.
+ */
+export function notificationStatus(
+  row: Pick<RequestRow, 'status' | 'notification' | 'freeMessage'>,
+  now: number,
+  timeZone?: string
+): string | null {
+  const notification = row.notification
+  if (row.status !== 'added' || !notification) return null
+  switch (notification.status) {
+    case 'sent': {
+      const day = onDay(notification.at, now, timeZone)
+      return day ? `Prévenue ${day}` : 'Prévenue'
+    }
+    case 'sending':
+      return 'Courriel en cours d’envoi'
+    case 'refused':
+      return notification.reason === 'interrupted' ? 'Pas prévenue : envoi interrompu' : 'Pas prévenue : refus de Resend'
+    case 'skipped':
+      return SKIP_LABELS[notification.reason ?? ''] ?? 'Pas prévenue'
+    default:
+      return row.freeMessage ? SKIP_LABELS.free_message : 'Courriel prévu dans les prochaines minutes'
+  }
+}
+
 /** ", par Lionel · Refusé le 3 novembre" (what follows the title on a processed line) */
-export function processedDetails(row: Pick<RequestRow, 'person' | 'status' | 'decidedAt' | 'requestedAt'>, now: number, timeZone?: string): string {
-  return `, par ${personName(row.person)} · ${processedStatus(row, now, timeZone)}`
+export function processedDetails(
+  row: Pick<RequestRow, 'person' | 'status' | 'decidedAt' | 'requestedAt' | 'notification' | 'freeMessage'>,
+  now: number,
+  timeZone?: string
+): string {
+  const told = notificationStatus(row, now, timeZone)
+  return `, par ${personName(row.person)} · ${processedStatus(row, now, timeZone)}${told ? ` · ${told}` : ''}`
 }
 
 export function refuseQuestion(row: Pick<RequestRow, 'title' | 'year' | 'person'>): string {
@@ -151,8 +236,13 @@ export function refuseQuestion(row: Pick<RequestRow, 'title' | 'year' | 'person'
 export const REFUSE_DETAIL =
   'Elle passera dans les demandes traitées, où elle peut être remise en attente. La personne n’est pas prévenue.'
 
-export function addedNote(row: Pick<RequestRow, 'title' | 'year'>): string {
-  return `${requestTitle(row)} est marqué comme ajouté.`
+/** Said after « Marquer comme ajouté » when the email will follow (COURRIELS-3). */
+export const EMAIL_WILL_FOLLOW = 'La personne sera prévenue par courriel dans quelques minutes.'
+
+export function addedNote(row: Pick<RequestRow, 'title' | 'year'> & Partial<Pick<RequestRow, 'notification' | 'freeMessage'>>): string {
+  const note = `${requestTitle(row)} est marqué comme ajouté.`
+  const willFollow = row.notification && row.notification.status === null && !row.freeMessage
+  return willFollow ? `${note} ${EMAIL_WILL_FOLLOW}` : note
 }
 
 export function refusedNote(row: Pick<RequestRow, 'title' | 'year'>): string {

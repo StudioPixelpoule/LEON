@@ -5,8 +5,8 @@
  * asking: the watch of the media folders (and the imports, clean-ups,
  * consistency checks and TMDB enrichments it runs), the conversion service
  * (clean-up at start-up, synchronisation of is_transcoded and filling of
- * available_at every 5 minutes, automatic resume of the queue) and the
- * Friday digest timer.
+ * available_at every 5 minutes, automatic resume of the queue), the
+ * Friday digest timer and the check of film requests (COURRIELS-3).
  *
  * It starts only where LEON_BACKGROUND_JOBS is « on »: the Docker image sets
  * it, so only LEON on the NAS works in the background. Any other server
