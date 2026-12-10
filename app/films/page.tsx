@@ -1,5 +1,9 @@
 /**
  * Page Films - Catalogue complet des films
+ *
+ * /films?fiche=<id> opens that film's sheet over the catalogue once it has
+ * loaded (links of LEON's emails, COURRIELS-2a); closing the sheet takes the
+ * parameter out of the address.
  */
 
 'use client'
@@ -20,6 +24,10 @@ import { groupMoviesByCategories, selectTopCategories } from '@/lib/genreClassif
 import { normalizeString, similarity } from '@/components/SmartSearch/searchUtils'
 import styles from './films.module.css'
 import { sessionFetch } from '@/lib/session-client'
+import { useLinkedSheet } from '@/lib/hooks/useLinkedSheet'
+import SheetNotice from '@/components/SheetNotice/SheetNotice'
+
+const movieId = (movie: GroupedMedia): string => movie.id
 
 export default function FilmsPage() {
   const [movies, setMovies] = useState<GroupedMedia[]>([])
@@ -32,6 +40,18 @@ export default function FilmsPage() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [searchQuery, setSearchQuery] = useState('')
   const [filteredMovies, setFilteredMovies] = useState<GroupedMedia[]>([])
+
+  // The sheet named by the address (/films?fiche=<id>), once the films are there
+  const openLinkedMovie = useCallback((movie: GroupedMedia) => {
+    setAutoPlay(false)
+    setSelectedMovie(movie)
+  }, [])
+  const linkedSheet = useLinkedSheet({
+    ready: !loading && movies.length > 0,
+    items: movies,
+    idOf: movieId,
+    open: openLinkedMovie,
+  })
   
   const loadMovies = useCallback(async (silent = false) => {
     try {
@@ -385,6 +405,7 @@ export default function FilmsPage() {
           movie={selectedMovie}
           onClose={() => {
             setSelectedMovie(null)
+            linkedSheet.clearSheetParam()
             setAutoPlay(false) // Réinitialiser l'autoplay
             setRefreshKey(k => k + 1) // 🔄 Rafraîchir le carrousel "Continuer le visionnage"
           }}
@@ -392,6 +413,7 @@ export default function FilmsPage() {
           autoPlay={autoPlay} // Passer l'état autoPlay à la modale
         />
       )}
+      <SheetNotice visible={linkedSheet.unavailable} onDismiss={linkedSheet.dismissNotice} />
       </main>
     </>
   )

@@ -1,6 +1,10 @@
 /**
  * Page Séries - Catalogue complet des séries TV
  * Même layout que la page Films avec rangées scrollables
+ *
+ * /series?fiche=<id> opens that series' sheet over the catalogue once it has
+ * loaded (links of LEON's emails, COURRIELS-2a); closing the sheet takes the
+ * parameter out of the address.
  */
 
 'use client'
@@ -17,6 +21,8 @@ import { normalizeString, similarity } from '@/components/SmartSearch/searchUtil
 import { extractYoutubeId } from '@/lib/youtube'
 import styles from './series.module.css'
 import { sessionFetch } from '@/lib/session-client'
+import { useLinkedSheet } from '@/lib/hooks/useLinkedSheet'
+import SheetNotice from '@/components/SheetNotice/SheetNotice'
 
 interface SeriesData {
   id: string
@@ -33,6 +39,8 @@ interface SeriesData {
   trailer_url?: string | null
 }
 
+const seriesId = (serie: SeriesData): string => serie.id
+
 export default function SeriesPage() {
   const [series, setSeries] = useState<SeriesData[]>([])
   const [loading, setLoading] = useState(true)
@@ -44,6 +52,18 @@ export default function SeriesPage() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [searchQuery, setSearchQuery] = useState('')
   const [filteredSeries, setFilteredSeries] = useState<SeriesData[]>([])
+
+  // The sheet named by the address (/series?fiche=<id>), once the series are there
+  const openLinkedSeries = useCallback((serie: SeriesData) => {
+    setResumeEpisode(null)
+    setSelectedSeries(serie)
+  }, [])
+  const linkedSheet = useLinkedSheet({
+    ready: !loading && series.length > 0,
+    items: series,
+    idOf: seriesId,
+    open: openLinkedSeries,
+  })
   
   const loadSeries = useCallback(async (silent = false) => {
     try {
@@ -483,11 +503,13 @@ export default function SeriesPage() {
             autoPlayEpisode={resumeEpisode ?? undefined}
             onClose={() => {
               setSelectedSeries(null)
+              linkedSheet.clearSheetParam()
               setResumeEpisode(null)
               setRefreshKey(k => k + 1) // Rafraîchir le carrousel
             }}
           />
         )}
+        <SheetNotice visible={linkedSheet.unavailable} onDismiss={linkedSheet.dismissNotice} />
       </main>
     </>
   )

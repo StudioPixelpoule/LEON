@@ -1,0 +1,63 @@
+/*
+ * Message of an unavailable linked title: a small card at the bottom centre,
+ * in the sheet's colours (surface, 0.5px rule, 10px radius, Geist), above the
+ * rows and under any sheet. Literal values first for TV browsers that do not
+ * read CSS variables (same rule as styles/globals.css).
+ */
+
+.region {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 24px;
+  z-index: 900;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+.notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  padding: 10px 10px 10px 16px;
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  border: var(--leon-hairline) solid var(--leon-rule-strong);
+  border-radius: 10px;
+  border-radius: var(--leon-radius);
+  background: #0f1011;
+  background: var(--leon-surface);
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 14px;
+  line-height: 20px;
+  pointer-events: auto;
+}
+
+.close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: #8a8f98;
+  color: var(--leon-text);
+  cursor: pointer;
+}
+
+.close:hover {
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+}
+
+.close:focus-visible {
+  outline: 2px solid #f7f8f8;
+  outline-offset: 2px;
+}
