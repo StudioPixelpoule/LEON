@@ -3,16 +3,17 @@
  * a light check once a minute (one read of one row most of the time), no
  * new dependency. Each check runs lib/email/edition-send.ts runDigestTick().
  *
- * - It runs only where EMAIL_DIGEST_SCHEDULER is « on »: the Docker image
- *   sets it, so only LEON on the NAS sends the digest. A server started on a
- *   computer, or for the end-to-end tests, never does (they read the same
- *   database).
+ * - It runs only where LEON_BACKGROUND_JOBS and EMAIL_DIGEST_SCHEDULER are
+ *   both « on »: the Docker image sets them, so only LEON on the NAS sends
+ *   the digest. A server started on a computer, or for the end-to-end tests,
+ *   never does (they read the same database).
  * - Two checks never overlap in one process; the lock in the database
  *   protects against a second process.
  * - While the tables of the digest do not exist (migration not applied), it
  *   does nothing and says so once in the logs.
  */
 
+import { BACKGROUND_JOBS_ENV, backgroundJobsEnabled } from '@/lib/background-jobs'
 import { getActivityTracker } from '@/lib/server-activity'
 import { loadCatalogueSnapshot } from './digest-data'
 import { ensureEmailPreferences } from './preferences'
@@ -79,10 +80,13 @@ export async function checkDigestOnce(deps: DigestSendDeps = realDeps()): Promis
   }
 }
 
-/** Start the timer once per process, where it is switched on. */
+/**
+ * Start the timer once per process, where it is switched on: it needs both
+ * the switch of all background work (SÉCURITÉ-TESTS) and its own.
+ */
 export function startDigestScheduler(): void {
-  if (process.env[SCHEDULER_ENV] !== 'on') {
-    console.log(`[EMAIL] digest timer off (${SCHEDULER_ENV} is not "on")`)
+  if (!backgroundJobsEnabled() || process.env[SCHEDULER_ENV] !== 'on') {
+    console.log(`[EMAIL] digest timer off (${BACKGROUND_JOBS_ENV} and ${SCHEDULER_ENV} must both be "on")`)
     return
   }
   if (globalThis.__leonDigestTimer) return

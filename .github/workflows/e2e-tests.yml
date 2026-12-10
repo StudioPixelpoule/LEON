@@ -106,6 +106,14 @@ jobs:
       - name: Build LEON
         run: npx next build
 
+      # SÉCURITÉ-TESTS: the test server reads and writes the production database,
+      # so it must start with its background work off. The script starts the
+      # build with the same command and settings as Playwright's server, and
+      # stops the run before any test if its log does not say
+      # « Background jobs inactive ».
+      - name: Check the test server starts without background jobs
+        run: bash scripts/check-no-background-jobs.sh 3001
+
       # The 'player' project needs real media files on the NAS: it does not run here.
       #
       # Same projects and same tests as a single run asking for setup, auth, api,

@@ -78,10 +78,39 @@ describe('the timer', () => {
   })
 
   it('stays off unless EMAIL_DIGEST_SCHEDULER is « on » (only the Docker image sets it)', () => {
+    vi.stubEnv('LEON_BACKGROUND_JOBS', 'on')
     vi.stubEnv('EMAIL_DIGEST_SCHEDULER', '')
     const setIntervalSpy = vi.spyOn(globalThis, 'setInterval')
     startDigestScheduler()
     expect(setIntervalSpy).not.toHaveBeenCalled()
     expect(logs.join('\n')).toContain('digest timer off')
+  })
+
+  // SÉCURITÉ-TESTS: the timer is background work, it needs both switches
+  describe('with the switch of all background work', () => {
+    afterEach(() => {
+      if (globalThis.__leonDigestTimer) clearInterval(globalThis.__leonDigestTimer)
+      globalThis.__leonDigestTimer = undefined
+      vi.useRealTimers()
+    })
+
+    it('stays off by default, even with EMAIL_DIGEST_SCHEDULER « on »', () => {
+      vi.stubEnv('LEON_BACKGROUND_JOBS', undefined)
+      vi.stubEnv('EMAIL_DIGEST_SCHEDULER', 'on')
+      const setIntervalSpy = vi.spyOn(globalThis, 'setInterval')
+      startDigestScheduler()
+      expect(setIntervalSpy).not.toHaveBeenCalled()
+      expect(logs.join('\n')).toContain('digest timer off (LEON_BACKGROUND_JOBS and EMAIL_DIGEST_SCHEDULER must both be "on")')
+    })
+
+    it('starts with both switches « on » (the Docker image)', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearInterval'] })
+      vi.stubEnv('LEON_BACKGROUND_JOBS', 'on')
+      vi.stubEnv('EMAIL_DIGEST_SCHEDULER', 'on')
+      startDigestScheduler()
+      expect(globalThis.__leonDigestTimer).toBeDefined()
+      expect(vi.getTimerCount()).toBe(2)
+      expect(logs.join('\n')).toContain('digest timer on')
+    })
   })
 })
