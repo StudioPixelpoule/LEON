@@ -10,13 +10,16 @@
  */
 
 import { NextResponse } from 'next/server'
+import type { PostgrestError } from '@supabase/supabase-js'
 import { requireAuth, authErrorResponse, isAdminUser } from '@/lib/api-auth'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
-import { supabase } from '@/lib/supabase'
+import { supabase, type Media } from '@/lib/supabase'
 import { getLastInvalidation } from '@/lib/cache-invalidation'
 import { catalogResponse, computeCatalogEtag, createEtagMemo } from '@/lib/http/catalog-etag'
+import { compareLatestAvailableFirst, PLAYABLE_COLUMN, PLAYABLE_VALUE } from '@/lib/availability'
+import { withAvailabilityColumn } from '@/lib/availability-store'
 import {
   toCatalogCast,
   toCatalogDirector,
@@ -46,6 +49,8 @@ export interface GroupedMedia {
   subtitles: any | null
   quality: string | null
   created_at: string | null
+  /** When the film became watchable (DISPONIBLE-1); absent until the migration is applied */
+  available_at?: string | null
   trailer_url: string | null
   // Champs optionnels pour la compatibilité avec les séries
   type?: 'movie' | 'tv'
@@ -54,6 +59,13 @@ export interface GroupedMedia {
   season_count?: number | null
   episode_count?: number | null
 }
+
+/** Columns the list reads; available_at is added once the database has it (DISPONIBLE-1). */
+const MOVIE_COLUMNS = 'id, title, original_title, year, poster_url, backdrop_url, overview, rating, tmdb_id, release_date, genres, pcloud_fileid, duration, formatted_runtime, movie_cast, director, subtitles, quality, created_at, trailer_url'
+
+type MovieRow = Pick<Media, 'id' | 'title' | 'original_title' | 'year' | 'poster_url' | 'backdrop_url' | 'overview'
+  | 'rating' | 'tmdb_id' | 'release_date' | 'genres' | 'pcloud_fileid' | 'duration' | 'formatted_runtime'
+  | 'movie_cast' | 'director' | 'subtitles' | 'quality' | 'created_at' | 'trailer_url'> & { available_at?: string | null }
 
 // Cache en mémoire côté serveur (5 minutes)
 let cachedMovies: GroupedMedia[] | null = null
@@ -121,27 +133,32 @@ export async function GET(request: Request) {
     
     // Requête optimisée : seulement les colonnes nécessaires pour l'affichage
     // Filtre is_transcoded : n'affiche que les médias transcodés (sauf si all=true pour l'admin)
-    const query = supabase
-      .from('media')
-      .select('id, title, original_title, year, poster_url, backdrop_url, overview, rating, tmdb_id, release_date, genres, pcloud_fileid, duration, formatted_runtime, movie_cast, director, subtitles, quality, created_at, trailer_url')
+    // « recent » means latest available first (DISPONIBLE-1), arrival as a tie-break,
+    // and arrival alone while the database has no available_at yet.
+    const { result: { data: movies, error }, withAvailability } = await withAvailabilityColumn((withColumn) => {
+      const query = supabase
+        .from('media')
+        .select(withColumn ? `${MOVIE_COLUMNS}, available_at` : MOVIE_COLUMNS)
 
-    if (!allMedia) {
-      query.eq('is_transcoded', true)
-    }
-    
-    if (sortBy === 'recent') {
-      query.order('created_at', { ascending: false })
-    } else if (sortBy === 'rating') {
-      query.order('rating', { ascending: false, nullsFirst: false })
-    } else if (sortBy === 'title') {
-      query.order('title', { ascending: true })
-    }
-    
-    if (limit > 0) {
-      query.limit(limit)
-    }
-    
-    const { data: movies, error } = await query
+      if (!allMedia) {
+        query.eq(PLAYABLE_COLUMN, PLAYABLE_VALUE)
+      }
+
+      if (sortBy === 'recent') {
+        if (withColumn) query.order('available_at', { ascending: false, nullsFirst: false })
+        query.order('created_at', { ascending: false })
+      } else if (sortBy === 'rating') {
+        query.order('rating', { ascending: false, nullsFirst: false })
+      } else if (sortBy === 'title') {
+        query.order('title', { ascending: true })
+      }
+
+      if (limit > 0) {
+        query.limit(limit)
+      }
+
+      return query as unknown as PromiseLike<{ data: MovieRow[] | null; error: PostgrestError | null }>
+    })
     
     if (error) {
       console.error('[API] Erreur récupération films:', error)
@@ -171,18 +188,19 @@ export async function GET(request: Request) {
       subtitles: movie.subtitles,
       quality: movie.quality,
       created_at: movie.created_at,
+      ...(withAvailability ? { available_at: movie.available_at ?? null } : {}),
       trailer_url: movie.trailer_url,
     })) || []
+
+    // The database cannot order by « available_at, else created_at »: the
+    // final order is the shared rule, so that memory and database agree
+    if (sortBy === 'recent') results.sort(compareLatestAvailableFirst)
     
-    // Mettre à jour le cache (trié par date récente par défaut) : seulement avec
+    // Mettre à jour le cache (derniers disponibles d'abord, par défaut) : seulement avec
     // la liste complète des films visibles. Une liste tronquée (limit) ou incluant
     // les films non convertis (all) servirait sinon de catalogue aux visites suivantes.
     if (!allMedia && limit <= 0) {
-      cachedMovies = [...results].sort((a, b) => {
-        const dateA = new Date(a.created_at || 0).getTime()
-        const dateB = new Date(b.created_at || 0).getTime()
-        return dateB - dateA
-      })
+      cachedMovies = [...results].sort(compareLatestAvailableFirst)
       cacheTimestamp = now
     }
     

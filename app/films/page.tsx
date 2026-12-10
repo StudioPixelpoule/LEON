@@ -25,6 +25,7 @@ import { normalizeString, similarity } from '@/components/SmartSearch/searchUtil
 import styles from './films.module.css'
 import { sessionFetch } from '@/lib/session-client'
 import { useLinkedSheet } from '@/lib/hooks/useLinkedSheet'
+import { sortLatestAvailableFirst } from '@/lib/availability'
 import SheetNotice from '@/components/SheetNotice/SheetNotice'
 
 const movieId = (movie: GroupedMedia): string => movie.id
@@ -70,13 +71,8 @@ export default function FilmsPage() {
       setMovies(movieList)
       
       if (!silent) {
-        const recentWithBackdrop = movieList
-          .filter(m => m.backdrop_url)
-          .sort((a, b) => {
-            const dateA = new Date(a.created_at || 0).getTime()
-            const dateB = new Date(b.created_at || 0).getTime()
-            return dateB - dateA
-          })
+        // Featured at random among the 10 latest available films with a wide picture
+        const recentWithBackdrop = sortLatestAvailableFirst(movieList.filter(m => m.backdrop_url))
           .slice(0, 10)
         
         if (recentWithBackdrop.length > 0) {
@@ -242,12 +238,10 @@ export default function FilmsPage() {
     [movies]
   )
   
-  // Films VRAIMENT récemment ajoutés dans LEON (par created_at)
-  // Tri par date de création décroissante (les plus récents d'abord)
+  // « Derniers ajouts »: the latest films to become watchable first (DISPONIBLE-1),
+  // by arrival (created_at) while their availability time is unknown
   const recentMovies = useMemo(() => 
-    [...validMovies]
-      .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
-      .slice(0, 30),
+    sortLatestAvailableFirst(validMovies).slice(0, 30),
     [validMovies]
   )
   

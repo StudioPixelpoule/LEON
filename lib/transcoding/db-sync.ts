@@ -1,11 +1,17 @@
 /**
  * Synchronisation du statut is_transcoded en BDD (Supabase)
  * Marque les médias comme transcodés après encodage FFmpeg
+ *
+ * Since DISPONIBLE-1, a title that becomes watchable here also gets the time
+ * it became watchable (available_at, lib/availability-store.ts), and a title
+ * whose converted folder is removed stops being watchable.
  */
 
 import path from 'path'
 import { findCompletedTranscodedDir } from './media-scanner'
 import { invalidateMediaCaches } from '../cache-invalidation'
+import { recordBecameAvailable, recordNoLongerAvailable } from '../availability-store'
+import type { AvailabilityTable } from '../availability'
 
 /**
  * Marquer un média comme transcodé en BDD
@@ -14,6 +20,12 @@ import { invalidateMediaCaches } from '../cache-invalidation'
 export async function markAsTranscoded(filepath: string): Promise<boolean> {
   const filename = path.basename(filepath)
   let success = false
+  // Rows made watchable, whichever strategy found them (DISPONIBLE-1)
+  let table: AvailabilityTable = 'media'
+  const markedIds: string[] = []
+  const keep = (rows: Array<{ id: string }> | null | undefined) => {
+    for (const row of rows ?? []) markedIds.push(row.id)
+  }
 
   try {
     const { supabase } = await import('../supabase')
@@ -21,6 +33,7 @@ export async function markAsTranscoded(filepath: string): Promise<boolean> {
     const isSeries = filepath.includes('/series/')
 
     if (isSeries) {
+      table = 'episodes'
       // Épisode de série
       const { data, error } = await supabase
         .from('episodes')
@@ -32,6 +45,7 @@ export async function markAsTranscoded(filepath: string): Promise<boolean> {
         console.error(`[TRANSCODE] ❌ markAsTranscoded épisode ERREUR ${filename}:`, error.message)
       } else if (data && data.length > 0) {
         console.log(`[TRANSCODE] ✅ Épisode S${data[0].season_number}E${data[0].episode_number} → is_transcoded=true → VISIBLE`)
+        keep(data)
         success = true
       } else {
         console.warn(`[TRANSCODE] ⚠️ Aucun épisode trouvé par filepath exact: ${filepath}`)
@@ -49,6 +63,7 @@ export async function markAsTranscoded(filepath: string): Promise<boolean> {
 
           if (fallbackData && fallbackData.length > 0) {
             console.log(`[TRANSCODE] ✅ Épisode (fallback S00E00) → is_transcoded=true → VISIBLE`)
+            keep(fallbackData)
             success = true
           }
         }
@@ -66,6 +81,7 @@ export async function markAsTranscoded(filepath: string): Promise<boolean> {
 
             if (fallbackData && fallbackData.length > 0) {
               console.log(`[TRANSCODE] ✅ Épisode (fallback E00) → is_transcoded=true → VISIBLE`)
+              keep(fallbackData)
               success = true
             }
           }
@@ -82,6 +98,7 @@ export async function markAsTranscoded(filepath: string): Promise<boolean> {
 
           if (fallbackData && fallbackData.length > 0) {
             console.log(`[TRANSCODE] ✅ Épisode (fallback basename) S${fallbackData[0].season_number}E${fallbackData[0].episode_number} → is_transcoded=true → VISIBLE`)
+            keep(fallbackData)
             success = true
           } else {
             console.error(`[TRANSCODE] ❌ IMPOSSIBLE marquer épisode comme transcodé: ${filename} — RESTERA INVISIBLE`)
@@ -100,6 +117,7 @@ export async function markAsTranscoded(filepath: string): Promise<boolean> {
         console.error(`[TRANSCODE] ❌ markAsTranscoded film ERREUR ${filename}:`, error.message)
       } else if (data && data.length > 0) {
         console.log(`[TRANSCODE] ✅ Film "${data[0].title}" → is_transcoded=true → VISIBLE`)
+        keep(data)
         success = true
       } else {
         console.warn(`[TRANSCODE] ⚠️ Aucun film trouvé par pcloud_fileid exact: ${filepath}`)
@@ -111,6 +129,7 @@ export async function markAsTranscoded(filepath: string): Promise<boolean> {
 
         if (fallbackData && fallbackData.length > 0) {
           console.log(`[TRANSCODE] ✅ Film "${fallbackData[0].title}" (fallback filename) → is_transcoded=true → VISIBLE`)
+          keep(fallbackData)
           success = true
         } else {
           console.error(`[TRANSCODE] ❌ IMPOSSIBLE marquer film comme transcodé: ${filename} (pcloud_fileid: ${filepath}) — RESTERA INVISIBLE`)
@@ -123,6 +142,8 @@ export async function markAsTranscoded(filepath: string): Promise<boolean> {
   }
 
   if (success) {
+    // Watchable from now on; a reconversion keeps the time it already had
+    await recordBecameAvailable(table, { ids: markedIds })
     // The catalog routes cache their lists in memory: make the new film or episode visible now
     invalidateMediaCaches()
   } else {
@@ -189,6 +210,10 @@ export async function syncTranscodedStatus(): Promise<number> {
     }
 
     // === Phase 2 : Disk check (médias récents) ===
+    // A finished folder found here makes the title watchable now (DISPONIBLE-1).
+    // The legacy fix above does not: those titles predate February 2026, and
+    // the filling at start-up gives them their time from the disk.
+    const madeAvailable: Record<AvailabilityTable, string[]> = { media: [], episodes: [] }
     const { data: untranscodedMedia } = await supabase
       .from('media')
       .select('id, title, pcloud_fileid')
@@ -203,6 +228,7 @@ export async function syncTranscodedStatus(): Promise<number> {
             .update({ is_transcoded: true })
             .eq('id', media.id)
           console.log(`[TRANSCODE] Sync disk: film "${media.title}" marqué comme transcodé`)
+          madeAvailable.media.push(media.id)
           fixed++
         }
       }
@@ -222,10 +248,14 @@ export async function syncTranscodedStatus(): Promise<number> {
             .update({ is_transcoded: true })
             .eq('id', ep.id)
           console.log(`[TRANSCODE] Sync disk: épisode S${ep.season_number}E${ep.episode_number} marqué comme transcodé`)
+          madeAvailable.episodes.push(ep.id)
           fixed++
         }
       }
     }
+
+    await recordBecameAvailable('media', { ids: madeAvailable.media })
+    await recordBecameAvailable('episodes', { ids: madeAvailable.episodes })
 
     if (fixed > 0) {
       invalidateMediaCaches()
@@ -237,4 +267,23 @@ export async function syncTranscodedStatus(): Promise<number> {
     console.error('[TRANSCODE] Erreur sync statut transcodage:', error)
   }
   return fixed
+}
+
+/**
+ * The converted folder of a media was removed (DISPONIBLE-1): unless another
+ * finished folder of it is still on disk, the film or episode at that exact
+ * path stops being watchable and loses its availability time. It becomes
+ * watchable again, with a new time, when a new conversion ends.
+ * Returns how many rows were changed, or null when the database refused.
+ */
+export async function markAsNoLongerTranscoded(filepath: string): Promise<number | null> {
+  if (await findCompletedTranscodedDir(filepath)) return 0
+  // The same choice of table as markAsTranscoded
+  const table: AvailabilityTable = filepath.includes('/series/') ? 'episodes' : 'media'
+  const changed = await recordNoLongerAvailable(table, { path: filepath })
+  if (changed) {
+    console.log(`[TRANSCODE] ${changed} ${table === 'media' ? 'film(s)' : 'épisode(s)'} no longer watchable: converted folder removed`)
+    invalidateMediaCaches()
+  }
+  return changed
 }

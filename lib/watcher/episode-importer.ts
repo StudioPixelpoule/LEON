@@ -9,6 +9,7 @@ import path from 'path'
 import { TMDB_API_KEY, TMDB_BASE_URL, SERIES_DIR } from './types'
 import { cleanEpisodeTitle } from './filename-parser'
 import { invalidateMediaCaches } from '@/lib/cache-invalidation'
+import { recordBecameAvailable } from '@/lib/availability-store'
 import { seriesRootOf } from '@/lib/series-safety'
 import type { TmdbEpisodeMetadata } from './types'
 
@@ -217,6 +218,8 @@ async function addEpisodeToExistingSeries(
     console.error(`[WATCHER] Erreur ajout épisode:`, epError.message)
   } else {
     console.log(`[WATCHER] Épisode importé: ${existingSeries.title} S${seasonNumber}E${episodeNumber} — is_transcoded: ${alreadyTranscoded}`)
+    // Converted already: watchable from its import (DISPONIBLE-1)
+    if (alreadyTranscoded) await recordBecameAvailable('episodes', { path: filepath })
     invalidateMediaCaches()
   }
 
@@ -324,6 +327,8 @@ async function createSeriesAndAddEpisode(
       filepath: filepath,
       is_transcoded: epAlreadyTranscoded
     })
+    // Converted already: watchable from its import (DISPONIBLE-1)
+    if (epAlreadyTranscoded) await recordBecameAvailable('episodes', { path: filepath })
 
     invalidateMediaCaches()
     onEnrichmentNeeded()

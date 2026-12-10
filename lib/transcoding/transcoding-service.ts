@@ -32,7 +32,8 @@ import {
 } from './media-scanner'
 import { cleanupInProgress } from './cleanup-service'
 import { cleanupIncomplete as cleanupIncompleteService } from './cleanup-service'
-import { markAsTranscoded, syncTranscodedStatus as syncTranscodedStatusService } from './db-sync'
+import { markAsTranscoded, markAsNoLongerTranscoded, syncTranscodedStatus as syncTranscodedStatusService } from './db-sync'
+import { startAvailabilityBackfill } from '../availability-backfill'
 import { transcodeFile as transcodeFileService } from './ffmpeg-executor'
 import { PlaybackSuspensionController } from './playback-suspension'
 import { getPlaybackActivityTracker } from '../playback-activity'
@@ -182,6 +183,8 @@ class TranscodingService {
 
       console.log('[TRANSCODE] Synchronisation is_transcoded au boot...')
       await syncTranscodedStatusService()
+      // Times of the titles already watchable (DISPONIBLE-1): in the background, never awaited
+      void startAvailabilityBackfill()
 
       // Cycle périodique de sync BDD (filet de sécurité toutes les 5 min)
       if (!this.syncInterval) {
@@ -192,6 +195,8 @@ class TranscodingService {
             if (fixed > 0) {
               console.log(`[TRANSCODE] Sync périodique: ${fixed} média(s) corrigé(s)`)
             }
+            // Picks up the migration applied while LEON runs; two short reads otherwise
+            void startAvailabilityBackfill()
           } catch (error) {
             console.warn('[TRANSCODE] Erreur sync périodique:', error instanceof Error ? error.message : error)
           }
@@ -666,6 +671,8 @@ class TranscodingService {
   /**
    * Remove the transcoded folder of a media, found under any Unicode form of
    * its name. Only that folder is removed; nothing happens when there is none.
+   * Without a finished folder left, the media stops being watchable and loses
+   * its availability time (DISPONIBLE-1).
    */
   async cleanupTranscoded(filepath: string): Promise<boolean> {
     const outputDir = findExistingTranscodedDir(filepath)
@@ -677,6 +684,7 @@ class TranscodingService {
       await rm(outputDir, { recursive: true, force: true })
       invalidateTranscodedCache()
       console.log(`[TRANSCODE] Nettoyé: ${outputDir}`)
+      await markAsNoLongerTranscoded(filepath)
       return true
     } catch (error) {
       console.error(`[TRANSCODE] Erreur nettoyage ${outputDir}:`, error)

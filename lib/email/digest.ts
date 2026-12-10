@@ -6,8 +6,9 @@
  * - The digest covers one week: from a Friday 17:00 to the next Friday 17:00,
  *   Toronto time, whatever the season (167 or 169 hours around a change of
  *   time).
- * - What is new: films added during the week, new series (shown like a
- *   film), and new episodes of series already there, one entry per series.
+ * - What is new: films that became watchable during the week (DISPONIBLE-1:
+ *   available_at, else their arrival), new series (shown like a film), and
+ *   new episodes of series already there, one entry per series.
  *   Only what can be played when the digest is built counts: a film or an
  *   episode still waiting for its conversion is left out.
  * - « À découvrir »: a few titles of the whole catalogue, well rated, with a
@@ -23,6 +24,8 @@
  * offset, series and episodes store a timestamp without one, written in UTC
  * by the database.
  */
+
+import { availableSince, parseAvailabilityDate } from '@/lib/availability'
 
 /** The digest's time zone: Lionel's, and the one of the Friday 17:00 send. */
 export const DIGEST_TIME_ZONE = 'America/Toronto'
@@ -167,10 +170,7 @@ export function catchUpDeadline(sendAt: Date): Date {
  * episodes). null when missing or unreadable.
  */
 export function parseCatalogueDate(value: string | null | undefined): Date | null {
-  if (!value) return null
-  const hasOffset = /(?:[zZ]|[+-]\d{2}(?::?\d{2})?)$/.test(value.trim())
-  const date = new Date(hasOffset ? value : `${value.trim()}Z`)
-  return Number.isNaN(date.getTime()) ? null : date
+  return parseAvailabilityDate(value)
 }
 
 function within(period: DigestPeriod, date: Date | null): date is Date {
@@ -205,9 +205,11 @@ export interface CatalogueFilm {
   /** TMDB poster, or null when the film has none */
   posterUrl: string | null
   rating: number | null
-  /** media.created_at */
+  /** media.created_at: when the file reached LEON */
   addedAt: string | null
-  /** Converted, so playable (media.is_transcoded) */
+  /** media.available_at: when it became watchable (DISPONIBLE-1); absent before the migration */
+  availableAt?: string | null
+  /** Watchable, by the one rule of lib/availability.ts (converted: media.is_transcoded) */
   playable: boolean
   /** Identified on TMDB: the Films page only shows these */
   identified: boolean
@@ -245,9 +247,11 @@ export interface CatalogueEpisode {
   seriesId: string
   season: number
   episode: number
-  /** episodes.created_at */
+  /** episodes.created_at: when the file reached LEON */
   addedAt: string | null
-  /** Converted, so playable (episodes.is_transcoded) */
+  /** episodes.available_at: when it became watchable (DISPONIBLE-1); absent before the migration */
+  availableAt?: string | null
+  /** Watchable, by the one rule of lib/availability.ts (converted: episodes.is_transcoded) */
   playable: boolean
 }
 
@@ -270,7 +274,7 @@ interface EntryBase extends TitleDetails {
   title: string
   year: number | null
   posterUrl: string | null
-  /** Latest addition behind this entry */
+  /** Latest title behind this entry to become watchable (its arrival for a new series) */
   addedAt: Date
   /** Added by Lionel from the whole catalogue, not proposed as new (COURRIELS-2b) */
   pick?: boolean
@@ -292,6 +296,16 @@ function refKey(ref: TitleRef): string {
   return `${ref.kind}:${ref.id}`
 }
 
+/**
+ * Since when a film or an episode can be watched (DISPONIBLE-1): its
+ * availability time, else its arrival (before the migration, or not filled
+ * yet). A film dropped on Monday and converted on Thursday counts from
+ * Thursday.
+ */
+export function availableSinceOf(title: { availableAt?: string | null; addedAt: string | null }): Date | null {
+  return availableSince({ available_at: title.availableAt, created_at: title.addedAt })
+}
+
 function byLatestFirst(a: DigestEntry, b: DigestEntry): number {
   return b.addedAt.getTime() - a.addedAt.getTime() || a.title.localeCompare(b.title, 'fr')
 }
@@ -303,7 +317,7 @@ function playableSeriesIds(episodes: CatalogueEpisode[]): Set<string> {
 
 /**
  * Everything new and playable during the period, latest first:
- * - films added during the period, converted and identified;
+ * - films that became watchable during the period, identified;
  * - series added during the period that have a playable episode;
  * - for each series added before the period, its new playable episodes, as
  *   one entry (the episodes of a new series do not count again).
@@ -312,7 +326,7 @@ export function collectNewArrivals(catalogue: CatalogueSnapshot, period: DigestP
   const entries: DigestEntry[] = []
 
   for (const film of catalogue.films) {
-    const addedAt = parseCatalogueDate(film.addedAt)
+    const addedAt = availableSinceOf(film)
     if (!film.playable || !film.identified || !film.title.trim() || !within(period, addedAt)) continue
     entries.push({ kind: 'film', id: film.id, title: film.title, year: film.year, posterUrl: film.posterUrl, addedAt })
   }
@@ -332,7 +346,7 @@ export function collectNewArrivals(catalogue: CatalogueSnapshot, period: DigestP
 
   const groups = new Map<string, { seasons: Set<number>; count: number; latest: Date }>()
   for (const episode of catalogue.episodes) {
-    const addedAt = parseCatalogueDate(episode.addedAt)
+    const addedAt = availableSinceOf(episode)
     if (!episode.playable || !within(period, addedAt) || newSeries.has(episode.seriesId)) continue
     const series = seriesById.get(episode.seriesId)
     // A series added after the period ends is not « already there »

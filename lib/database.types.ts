@@ -70,6 +70,7 @@ export type Database = {
       episodes: {
         Row: {
           air_date: string | null
+          available_at: string | null
           created_at: string | null
           duration: number | null
           episode_number: number
@@ -90,6 +91,7 @@ export type Database = {
         }
         Insert: {
           air_date?: string | null
+          available_at?: string | null
           created_at?: string | null
           duration?: number | null
           episode_number: number
@@ -110,6 +112,7 @@ export type Database = {
         }
         Update: {
           air_date?: string | null
+          available_at?: string | null
           created_at?: string | null
           duration?: number | null
           episode_number?: number
@@ -200,6 +203,7 @@ export type Database = {
       }
       media: {
         Row: {
+          available_at: string | null
           backdrop_url: string | null
           chapters: Json | null
           created_at: string | null
@@ -235,6 +239,7 @@ export type Database = {
           year: number | null
         }
         Insert: {
+          available_at?: string | null
           backdrop_url?: string | null
           chapters?: Json | null
           created_at?: string | null
@@ -270,6 +275,7 @@ export type Database = {
           year?: number | null
         }
         Update: {
+          available_at?: string | null
           backdrop_url?: string | null
           chapters?: Json | null
           created_at?: string | null

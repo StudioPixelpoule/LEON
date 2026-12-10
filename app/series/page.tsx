@@ -23,6 +23,7 @@ import styles from './series.module.css'
 import { sessionFetch } from '@/lib/session-client'
 import { useLinkedSheet } from '@/lib/hooks/useLinkedSheet'
 import SheetNotice from '@/components/SheetNotice/SheetNotice'
+import { compareLatestAvailableFirst } from '@/lib/availability'
 
 interface SeriesData {
   id: string
@@ -35,11 +36,19 @@ interface SeriesData {
   overview: string
   episodeCount?: number
   created_at?: string
+  /** When its latest watchable episode became watchable (DISPONIBLE-1); absent until the migration */
+  latest_available_at?: string | null
   tmdb_id?: number | null
   trailer_url?: string | null
 }
 
 const seriesId = (serie: SeriesData): string => serie.id
+
+/** A series as the « latest available » order reads it: its latest episode, else its arrival */
+const seriesAvailability = (serie: SeriesData) => ({
+  available_at: serie.latest_available_at,
+  created_at: serie.created_at,
+})
 
 export default function SeriesPage() {
   const [series, setSeries] = useState<SeriesData[]>([])
@@ -228,11 +237,11 @@ export default function SeriesPage() {
 
   const validSeries = useMemo(() => series.filter(s => s.title), [series])
   
-  // Séries VRAIMENT récemment ajoutées (par created_at)
-  // Tri par date de création décroissante (les plus récentes d'abord)
+  // « Récemment ajoutées »: the series whose latest episode became watchable last
+  // first (DISPONIBLE-1), by the series' arrival while that time is unknown
   const recentSeries = useMemo(() => 
     [...validSeries]
-      .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+      .sort((a, b) => compareLatestAvailableFirst(seriesAvailability(a), seriesAvailability(b)))
       .slice(0, 30),
     [validSeries]
   )
