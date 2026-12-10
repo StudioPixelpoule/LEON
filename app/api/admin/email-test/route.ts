@@ -9,7 +9,7 @@
  *   { destination: 'mail-tester', address }          one address of mail-tester.com
  *                                                    (test-xxxx@srv1.mail-tester.com)
  * Nothing else is accepted. At most 5 test emails per hour and per
- * administrator, counted with the digest test (email-digest-test).
+ * administrator, counted with « M'envoyer cet aperçu » (email-digest/send-preview).
  *
  * Answers: 200 sent, 503 not_configured (no Resend key), 502 refused by
  * Resend, 429 too many tests. No address is ever logged.

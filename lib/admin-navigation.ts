@@ -1,5 +1,5 @@
 /**
- * Admin navigation: the four entries of the admin shell, their temporary
+ * Admin navigation: the five entries of the admin shell, their temporary
  * sub-tabs, and the mapping between the address (/admin?vue=…&onglet=…)
  * and the view that is shown.
  *
@@ -75,6 +75,8 @@ export const ADMIN_SECTIONS: readonly AdminSectionDef[] = [
       { slug: 'activite' },
     ],
   },
+  // The Friday digest (COURRIELS-2b)
+  { slug: 'courriel', label: 'Courriel', view: 'email', tabs: [] },
 ]
 
 export interface AdminLocation {

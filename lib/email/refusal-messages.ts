@@ -1,7 +1,7 @@
 /**
  * What the admin is told when Resend refuses a test email (shared by the
- * routes of « M'envoyer un courriel d'essai » and « M'envoyer le résumé de
- * cette semaine »). The site speaks to the administrator as « vous ».
+ * routes of « M'envoyer un courriel d'essai » and « M'envoyer cet aperçu »).
+ * The site speaks to the administrator as « vous ».
  */
 
 import type { RefusalReason } from './send'

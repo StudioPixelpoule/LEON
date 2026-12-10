@@ -42,6 +42,7 @@ import { OverviewView } from '@/components/admin/views/OverviewView'
 import { LibraryScreen } from '@/components/admin/views/LibraryScreen'
 import { TranscodeScreen } from '@/components/admin/views/TranscodeScreen'
 import { PeopleScreen } from '@/components/admin/views/PeopleScreen'
+import { EmailScreen } from '@/components/admin/views/EmailScreen'
 
 export default function AdminPage() {
   // useSearchParams needs a Suspense boundary for the production build
@@ -92,6 +93,7 @@ function AdminPageContent() {
         {view === 'library' && <LibraryScreen catalog={overview?.catalog ?? null} onCatalogChange={refreshOverview} onRequestsChange={refreshOverview} />}
         {view === 'transcode' && <TranscodeScreen onQueueSizeChange={setScreenQueueSize} />}
         {view === 'people' && <PeopleScreen onPeopleChange={refreshOverview} />}
+        {view === 'email' && <EmailScreen />}
       </AdminShell>
     </ToastContext.Provider>
   )

@@ -1,15 +1,16 @@
 /**
  * In-memory activity tracker: is somebody using LEON right now?
  *
- * Two sources of activity, each remembered as the instant of its last event:
+ * Three sources of activity, each remembered as the instant of its last event:
  * - playback: a media segment, playlist or stream served to a signed-in user;
  * - upload: an upload opened (or resumed), a chunk received, an upload
- *   completed (MISE-À-JOUR-1).
+ *   completed (MISE-À-JOUR-1);
+ * - email: the Friday digest leaving, one event per email (COURRIELS-2b).
  *
- * The public health probe (/api/health) reports LEON as busy while either
+ * The public health probe (/api/health) reports LEON as busy while any
  * source was active within ACTIVITY_BUSY_WINDOW_MS. Watchtower asks before
  * updating the container (scripts/pre-update.sh) and postpones the update
- * while LEON is busy: a restart would cut the viewer or the upload.
+ * while LEON is busy: a restart would cut the viewer, the upload or the digest.
  *
  * Only playback suspends the transcoder (lib/transcoding/playback-suspension.ts
  * reads the playback source alone). Transcoding is never activity: a cut
@@ -22,12 +23,13 @@
 /** A source is active for this long after its last event: 3 minutes */
 export const ACTIVITY_BUSY_WINDOW_MS = 3 * 60 * 1000
 
-export type ActivitySource = 'playback' | 'upload'
+export type ActivitySource = 'playback' | 'upload' | 'email'
 
 export class ActivityTracker {
   private readonly lastActivityAt: Record<ActivitySource, number | null> = {
     playback: null,
     upload: null,
+    email: null,
   }
 
   constructor(private readonly now: () => number = Date.now) {}
@@ -43,7 +45,7 @@ export class ActivityTracker {
    */
   isBusy(source?: ActivitySource): boolean {
     if (source) return this.isRecent(this.lastActivityAt[source])
-    return this.isRecent(this.lastActivityAt.playback) || this.isRecent(this.lastActivityAt.upload)
+    return Object.values(this.lastActivityAt).some((at) => this.isRecent(at))
   }
 
   private isRecent(at: number | null): boolean {

@@ -14,6 +14,11 @@
  *   poster, drawn at random from a seed so that a test gets the same draw.
  * - No new title, no digest.
  *
+ * Since COURRIELS-2b the Friday send announces « what can be played and was
+ * never announced » (lib/email/edition.ts computeProposal), not « what was
+ * added this week »: collectNewArrivals() only describes one week, and the
+ * week arithmetic below gives the Friday 17:00 of each edition.
+ *
  * Dates of the catalogue are read as UTC: media.created_at carries its
  * offset, series and episodes store a timestamp without one, written in UTC
  * by the database.
@@ -88,14 +93,20 @@ function offsetMinutes(at: Date): number {
 }
 
 /**
- * The instant at which Toronto's clock shows this date at 17:00. 17:00 is
- * never skipped nor repeated by a change of time (those happen at 2:00).
+ * The instant at which Toronto's clock shows this date at this hour. Only for
+ * hours a change of time never skips nor repeats (those happen at 2:00):
+ * 0:00 and 17:00 are safe.
  */
-function fridayAtFive(date: LocalDate): Date {
-  const wallClock = Date.UTC(date.year, date.month - 1, date.day, DIGEST_HOUR)
+function torontoWallClock(date: LocalDate, hour: number): Date {
+  const wallClock = Date.UTC(date.year, date.month - 1, date.day, hour)
   const firstGuess = wallClock - offsetMinutes(new Date(wallClock)) * 60_000
   // The offset at the guess may differ from the offset at the answer near a change of time
   return new Date(wallClock - offsetMinutes(new Date(firstGuess)) * 60_000)
+}
+
+/** The instant at which Toronto's clock shows this date at 17:00. */
+function fridayAtFive(date: LocalDate): Date {
+  return torontoWallClock(date, DIGEST_HOUR)
 }
 
 /** Calendar arithmetic on a local date (no time zone involved). */
@@ -132,6 +143,25 @@ export function currentDigestPeriod(now: Date): DigestPeriod {
   return { start: fridayAtFive(friday), end: fridayAtFive(addDays(friday, 7)) }
 }
 
+/** The latest Friday 17:00, Toronto time, at or before this instant: the send that is due. */
+export function latestSendAt(now: Date): Date {
+  return fridayAtFive(latestFriday(now))
+}
+
+/** The next Friday 17:00, Toronto time, strictly after this instant: the edition being prepared. */
+export function nextSendAt(now: Date): Date {
+  return fridayAtFive(addDays(latestFriday(now), 7))
+}
+
+/**
+ * The end of the catch-up window of a Friday send: Sunday 0:00, Toronto
+ * time. A send LEON missed at 17:00 (stopped, restarting) still leaves on
+ * Friday evening or on Saturday, never later (COURRIELS-2b).
+ */
+export function catchUpDeadline(sendAt: Date): Date {
+  return torontoWallClock(addDays(localParts(sendAt), 2), 0)
+}
+
 /**
  * A date of the catalogue, read as UTC when it carries no offset (series and
  * episodes). null when missing or unreadable.
@@ -162,6 +192,8 @@ export interface CatalogueFilm {
   playable: boolean
   /** Identified on TMDB: the Films page only shows these */
   identified: boolean
+  /** media.tmdb_id: the same film after it was recreated in the database (COURRIELS-2b) */
+  tmdbId?: number | null
 }
 
 export interface CatalogueSeries {
@@ -172,6 +204,8 @@ export interface CatalogueSeries {
   rating: number | null
   /** series.created_at */
   addedAt: string | null
+  /** series.tmdb_id: the same series after it was recreated in the database (COURRIELS-2b) */
+  tmdbId?: number | null
 }
 
 export interface CatalogueEpisode {
@@ -205,6 +239,8 @@ interface EntryBase {
   posterUrl: string | null
   /** Latest addition behind this entry */
   addedAt: Date
+  /** Added by Lionel from the whole catalogue, not proposed as new (COURRIELS-2b) */
+  pick?: boolean
 }
 
 export type DigestEntry =

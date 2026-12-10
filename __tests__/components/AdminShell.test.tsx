@@ -19,17 +19,18 @@ afterEach(() => {
 })
 
 describe('admin shell', () => {
-  it('lists the four entries as links in a navigation landmark', () => {
+  it('lists the five entries as links in a navigation landmark', () => {
     render(<AdminShell location={DASHBOARD_LOCATION}><p>contenu</p></AdminShell>)
 
     const nav = screen.getByRole('navigation', { name: 'Administration' })
     const links = within(nav).getAllByRole('link')
-    expect(links.map((link) => link.textContent)).toEqual(['Tableau de bord', 'Médiathèque', 'Transcodage', 'Personnes'])
+    expect(links.map((link) => link.textContent)).toEqual(['Tableau de bord', 'Médiathèque', 'Transcodage', 'Personnes', 'Courriel'])
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/admin',
       '/admin?vue=mediatheque',
       '/admin?vue=transcodage',
       '/admin?vue=personnes',
+      '/admin?vue=courriel',
     ])
     expect(screen.getByText('contenu')).toBeTruthy()
   })
@@ -121,7 +122,7 @@ describe('admin shell', () => {
     expect(document.getElementById('admin-transcode-queue')?.textContent).toBe('13 conversions dans la file')
     // No other entry carries a count
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'Tableau de bord', 'Médiathèque', 'Transcodage13', 'Personnes',
+      'Tableau de bord', 'Médiathèque', 'Transcodage13', 'Personnes', 'Courriel',
     ])
   })
 
