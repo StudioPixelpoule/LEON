@@ -6,8 +6,8 @@
 // VUES ET SYSTEME
 // ============================================
 
-/** View shown by each of the four entries of the admin */
-export type AdminView = 'dashboard' | 'library' | 'transcode' | 'people'
+/** View shown by each of the five entries of the admin */
+export type AdminView = 'dashboard' | 'library' | 'transcode' | 'people' | 'email'
 
 // ============================================
 // TOAST

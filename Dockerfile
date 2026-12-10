@@ -53,6 +53,8 @@ ENV PORT=3000
 ENV PCLOUD_LOCAL_PATH=/leon/media/films
 ENV HLS_TEMP_DIR=/tmp/leon-hls
 ENV TRANSCODED_DIR=/leon/transcoded
+# Friday digest (COURRIELS-2b): only LEON on the NAS sends it, never a server started elsewhere
+ENV EMAIL_DIGEST_SCHEDULER=on
 
 # Installation de FFmpeg, drivers VAAPI et dépendances sharp
 # The full Intel media driver (intel-media-va-driver-non-free, from Debian's

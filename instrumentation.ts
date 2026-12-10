@@ -18,6 +18,14 @@ export async function register() {
         console.error('❌ [BOOT] Erreur démarrage File Watcher:', error)
       }
     }, 5000) // Attendre 5 secondes après le boot
+
+    // Friday digest timer (COURRIELS-2b): only where EMAIL_DIGEST_SCHEDULER=on (the Docker image)
+    try {
+      const { startDigestScheduler } = await import('./lib/email/scheduler')
+      startDigestScheduler()
+    } catch (error) {
+      console.error('[EMAIL] digest timer not started:', error instanceof Error ? error.name : 'unknown')
+    }
   }
 
   if (process.env.NEXT_RUNTIME === 'edge') {

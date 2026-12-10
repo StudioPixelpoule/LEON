@@ -2,24 +2,11 @@
  * Reads the catalogue for the Friday digest (COURRIELS-2a): films, series
  * and episodes, in pages, with the service-role key, on the server only.
  * Read only: nothing is written. The choices themselves are made by the pure
- * functions of lib/email/digest.ts.
+ * functions of lib/email/digest.ts and lib/email/edition.ts (COURRIELS-2b).
  */
 
 import { createSupabaseAdmin } from '@/lib/supabase'
-import {
-  collectNewArrivals,
-  currentDigestPeriod,
-  discoverySeed,
-  pickDiscoveries,
-  type CatalogueEpisode,
-  type CatalogueFilm,
-  type CatalogueSeries,
-  type CatalogueSnapshot,
-  type DigestEntry,
-  type DigestPeriod,
-  type Discovery,
-  type TitleRef,
-} from './digest'
+import type { CatalogueEpisode, CatalogueFilm, CatalogueSeries, CatalogueSnapshot } from './digest'
 
 /** PostgREST answers at most 1,000 rows at a time: the episodes are read in pages. */
 const PAGE_SIZE = 1000
@@ -44,6 +31,7 @@ interface SeriesRow {
   poster_url: string | null
   rating: number | null
   created_at: string | null
+  tmdb_id: number | null
 }
 
 interface EpisodeRow {
@@ -90,7 +78,7 @@ export async function loadCatalogueSnapshot(): Promise<CatalogueSnapshot | null>
         .range(from, to)),
       readAll<SeriesRow>('series', (from, to) => supabase
         .from('series')
-        .select('id, title, first_air_date, poster_url, rating, created_at')
+        .select('id, title, first_air_date, poster_url, rating, created_at, tmdb_id')
         .order('id')
         .range(from, to)),
       readAll<EpisodeRow>('episodes', (from, to) => supabase
@@ -111,6 +99,7 @@ export async function loadCatalogueSnapshot(): Promise<CatalogueSnapshot | null>
         addedAt: row.created_at,
         playable: row.is_transcoded === true,
         identified: row.tmdb_id !== null,
+        tmdbId: row.tmdb_id,
       })),
       series: series.map((row): CatalogueSeries => ({
         id: row.id,
@@ -119,6 +108,7 @@ export async function loadCatalogueSnapshot(): Promise<CatalogueSnapshot | null>
         posterUrl: row.poster_url,
         rating: row.rating,
         addedAt: row.created_at,
+        tmdbId: row.tmdb_id,
       })),
       episodes: episodes
         .filter((row): row is EpisodeRow & { series_id: string } => row.series_id !== null)
@@ -134,25 +124,4 @@ export async function loadCatalogueSnapshot(): Promise<CatalogueSnapshot | null>
     console.error(`[DB] digest: catalogue unreadable: ${error instanceof Error ? error.name : 'unknown'}`)
     return null
   }
-}
-
-export interface WeeklyDigest {
-  period: DigestPeriod
-  newArrivals: DigestEntry[]
-  discoveries: Discovery[]
-}
-
-/**
- * The digest of the week under way, with the real catalogue: what the
- * admin's « M'envoyer le résumé de cette semaine » sends. null when the
- * catalogue cannot be read.
- */
-export async function buildCurrentWeekDigest(now: Date, exclude: readonly TitleRef[] = []): Promise<WeeklyDigest | null> {
-  const catalogue = await loadCatalogueSnapshot()
-  if (!catalogue) return null
-
-  const period = currentDigestPeriod(now)
-  const newArrivals = collectNewArrivals(catalogue, period)
-  const discoveries = pickDiscoveries(catalogue, { newArrivals, exclude, seed: discoverySeed(period) })
-  return { period, newArrivals, discoveries }
 }

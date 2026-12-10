@@ -99,7 +99,8 @@ function sheetUrl(kind: 'film' | 'series', id: string): string {
 
 function entryDetail(entry: DigestEntry): string | null {
   if (entry.kind === 'episodes') return newEpisodesLine(entry.seasons, entry.episodeCount)
-  if (entry.kind === 'series') return 'Nouvelle série'
+  // A series Lionel added from the catalogue is not new: just « Série »
+  if (entry.kind === 'series') return entry.pick ? 'Série' : 'Nouvelle série'
   return null
 }
 

@@ -7,8 +7,8 @@ import { isMailTesterAddress } from '@/lib/email/test-destination'
 import formStyles from './InviteUserForm.module.css'
 import styles from './TestEmailForm.module.css'
 
-/** Which test: the layout with a few posters, or the real digest of the week under way */
-export type TestEmailKind = 'layout' | 'digest'
+/** Which test: the layout with a few posters (the digest is previewed on the Courriel screen) */
+export type TestEmailKind = 'layout'
 
 interface TestEmailFormProps {
   /** « layout » by default */
@@ -36,21 +36,14 @@ const KINDS: Record<TestEmailKind, { endpoint: string; title: string; hint: stri
     hint: 'La mise en page des courriels de LEON, avec quelques affiches du catalogue. Il part de ne-pas-repondre@leon.direct.',
     submit: 'Envoyer l’essai',
   },
-  digest: {
-    endpoint: '/api/admin/email-digest-test',
-    title: 'Résumé de cette semaine',
-    hint: 'Le vrai résumé du vendredi, construit avec les nouveautés arrivées depuis vendredi dernier à 17 h. Il ne part que vers vous (ou mail-tester.com), jamais aux autres personnes. Sans nouveauté, rien ne part.',
-    submit: 'Envoyer le résumé',
-  },
 }
 
 /**
- * « M'envoyer un courriel d'essai » (COURRIELS-1) and « M'envoyer le résumé
- * de cette semaine » (COURRIELS-2a): sends the email layout with posters of
- * the catalogue, or the real digest of the week, to the administrator's own
- * address (read on the server from the session) or to one mail-tester.com
- * address. The answer stays in the panel: sent, nothing new this week (the
- * digest only), not configured (no Resend key) or refused.
+ * « M'envoyer un courriel d'essai » (COURRIELS-1), on the Courriel screen
+ * since COURRIELS-2b: sends the email layout with posters of the catalogue
+ * to the administrator's own address (read on the server from the session)
+ * or to one mail-tester.com address. The answer stays in the panel: sent,
+ * not configured (no Resend key) or refused.
  */
 export function TestEmailForm({ kind = 'layout', onCancel, onBusyChange }: TestEmailFormProps) {
   const texts = KINDS[kind]
