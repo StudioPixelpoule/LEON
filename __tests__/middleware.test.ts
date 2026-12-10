@@ -464,7 +464,7 @@ describe('middleware', () => {
   })
 
   describe('public pages', () => {
-    const publicPages = ['/login', '/mot-de-passe-oublie', '/choisir-mot-de-passe']
+    const publicPages = ['/login', '/mot-de-passe-oublie', '/choisir-mot-de-passe', '/desabonnement']
     const viewer = () => sessionCookies(makeSession({ label: 'current', expiresIn: 1800, padding: 5000 }))
 
     it.each(publicPages)('%s opens without a session', async (path) => {
@@ -480,11 +480,11 @@ describe('middleware', () => {
       expect(redirectTarget(response)?.pathname).toBe('/films')
     })
 
-    it.each(['/mot-de-passe-oublie', '/choisir-mot-de-passe'])('%s stays reachable when signed in', async (path) => {
+    it.each(['/mot-de-passe-oublie', '/choisir-mot-de-passe', '/desabonnement'])('%s stays reachable when signed in', async (path) => {
       expect(isPassThrough(await middleware(request(path, viewer())))).toBe(true)
     })
 
-    it.each(['/login-autre', '/mot-de-passe-oublie/autre', '/choisir-mot-de-passe/autre'])(
+    it.each(['/login-autre', '/mot-de-passe-oublie/autre', '/choisir-mot-de-passe/autre', '/desabonnement/autre'])(
       '%s is not public: only exact paths are',
       async (path) => {
         const target = redirectTarget(await middleware(request(path)))

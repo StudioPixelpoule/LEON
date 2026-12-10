@@ -1,0 +1,61 @@
+/*
+ * Test email panel of the Personnes screen (COURRIELS-1). The frame, fields
+ * and buttons come from InviteUserForm.module.css; only the choice of
+ * destination and the answer line are drawn here.
+ */
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  row-gap: 4px;
+  margin-top: 16px;
+  border: none;
+  padding: 0;
+}
+
+.legend {
+  margin-bottom: 4px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--admin-grey);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 36px;
+  font-size: 14px;
+  color: var(--admin-ink);
+  cursor: pointer;
+}
+
+.choice input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--admin-ink);
+}
+
+.address {
+  margin-top: 12px;
+  max-width: 420px;
+}
+
+.answer {
+  display: flex;
+  align-items: flex-start;
+  column-gap: 10px;
+  margin-top: 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-ink);
+}
+
+.done {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  margin-top: 7px;
+  background: var(--admin-ink);
+}

@@ -20,6 +20,19 @@ describe('scrubTokenFromText', () => {
     expect(scrubTokenFromText(`{"tokenHash=${TOKEN}"}`)).not.toContain(TOKEN)
   })
 
+  it('removes the unsubscribe token of LEON\'s emails (jeton)', () => {
+    const jeton = 'a'.repeat(64)
+    expect(scrubTokenFromText(`https://leon.direct/desabonnement?jeton=${jeton}`)).toBe(
+      'https://leon.direct/desabonnement?jeton=[Filtered]'
+    )
+    expect(scrubTokenFromText(`/api/email/unsubscribe?jeton=${jeton}`)).toBe('/api/email/unsubscribe?jeton=[Filtered]')
+    expect(scrubTokenFromText(`?next=%2Fdesabonnement%3Fjeton%3D${jeton}`)).not.toContain(jeton)
+    expect(scrubSentryPayload({ body: { jeton }, row: { unsubscribe_token: jeton } })).toEqual({
+      body: { jeton: '[Filtered]' },
+      row: { unsubscribe_token: '[Filtered]' },
+    })
+  })
+
   it('leaves other text untouched', () => {
     expect(scrubTokenFromText('https://leon.direct/films?page=2')).toBe('https://leon.direct/films?page=2')
     expect(scrubTokenFromText('')).toBe('')
