@@ -6,11 +6,15 @@
  *   arrival, never before the arrival;
  * - only empty times of watchable rows are filled, once, page after page,
  *   and nothing else is written;
- * - an unreadable or empty converted folder blocks its table, with one
- *   warning;
+ * - an unreadable converted folder, or one with no finished conversion,
+ *   blocks its table, with one warning: the files LEON writes at the root
+ *   (queue-state.json, watcher-state.json) are not conversions;
  * - before the migration nothing happens;
  * - on disk: the earlier of the master playlist and the `.done` marker,
- *   read only.
+ *   read only;
+ * - the production case of 10 December 2026: GitHub's end-to-end tests ran
+ *   LEON on the production database with a converted folder holding only
+ *   LEON's state files, and every film waiting got its arrival as its time.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest'
@@ -28,6 +32,8 @@ import path from 'path'
 import {
   databaseBackfillStore,
   finishedAtOnDisk,
+  hasFinishedConversionOnDisk,
+  nasBackfillDisk,
   resetAvailabilityBackfillState,
   runAvailabilityBackfill,
   startAvailabilityBackfill,
@@ -62,11 +68,15 @@ function episode(id: string, values: Partial<Row> = {}): Row {
   }
 }
 
-/** A disk whose folders all read fine, with the given conversion dates. */
-function disk(dates: Record<string, string> = {}, folders: Record<string, string[] | Error> = {}): BackfillDisk {
+/**
+ * A disk whose folders all read fine and hold a finished conversion, with
+ * the given conversion dates; `folders` overrides a folder (false: no
+ * finished conversion, an Error: unreadable).
+ */
+function disk(dates: Record<string, string> = {}, folders: Record<string, boolean | Error> = {}): BackfillDisk {
   return {
-    readdir: async (dir) => {
-      const answer = folders[dir] ?? ['Some film', 'series']
+    hasFinishedConversion: async (dir) => {
+      const answer = folders[dir] ?? true
       if (answer instanceof Error) throw answer
       return answer
     },
@@ -193,18 +203,18 @@ describe('guards', () => {
     expect(value('episodes', '01')).toBe('2026-06-01T10:00:00.000Z')
   })
 
-  it('fills nothing when the folder is empty (GitHub, a developer machine)', async () => {
+  it('fills nothing when the folder holds no finished conversion (GitHub, a developer machine)', async () => {
     db.tables.media = [movie('a')]
     db.tables.episodes = [episode('01')]
-    const report = await runAvailabilityBackfill(store, disk({}, { [ROOT]: ['series', '.DS_Store'], [`${ROOT}/series`]: [] }), noPause)
+    const report = await runAvailabilityBackfill(store, disk({}, { [ROOT]: false, [`${ROOT}/series`]: false }), noPause)
     expect(report.refused).toEqual({ media: 'empty', episodes: 'empty' })
     expect(db.requests.filter((request) => request.kind === 'update')).toEqual([])
   })
 
   it('does not even read the folder when nothing waits', async () => {
-    const readdir = vi.fn(async () => [])
-    await runAvailabilityBackfill(store, { readdir, finishedAt: async () => null }, noPause)
-    expect(readdir).not.toHaveBeenCalled()
+    const hasFinishedConversion = vi.fn(async () => true)
+    await runAvailabilityBackfill(store, { hasFinishedConversion, finishedAt: async () => null }, noPause)
+    expect(hasFinishedConversion).not.toHaveBeenCalled()
   })
 
   it('does nothing before the migration', async () => {
@@ -274,5 +284,76 @@ describe('end of a conversion on disk', () => {
     await expect(finishedAtOnDisk(`${env.films}/Ran.mkv`, 'movie')).resolves.toBeNull()
     await expect(finishedAtOnDisk(`${env.films}/Absent.mkv`, 'movie')).resolves.toBeNull()
     expect(existsSync(path.join(dir, '.done'))).toBe(false)
+  })
+})
+
+describe('a folder holds a finished conversion', () => {
+  beforeEach(() => {
+    rmSync(env.root, { recursive: true, force: true })
+    mkdirSync(env.transcoded, { recursive: true })
+  })
+
+  it('not with the state files LEON writes at the root, nor hidden or skipped folders', async () => {
+    writeFileSync(path.join(env.transcoded, 'queue-state.json'), '{}')
+    writeFileSync(path.join(env.transcoded, 'watcher-state.json'), '{}')
+    mkdirSync(path.join(env.transcoded, '.Trash'), { recursive: true })
+    writeFileSync(path.join(env.transcoded, '.Trash', '.done'), '')
+    mkdirSync(path.join(env.transcoded, 'series', 'Show S01E01'), { recursive: true })
+    writeFileSync(path.join(env.transcoded, 'series', 'Show S01E01', '.done'), '')
+    await expect(hasFinishedConversionOnDisk(env.transcoded, ['series'])).resolves.toBe(false)
+  })
+
+  it('not with a folder still converting (no playlist, no marker)', async () => {
+    mkdirSync(path.join(env.transcoded, 'Ran'), { recursive: true })
+    writeFileSync(path.join(env.transcoded, 'Ran', 'segment_000.ts'), '')
+    await expect(hasFinishedConversionOnDisk(env.transcoded, ['series'])).resolves.toBe(false)
+  })
+
+  it('with a folder holding a master playlist or a .done marker', async () => {
+    mkdirSync(path.join(env.transcoded, 'Heat'), { recursive: true })
+    writeFileSync(path.join(env.transcoded, 'Heat', 'playlist.m3u8'), '#EXTM3U\n')
+    await expect(hasFinishedConversionOnDisk(env.transcoded, ['series'])).resolves.toBe(true)
+  })
+
+  it('throws when the folder cannot be read', async () => {
+    await expect(hasFinishedConversionOnDisk(path.join(env.root, 'absent'), [])).rejects.toThrow()
+  })
+})
+
+describe('the films of 10 December 2026 (a film already converted takes its time from the disk)', () => {
+  const FILM = 'You Can See Everything'
+  const ARRIVAL = '2026-12-10T00:05:40.411+00:00'
+  const FINISHED = new Date('2026-12-10T01:34:48Z')
+  const realDisk = { transcodedRoot: env.transcoded, pauseMs: 0, sleep: async () => undefined }
+
+  beforeEach(() => {
+    rmSync(env.root, { recursive: true, force: true })
+    mkdirSync(env.transcoded, { recursive: true })
+    // What LEON writes at the root as soon as it starts, on GitHub as on the NAS
+    writeFileSync(path.join(env.transcoded, 'queue-state.json'), '{"queue":[]}')
+    writeFileSync(path.join(env.transcoded, 'watcher-state.json'), '{"files":[]}')
+    db.tables.media = [movie('ycse', { title: FILM, pcloud_fileid: `${env.films}/${FILM}.mkv`, created_at: ARRIVAL })]
+  })
+
+  it('a LEON started without the conversions (GitHub) leaves the time empty', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const report = await startAvailabilityBackfill(store, nasBackfillDisk, realDisk)
+    expect(report?.refused).toEqual({ media: 'empty' })
+    expect(value('media', 'ycse')).toBeNull()
+    expect(db.requests.filter((request) => request.kind === 'update')).toEqual([])
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('then the NAS gives it the end of its conversion, not its arrival', async () => {
+    const dir = path.join(env.transcoded, FILM)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(path.join(dir, 'playlist.m3u8'), '#EXTM3U\n')
+    writeFileSync(path.join(dir, '.done'), '')
+    utimesSync(path.join(dir, 'playlist.m3u8'), FINISHED, FINISHED)
+    utimesSync(path.join(dir, '.done'), FINISHED, FINISHED)
+
+    const report = await startAvailabilityBackfill(store, nasBackfillDisk, realDisk)
+    expect(report).toMatchObject({ filled: { media: 1, episodes: 0 }, fromDisk: 1, fromArrival: 0 })
+    expect(value('media', 'ycse')).toBe('2026-12-10T01:34:48.000Z')
   })
 })

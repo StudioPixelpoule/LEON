@@ -18,11 +18,16 @@
  * - only empty times of watchable rows are filled, one row at a time, and
  *   nothing but `available_at` is written: a title is filled once;
  * - when the converted folder of a table (the root for films, series/ for
- *   episodes) cannot be read, or is empty while titles wait, nothing at all
- *   is filled for that table and a warning is logged once (as the series
- *   guards of PROTECTION-SÉRIES do): a missing disk must not turn every
- *   conversion date into an arrival date. On GitHub and on a developer's
- *   machine the folder is empty or absent, so nothing is ever written there;
+ *   episodes) cannot be read, or holds no finished conversion while titles
+ *   wait, nothing at all is filled for that table and a warning is logged
+ *   once (as the series guards of PROTECTION-SÉRIES do): a missing disk must
+ *   not turn every conversion date into an arrival date. A finished
+ *   conversion is a sub-folder with a master playlist or a `.done` marker:
+ *   the files LEON itself writes at the root (queue-state.json,
+ *   watcher-state.json) do not count, nor any other file. On GitHub and on a
+ *   developer's machine the folder holds no conversion, or is absent, so
+ *   nothing is ever written there (GitHub's end-to-end tests run LEON on the
+ *   production database);
  * - pages of 200 rows, a short pause between pages;
  * - logs carry counts, never a path.
  *
@@ -64,8 +69,12 @@ export interface BackfillStore {
 
 /** What the filling reads on the NAS. */
 export interface BackfillDisk {
-  /** Entries of a folder; throws when it cannot be read. */
-  readdir(dir: string): Promise<string[]>
+  /**
+   * Whether a folder holds at least one finished conversion: a sub-folder,
+   * not hidden and not one of `skip`, with a master playlist or a `.done`
+   * marker. Throws when the folder cannot be read.
+   */
+  hasFinishedConversion(dir: string, skip: readonly string[]): Promise<boolean>
   /** When the conversion of this media ended, read on disk; null when unknown. */
   finishedAt(filepath: string, kind: TranscodedKind): Promise<Date | null>
 }
@@ -109,19 +118,19 @@ function kindOf(table: AvailabilityTable): TranscodedKind {
   return table === 'media' ? 'movie' : 'episode'
 }
 
-/** Converted folders of a table: hidden entries, and series/ at the root, are not films. */
-function conversionsIn(table: AvailabilityTable, entries: string[]): number {
-  return entries.filter((name) => !name.startsWith('.') && !(table === 'media' && name === 'series')).length
+/** Sub-folders that are not conversions of the table: series/ at the root is not a film. */
+function skippedIn(table: AvailabilityTable): readonly string[] {
+  return table === 'media' ? ['series'] : []
 }
 
 /**
- * Whether the converted folder of a table can be trusted: readable, and not
- * empty. Asked only when titles of that table wait for a time.
+ * Whether the converted folder of a table can be trusted: readable, and
+ * holding at least one finished conversion. Asked only when titles of that
+ * table wait for a time.
  */
 async function folderRefusal(disk: BackfillDisk, table: AvailabilityTable, root: string): Promise<BackfillRefusal | null> {
   try {
-    const entries = await disk.readdir(folderOf(table, root))
-    return conversionsIn(table, entries) === 0 ? 'empty' : null
+    return (await disk.hasFinishedConversion(folderOf(table, root), skippedIn(table))) ? null : 'empty'
   } catch {
     return 'unreadable'
   }
@@ -228,9 +237,25 @@ export async function finishedAtOnDisk(filepath: string, kind: TranscodedKind): 
   return null
 }
 
+/** Files that mark a finished conversion inside its folder. */
+const FINISHED_MARKERS = ['playlist.m3u8', '.done']
+
+/**
+ * Whether a folder of the NAS holds a finished conversion. Stops at the
+ * first one found: on the NAS that is one or two probes.
+ */
+export async function hasFinishedConversionOnDisk(dir: string, skip: readonly string[]): Promise<boolean> {
+  const entries = await readdir(dir, { withFileTypes: true })
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith('.') || skip.includes(entry.name)) continue
+    if (FINISHED_MARKERS.some((marker) => existsSync(path.join(dir, entry.name, marker)))) return true
+  }
+  return false
+}
+
 /** The real disk: the NAS folders as LEON sees them. */
 export const nasBackfillDisk: BackfillDisk = {
-  readdir: (dir) => readdir(dir),
+  hasFinishedConversion: hasFinishedConversionOnDisk,
   finishedAt: finishedAtOnDisk,
 }
 
@@ -321,7 +346,7 @@ export async function startAvailabilityBackfill(
       const key = `${table}:${refusal}`
       if (warnedRefusals.has(key)) continue
       warnedRefusals.add(key)
-      console.warn(`[TRANSCODE] available_at not filled for ${table}: ${FOLDER_LABEL[table]} ${refusal === 'empty' ? 'is empty' : 'cannot be read'}`)
+      console.warn(`[TRANSCODE] available_at not filled for ${table}: ${FOLDER_LABEL[table]} ${refusal === 'empty' ? 'holds no finished conversion' : 'cannot be read'}`)
     }
     if (report.status === 'failed' && !warnedFailure) {
       warnedFailure = true
