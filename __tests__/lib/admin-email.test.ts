@@ -27,6 +27,7 @@ const UPCOMING: UpcomingEditionView = {
   removedCount: 0,
   recipients: 5,
   featured: null,
+  postponed: [],
 }
 
 const SENT: EditionSummaryView = {

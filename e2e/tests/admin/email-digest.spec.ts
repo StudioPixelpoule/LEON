@@ -1,6 +1,6 @@
 /**
  * E2E: the Courriel screen of the admin, the Friday digest (COURRIELS-2b),
- * and the choice of « Le film de la semaine » (COURRIELS-2c).
+ * the choice of « Le film de la semaine » and « Reporter » (COURRIELS-2c).
  *
  * No email leaves and nothing is written from here: every call of the screen
  * to /api/admin/email-digest (the edition, save, suspend, reset, preview,
@@ -46,10 +46,11 @@ interface Simulated {
   entries: Entry[]
   discoveries: typeof POOL
   featured: string | null
+  postponed: Entry[]
 }
 
 function proposal(): Simulated {
-  return { status: 'draft', adjusted: false, note: '', entries: ENTRIES, discoveries: POOL.slice(0, 3), featured: null }
+  return { status: 'draft', adjusted: false, note: '', entries: ENTRIES, discoveries: POOL.slice(0, 3), featured: null, postponed: [] }
 }
 
 function screenAnswer(state: Simulated) {
@@ -67,6 +68,7 @@ function screenAnswer(state: Simulated) {
       removedCount: 0,
       recipients: 5,
       featured: state.featured,
+      postponed: state.postponed,
     },
     recent: null,
     pool: POOL,
@@ -111,6 +113,7 @@ async function openEmail(page: Page): Promise<Captured> {
         adjusted: true,
         note: String(body.note ?? ''),
         featured: typeof body.featured === 'string' ? body.featured : null,
+        postponed: ((body.postponed ?? []) as string[]).flatMap((key) => known.get(key) ?? []),
         entries: order.map((key) => known.get(key) ?? {
           key, kind: 'film', id: key.split(':')[1], title: 'Le Classique Ajouté', year: 1985, posterUrl: null, detail: null, pick: true, rating: null, wide: false,
         }),
@@ -211,6 +214,7 @@ test.describe('Ecran Courriel', () => {
       discoveries: POOL.slice(0, 3).map(({ kind, id }) => ({ kind, id })),
       note: 'Bonne semaine à toutes et à tous !',
       featured: null,
+      postponed: [],
     }])
     await expect(page.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
   })
@@ -248,6 +252,43 @@ test.describe('Ecran Courriel', () => {
     await page.getByRole('button', { name: /Rendre à LEON le choix du film de la semaine/ }).click()
     await expect(entries(page).first()).toContainText('Film de la semaine, choisi par LEON')
     await expect(preview(page).locator('#featured')).toHaveText('LE FILM DE LA SEMAINE : Le Film A')
+  })
+
+  test('reporter un titre a la semaine suivante, puis annuler le report', async ({ page }) => {
+    const captured = await openEmail(page)
+
+    // The difference with « Retirer » is said on the screen and on each button
+    await expect(page.getByText('« Reporter » garde le titre pour vendredi prochain, en tête des nouveautés.', { exact: false })).toBeVisible()
+    const postpone = page.getByRole('button', { name: 'Reporter Le Film B à vendredi prochain' })
+    await expect(postpone).toHaveAttribute('title', 'Annoncer ce titre vendredi prochain, en tête des nouveautés')
+    await expect(page.getByRole('button', { name: 'Retirer Le Film B' })).toHaveAttribute('title', 'Ne jamais annoncer ce titre')
+
+    await postpone.click()
+    const postponed = page.getByRole('group', { name: 'Titres reportés à vendredi prochain' })
+    await expect(postponed).toContainText('Le Film B')
+    await expect(entries(page)).toHaveCount(2)
+    // Not removed: the group of removed titles does not appear
+    await expect(page.getByRole('group', { name: 'Titres retirés, pas encore enregistrés' })).toHaveCount(0)
+    await expect(preview(page).locator('#order')).toHaveText('film:a, episodes:s')
+
+    await page.getByRole('button', { name: 'Enregistrer' }).click()
+    await expect(page.getByText('Le résumé partira avec vos choix.')).toBeVisible()
+    expect(captured.saves).toHaveLength(1)
+    expect(captured.saves[0]).toMatchObject({ order: ['film:a', 'episodes:s'], removed: [], postponed: ['film:b'] })
+
+    // Saved: still postponed, and the preview still leaves it out
+    await expect(postponed).toContainText('Le Film B')
+    await expect(preview(page).locator('#order')).toHaveText('film:a, episodes:s')
+
+    // « Annuler le report »: back in its place, in the preview too
+    await page.getByRole('button', { name: 'Annuler le report de Le Film B' }).click()
+    await expect(postponed).toHaveCount(0)
+    await expect(entries(page)).toHaveCount(3)
+    await expect(entries(page).last()).toContainText('Le Film B')
+    await expect(preview(page).locator('#order')).toHaveText('film:a, episodes:s, film:b')
+    await page.getByRole('button', { name: 'Enregistrer' }).click()
+    await expect.poll(() => captured.saves.length).toBe(2)
+    expect(captured.saves[1]).toMatchObject({ order: ['film:a', 'episodes:s', 'film:b'], postponed: [] })
   })
 
   test('A decouvrir : un autre tirage remplace un titre', async ({ page }) => {
@@ -332,7 +373,7 @@ test.describe('Ecran Courriel - acces', () => {
 
     test('chaque route lui est refusee', async ({ page }) => {
       await page.goto('/films')
-      const draft = { sendAt: SEND_AT, order: [], removed: [], added: [], discoveries: [], note: '', featured: null }
+      const draft = { sendAt: SEND_AT, order: [], removed: [], added: [], discoveries: [], note: '', featured: null, postponed: [] }
       const answers = await Promise.all([
         page.request.get(DIGEST_URL, { maxRedirects: 0, failOnStatusCode: false }),
         page.request.put(DIGEST_URL, { data: draft, maxRedirects: 0, failOnStatusCode: false }),
