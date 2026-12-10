@@ -4,7 +4,8 @@
  * en chiffres à largeur fixe ; barre de progression fine, blanche, sans
  * Rouille ; menu « Audio et sous-titres » ouvert et fermé au clavier ;
  * contour blanc de 2 px (et son anneau sombre) à la sélection ; une touche fait
- * réapparaître les commandes ; rien ne déborde à 360 px.
+ * réapparaître les commandes ; les flèches avancent et reculent la vidéo
+ * depuis la barre de progression et le menu ; rien ne déborde à 360 px.
  *
  * The NAS's films are not here: the catalogue and the sheet are real, the
  * video, its tracks and the playback position are answered by
@@ -13,7 +14,7 @@
  */
 
 import { test, expect, type Locator, type Page } from '@playwright/test'
-import { routeFakePlayback } from '../../helpers/fake-playback'
+import { routeFakePlayback, type FakeClip } from '../../helpers/fake-playback'
 
 /** A row whose order does not change while the page is open */
 const STABLE_ROW = 'Derniers ajouts'
@@ -33,9 +34,12 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
-/** Opens the first film of a stable row, then « Lire »: the player is on screen */
-async function openPlayer(page: Page): Promise<Locator> {
-  await routeFakePlayback(page)
+/**
+ * Opens the first film of a stable row, then « Lire »: the player is on
+ * screen. The 6 s clip by default; the 2 min one where 10 s seeks must fit.
+ */
+async function openPlayer(page: Page, clip: FakeClip = 'short'): Promise<Locator> {
+  await routeFakePlayback(page, { clip })
   await page.goto('/films')
   const row = page.locator('section').filter({
     has: page.getByRole('heading', { level: 2, name: STABLE_ROW, exact: true }),
@@ -201,6 +205,44 @@ test.describe('Lecteur : habillage', () => {
     await expect(bar).toBeFocused()
     await expect(bar).toHaveCSS('outline-width', '2px')
     await expect(bar.locator('[class*="progressFilled"]')).toHaveCSS('height', '6px')
+  })
+
+  test('les flèches déplacent la vidéo de 10 s depuis la barre et le menu, Échap ferme le menu', async ({ page }) => {
+    // The shortcuts skip a key an element already used (the next-episode
+    // card's arrows): the bar and the menu use none, the arrows still seek
+    const player = await openPlayer(page, 'long')
+    await pauseWithControls(page, player)
+    const at = (seconds: number) => page.evaluate((s) => {
+      const video = document.querySelector('video')
+      if (video) video.currentTime = s
+    }, seconds)
+    const time = () => page.evaluate(() => document.querySelector('video')?.currentTime ?? 0)
+
+    // Progress bar selected: right goes 10 s on, left 10 s back
+    await tabTo(page, /^Position de lecture$/)
+    const bar = player.getByRole('slider', { name: 'Position de lecture' })
+    await expect(bar).toBeFocused()
+    await at(30)
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(time).toBeCloseTo(40, 0)
+    await page.keyboard.press('ArrowLeft')
+    await expect.poll(time).toBeCloseTo(30, 0)
+
+    // Menu open, a choice selected: the arrows still seek, Escape closes it
+    await tabTo(page, /^Audio et sous-titres$/)
+    await page.keyboard.press('Enter')
+    const menu = player.locator('#player-settings-menu')
+    await expect(menu).toBeVisible()
+    await page.keyboard.press('Tab')
+    expect(await page.evaluate(() => Boolean(document.activeElement?.closest('#player-settings-menu')))).toBe(true)
+    await at(60)
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(time).toBeCloseTo(70, 0)
+    await page.keyboard.press('ArrowLeft')
+    await expect.poll(time).toBeCloseTo(60, 0)
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
+    await expect(player.getByRole('button', { name: 'Audio et sous-titres' })).toBeFocused()
   })
 
   test('une touche fait réapparaître les commandes', async ({ page }) => {
