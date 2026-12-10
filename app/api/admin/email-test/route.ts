@@ -8,7 +8,8 @@
  *                                                    session, never from the body
  *   { destination: 'mail-tester', address }          one address of mail-tester.com
  *                                                    (test-xxxx@srv1.mail-tester.com)
- * Nothing else is accepted. At most 5 sends per hour and per administrator.
+ * Nothing else is accepted. At most 5 test emails per hour and per
+ * administrator, counted with the digest test (email-digest-test).
  *
  * Answers: 200 sent, 503 not_configured (no Resend key), 502 refused by
  * Resend, 429 too many tests. No address is ever logged.
@@ -17,7 +18,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authErrorResponse, requireAdmin } from '@/lib/api-auth'
 import { allowAttempt } from '@/lib/rate-limit'
-import { sendEmail, type RefusalReason } from '@/lib/email/send'
+import { sendEmail } from '@/lib/email/send'
+import { NOT_CONFIGURED_MESSAGE, REFUSAL_MESSAGES } from '@/lib/email/refusal-messages'
 import { ensureEmailPreferences } from '@/lib/email/preferences'
 import {
   buildTestEmail,
@@ -25,19 +27,9 @@ import {
   parseTestDestination,
   samplePosters,
 } from '@/lib/email/test-email'
+import { MAX_TEST_EMAILS, TEST_EMAIL_WINDOW_MS, testEmailLimitKey } from '@/lib/email/test-destination'
 
 export const dynamic = 'force-dynamic'
-
-const MAX_TESTS = 5
-const WINDOW_MS = 60 * 60 * 1000
-
-const REFUSAL_MESSAGES: Record<RefusalReason, string> = {
-  rate_limited: 'Resend a refusé l’envoi : trop de demandes en même temps. Réessayez dans un instant.',
-  quota_exceeded: 'Resend a refusé l’envoi : le quota de courriels du jour ou du mois est atteint.',
-  unauthorized: 'Resend a refusé l’envoi : la clé est refusée ou n’a pas le droit d’écrire depuis leon.direct.',
-  invalid: 'Resend a refusé ce courriel. Les journaux du serveur donnent le code de l’erreur.',
-  unavailable: 'Resend ne répond pas pour le moment. Réessayez dans quelques minutes.',
-}
 
 function answer(status: number, body: Record<string, unknown>) {
   return NextResponse.json(body, { status })
@@ -71,11 +63,11 @@ export async function POST(request: NextRequest) {
   }
 
   // Counted once the request is valid, whatever Resend answers
-  if (!allowAttempt(`email-test:${admin.id}`, MAX_TESTS, WINDOW_MS)) {
+  if (!allowAttempt(testEmailLimitKey(admin.id), MAX_TEST_EMAILS, TEST_EMAIL_WINDOW_MS)) {
     return answer(429, {
       success: false,
       status: 'rate_limited',
-      message: `${MAX_TESTS} essais par heure au plus. Réessayez plus tard.`,
+      message: `${MAX_TEST_EMAILS} essais par heure au plus. Réessayez plus tard.`,
     })
   }
 
@@ -115,7 +107,7 @@ export async function POST(request: NextRequest) {
     return answer(503, {
       success: false,
       status: 'not_configured',
-      message: 'L’envoi n’est pas configuré : la clé RESEND_API_KEY manque sur le serveur.',
+      message: NOT_CONFIGURED_MESSAGE,
     })
   }
 

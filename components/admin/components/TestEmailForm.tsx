@@ -7,7 +7,12 @@ import { isMailTesterAddress } from '@/lib/email/test-destination'
 import formStyles from './InviteUserForm.module.css'
 import styles from './TestEmailForm.module.css'
 
+/** Which test: the layout with a few posters, or the real digest of the week under way */
+export type TestEmailKind = 'layout' | 'digest'
+
 interface TestEmailFormProps {
+  /** « layout » by default */
+  kind?: TestEmailKind
   onCancel: () => void
   /** Told when sending starts and ends (the panel does not close on Escape meanwhile) */
   onBusyChange?: (busy: boolean) => void
@@ -24,13 +29,31 @@ const MAIL_TESTER_HINT = 'Une adresse de la forme test-…@srv1.mail-tester.com,
 const NETWORK_MESSAGE = 'Connexion impossible. Vérifiez votre réseau, puis réessayez.'
 const SERVER_MESSAGE = 'Une erreur est survenue. Réessayez dans un instant.'
 
+const KINDS: Record<TestEmailKind, { endpoint: string; title: string; hint: string; submit: string }> = {
+  layout: {
+    endpoint: '/api/admin/email-test',
+    title: 'Courriel d’essai',
+    hint: 'La mise en page des courriels de LEON, avec quelques affiches du catalogue. Il part de ne-pas-repondre@leon.direct.',
+    submit: 'Envoyer l’essai',
+  },
+  digest: {
+    endpoint: '/api/admin/email-digest-test',
+    title: 'Résumé de cette semaine',
+    hint: 'Le vrai résumé du vendredi, construit avec les nouveautés arrivées depuis vendredi dernier à 17 h. Il ne part que vers vous (ou mail-tester.com), jamais aux autres personnes. Sans nouveauté, rien ne part.',
+    submit: 'Envoyer le résumé',
+  },
+}
+
 /**
- * « M'envoyer un courriel d'essai » (COURRIELS-1): sends the email layout,
- * with posters of the catalogue, to the administrator's own address (read on
- * the server from the session) or to one mail-tester.com address. The answer
- * stays in the panel: sent, not configured (no Resend key) or refused.
+ * « M'envoyer un courriel d'essai » (COURRIELS-1) and « M'envoyer le résumé
+ * de cette semaine » (COURRIELS-2a): sends the email layout with posters of
+ * the catalogue, or the real digest of the week, to the administrator's own
+ * address (read on the server from the session) or to one mail-tester.com
+ * address. The answer stays in the panel: sent, nothing new this week (the
+ * digest only), not configured (no Resend key) or refused.
  */
-export function TestEmailForm({ onCancel, onBusyChange }: TestEmailFormProps) {
+export function TestEmailForm({ kind = 'layout', onCancel, onBusyChange }: TestEmailFormProps) {
+  const texts = KINDS[kind]
   const [destination, setDestination] = useState<Destination>('self')
   const [address, setAddress] = useState('')
   const [sending, setSending] = useState(false)
@@ -54,7 +77,7 @@ export function TestEmailForm({ onCancel, onBusyChange }: TestEmailFormProps) {
 
     setSending(true)
     try {
-      const response = await sessionFetch('/api/admin/email-test', {
+      const response = await sessionFetch(texts.endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(destination === 'self' ? { destination } : { destination, address: address.trim() }),
@@ -69,11 +92,8 @@ export function TestEmailForm({ onCancel, onBusyChange }: TestEmailFormProps) {
 
   return (
     <form id="test-email-form" className={formStyles.form} onSubmit={handleSubmit} aria-labelledby="test-email-title" noValidate>
-      <h3 id="test-email-title" className={formStyles.title}>Courriel d’essai</h3>
-      <p className={formStyles.hint}>
-        La mise en page des courriels de LEON, avec quelques affiches du catalogue.
-        Il part de ne-pas-repondre@leon.direct.
-      </p>
+      <h3 id="test-email-title" className={formStyles.title}>{texts.title}</h3>
+      <p className={formStyles.hint}>{texts.hint}</p>
 
       <fieldset className={styles.choices} disabled={sending}>
         <legend className={styles.legend}>Destination</legend>
@@ -136,7 +156,7 @@ export function TestEmailForm({ onCancel, onBusyChange }: TestEmailFormProps) {
       <div className={formStyles.actions}>
         <button type="submit" className={`${formStyles.button} ${formStyles.buttonFilled}`} disabled={sending}>
           {sending && <RefreshCw size={14} className={formStyles.spin} aria-hidden="true" />}
-          {sending ? 'Envoi en cours' : 'Envoyer l’essai'}
+          {sending ? 'Envoi en cours' : texts.submit}
         </button>
         <button type="button" className={formStyles.button} onClick={onCancel} disabled={sending}>
           Fermer

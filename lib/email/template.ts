@@ -6,10 +6,12 @@
  *   2. a large title, bold, wide capitals (Archivo Expanded is not available
  *      in mail clients, Arial Black comes close; no picture of text)
  *   3. one sentence of introduction
- *   4. a grid of posters, 3 per row on a computer, 2 on a phone (title and
- *      year under each)
- *   5. a light pill button « Voir sur LEON »
- *   6. a quiet footer: why the person gets this email, and the unsubscribe
+ *   4. an optional short word from Lionel, in plain text
+ *   5. a grid of posters, 3 per row on a computer, 2 on a phone (title,
+ *      year and an optional detail line under each), then optional titled
+ *      sections, each with its own grid (the Friday digest)
+ *   6. a light pill button « Voir sur LEON »
+ *   7. a quiet footer: why the person gets this email, and the unsubscribe
  *      link when it applies
  *
  * Mail-client rules followed here: layout tables and inline styles, 600 px
@@ -27,7 +29,8 @@
  * stretched (a rare poster that is not 2:3 then makes its row uneven).
  *
  * Only links to leon.direct and posters from TMDB are kept: anything else
- * given to this function is dropped (see lib/email/links.ts).
+ * given to this function is dropped (see lib/email/links.ts). A title without
+ * a poster (imageUrl null) keeps its place, with a dark frame instead.
  */
 
 import { SITE_URL } from './config'
@@ -36,10 +39,28 @@ import { isLeonLink, isTmdbImage } from './links'
 export interface EmailPoster {
   title: string
   year: number | null
-  /** Absolute https address of a TMDB picture */
-  imageUrl: string
+  /** Absolute https address of a TMDB picture; null for a title without poster (dark frame) */
+  imageUrl: string | null
   /** Absolute https address of a page of leon.direct */
   href: string
+  /** One more line under the year, such as « Saison 1 : 8 nouveaux épisodes » */
+  detail?: string | null
+}
+
+/** A titled group of posters after the main grid (« À découvrir »). */
+export interface EmailSection {
+  heading: string
+  /** One sentence under the heading */
+  intro?: string | null
+  posters: EmailPoster[]
+  /** One sentence under the grid, such as « Et 3 autres nouveautés… » */
+  footnote?: string | null
+}
+
+/** A short word in plain text, shown under the introduction and signed. */
+export interface EmailNote {
+  text: string
+  signature: string
 }
 
 export interface EmailContent {
@@ -50,6 +71,12 @@ export interface EmailContent {
   /** One sentence under the title */
   intro: string
   posters?: EmailPoster[]
+  /** One sentence under the main grid */
+  footnote?: string | null
+  /** Optional word from Lionel, escaped, line breaks kept. Nothing when empty. */
+  note?: EmailNote | null
+  /** Titled groups of posters after the main grid */
+  sections?: EmailSection[]
   /** Main button. « Voir sur LEON », towards the films, by default */
   button?: { label: string; href: string }
   /** Footer sentence: why this person gets this email */
@@ -65,6 +92,10 @@ export interface RenderedEmail {
 
 /** A grid of more posters than this would weigh too much (and say too much). */
 export const MAX_POSTERS = 12
+/** The main grid of the Friday digest may show a busy week: 8 rows of 3. */
+export const MAX_DIGEST_POSTERS = 24
+/** A longer word than this is cut: the email is a digest, not a letter. */
+export const MAX_NOTE_LENGTH = 1000
 
 const COLORS = {
   page: '#08090a',
@@ -100,31 +131,54 @@ export function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;')
 }
 
-/** Posters that may be shown: allowed picture and link, a title, at most MAX_POSTERS. */
-export function keptPosters(posters: EmailPoster[] | undefined): EmailPoster[] {
+/**
+ * Posters that may be shown: a title, a link to leon.direct, and a TMDB
+ * picture or none at all (any other picture drops the poster). At most `max`.
+ */
+export function keptPosters(posters: EmailPoster[] | undefined, max: number = MAX_POSTERS): EmailPoster[] {
   return (posters ?? [])
-    .filter((poster) => poster.title.trim() !== '' && isTmdbImage(poster.imageUrl) && isLeonLink(poster.href))
-    .slice(0, MAX_POSTERS)
+    .filter((poster) => poster.title.trim() !== ''
+      && (poster.imageUrl === null || isTmdbImage(poster.imageUrl))
+      && isLeonLink(poster.href))
+    .slice(0, max)
+}
+
+/** The note to show, trimmed and cut, or null when there is none. */
+export function keptNote(note: EmailNote | null | undefined): EmailNote | null {
+  const text = (note?.text ?? '').replace(/\r\n?/g, '\n').trim()
+  if (!note || !text) return null
+  return { text: text.slice(0, MAX_NOTE_LENGTH).trim(), signature: note.signature.trim() }
 }
 
 function posterAlt(poster: EmailPoster): string {
   return poster.year ? `Affiche de ${poster.title} (${poster.year})` : `Affiche de ${poster.title}`
 }
 
+function smallLine(text: string): string {
+  return `<p style="margin:2px 0 0;font-family:${FONT};font-size:13px;line-height:18px;color:${COLORS.text};">${escapeHtml(text)}</p>`
+}
+
+function posterPicture(poster: EmailPoster, href: string): string {
+  if (poster.imageUrl === null) {
+    // No poster: a dark frame of the same size, so the grid keeps its rhythm
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:${IMAGE_WIDTH}px;"><tr><td height="${IMAGE_HEIGHT}" bgcolor="${COLORS.placeholder}" style="height:${IMAGE_HEIGHT}px;background-color:${COLORS.placeholder};border-radius:8px;font-size:0;line-height:0;"><a href="${href}" aria-label="${escapeHtml(poster.title)}" style="display:block;height:${IMAGE_HEIGHT}px;text-decoration:none;">&nbsp;</a></td></tr></table>`
+  }
+  return `<a href="${href}" style="text-decoration:none;"><img src="${escapeHtml(poster.imageUrl)}" width="${IMAGE_WIDTH}" height="${IMAGE_HEIGHT}" alt="${escapeHtml(posterAlt(poster))}" style="display:block;width:100%;max-width:${IMAGE_WIDTH}px;height:auto;aspect-ratio:2/3;object-fit:cover;border:0;border-radius:8px;background-color:${COLORS.placeholder};color:${COLORS.text};font-family:${FONT};font-size:12px;"></a>`
+}
+
 function posterCell(poster: EmailPoster): string {
   const href = escapeHtml(poster.href)
-  const year = poster.year
-    ? `<p style="margin:2px 0 0;font-family:${FONT};font-size:13px;line-height:18px;color:${COLORS.text};">${poster.year}</p>`
-    : ''
+  const year = poster.year ? smallLine(String(poster.year)) : ''
+  const detail = poster.detail?.trim() ? smallLine(poster.detail.trim()) : ''
   return `<div class="poster" style="display:inline-block;vertical-align:top;width:100%;max-width:${CELL_WIDTH}px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:0 ${GUTTER}px 28px;">
-<a href="${href}" style="text-decoration:none;"><img src="${escapeHtml(poster.imageUrl)}" width="${IMAGE_WIDTH}" height="${IMAGE_HEIGHT}" alt="${escapeHtml(posterAlt(poster))}" style="display:block;width:100%;max-width:${IMAGE_WIDTH}px;height:auto;aspect-ratio:2/3;object-fit:cover;border:0;border-radius:8px;background-color:${COLORS.placeholder};color:${COLORS.text};font-family:${FONT};font-size:12px;"></a>
+${posterPicture(poster, href)}
 <p style="margin:12px 0 0;font-family:${FONT};font-size:14px;line-height:20px;font-weight:500;color:${COLORS.strong};"><a href="${href}" style="color:${COLORS.strong};text-decoration:none;">${escapeHtml(poster.title)}</a></p>
-${year}</td></tr></table>
+${year}${detail}</td></tr></table>
 </div>`
 }
 
-function posterGrid(posters: EmailPoster[]): string {
+function posterGrid(posters: EmailPoster[], top: number = 40): string {
   if (posters.length === 0) return ''
 
   // Outlook on Windows does not lay out inline blocks: a "ghost" table, only
@@ -138,9 +192,42 @@ function posterGrid(posters: EmailPoster[]): string {
     return opening + posterCell(poster)
   })
 
-  return `<tr><td class="grid" style="padding:40px ${40 - GUTTER}px 0;font-size:0;line-height:0;text-align:left;">
+  return `<tr><td class="grid" style="padding:${top}px ${40 - GUTTER}px 0;font-size:0;line-height:0;text-align:left;">
 ${cells.join('\n')}<!--[if mso]></td></tr></table><![endif]-->
 </td></tr>`
+}
+
+function paragraphRow(text: string, top: number): string {
+  return `<tr><td class="pad" style="padding:${top}px 40px 0;">
+<p style="margin:0;font-family:${FONT};font-size:16px;line-height:26px;color:${COLORS.text};">${escapeHtml(text)}</p>
+</td></tr>`
+}
+
+function noteRow(note: EmailNote): string {
+  const text = note.text.split('\n').map(escapeHtml).join('<br>')
+  const signature = note.signature
+    ? `<p style="margin:10px 0 0;font-family:${FONT};font-size:14px;line-height:20px;color:${COLORS.text};">— ${escapeHtml(note.signature)}</p>`
+    : ''
+  return `<tr><td class="pad" style="padding:28px 40px 0;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+<td width="2" bgcolor="${COLORS.rule}" style="width:2px;background-color:${COLORS.rule};font-size:0;line-height:0;">&nbsp;</td>
+<td style="padding:2px 0 2px 18px;"><p style="margin:0;font-family:${FONT};font-size:16px;line-height:26px;color:${COLORS.strong};">${text}</p>${signature}</td>
+</tr></table>
+</td></tr>`
+}
+
+function sectionRows(section: EmailSection): string {
+  const posters = keptPosters(section.posters, MAX_DIGEST_POSTERS)
+  if (posters.length === 0) return ''
+  const heading = section.heading.toLocaleUpperCase('fr-FR')
+  const intro = section.intro?.trim() ? paragraphRow(section.intro.trim(), 12) : ''
+  const footnote = section.footnote?.trim() ? paragraphRow(section.footnote.trim(), 0) : ''
+  return `<tr><td class="pad section" style="padding:56px 40px 0;">
+<h2 style="margin:0;font-family:${DISPLAY_FONT};font-size:22px;line-height:28px;font-weight:900;letter-spacing:0.02em;color:${COLORS.strong};">${escapeHtml(heading)}</h2>
+</td></tr>
+${intro}
+${posterGrid(posters, 32)}
+${footnote}`
 }
 
 function buttonRow(button: { label: string; href: string }): string {
@@ -166,7 +253,16 @@ ${unsubscribe}
 </td></tr>`
 }
 
-function renderHtml(content: EmailContent, posters: EmailPoster[], button: { label: string; href: string }, unsubscribeUrl: string | null): string {
+interface Kept {
+  posters: EmailPoster[]
+  note: EmailNote | null
+  sections: EmailSection[]
+  button: { label: string; href: string }
+  unsubscribeUrl: string | null
+}
+
+function renderHtml(content: EmailContent, kept: Kept): string {
+  const { posters, note, sections, button, unsubscribeUrl } = kept
   const title = content.title.toLocaleUpperCase('fr-FR')
   // Filler after the preheader, so the inbox does not show the start of the body after it
   const filler = '&#847;&zwnj;&nbsp;'.repeat(60)
@@ -196,6 +292,7 @@ a { text-decoration: none; }
   .title { font-size: 26px !important; line-height: 31px !important; }
   .top { padding-top: 32px !important; }
   .title-row { padding-top: 44px !important; }
+  .section { padding-top: 44px !important; }
 }
 </style>
 </head>
@@ -218,7 +315,10 @@ a { text-decoration: none; }
 <tr><td class="pad" style="padding:20px 40px 0;">
 <p style="margin:0;font-family:${FONT};font-size:16px;line-height:26px;color:${COLORS.text};">${escapeHtml(content.intro)}</p>
 </td></tr>
+${note ? noteRow(note) : ''}
 ${posterGrid(posters)}
+${content.footnote?.trim() ? paragraphRow(content.footnote.trim(), 0) : ''}
+${sections.map(sectionRows).join('\n')}
 ${buttonRow(button)}
 ${footerRow(content.reason, unsubscribeUrl)}
 </table>
@@ -230,13 +330,35 @@ ${footerRow(content.reason, unsubscribeUrl)}
 `
 }
 
-function renderText(content: EmailContent, posters: EmailPoster[], button: { label: string; href: string }, unsubscribeUrl: string | null): string {
-  const lines: string[] = ['LEON', '', content.title, '', content.intro, '']
-
+function textPosters(lines: string[], posters: EmailPoster[]): void {
   for (const poster of posters) {
     lines.push(poster.year ? `${poster.title} (${poster.year})` : poster.title)
+    if (poster.detail?.trim()) lines.push(poster.detail.trim())
     lines.push(poster.href)
     lines.push('')
+  }
+}
+
+function renderText(content: EmailContent, kept: Kept): string {
+  const { posters, note, sections, button, unsubscribeUrl } = kept
+  const lines: string[] = ['LEON', '', content.title, '', content.intro, '']
+
+  if (note) {
+    lines.push(...note.text.split('\n'))
+    if (note.signature) lines.push(`— ${note.signature}`)
+    lines.push('')
+  }
+
+  textPosters(lines, posters)
+  if (content.footnote?.trim()) lines.push(content.footnote.trim(), '')
+
+  for (const section of sections) {
+    const sectionPosters = keptPosters(section.posters, MAX_DIGEST_POSTERS)
+    if (sectionPosters.length === 0) continue
+    lines.push(section.heading, '')
+    if (section.intro?.trim()) lines.push(section.intro.trim(), '')
+    textPosters(lines, sectionPosters)
+    if (section.footnote?.trim()) lines.push(section.footnote.trim(), '')
   }
 
   lines.push(`${button.label} : ${button.href}`, '', '—', content.reason)
@@ -250,15 +372,17 @@ function renderText(content: EmailContent, posters: EmailPoster[], button: { lab
  * Build the HTML and plain-text versions of an email.
  * Links outside leon.direct and pictures outside TMDB are left out.
  */
-export function renderEmail(content: EmailContent): RenderedEmail {
-  const posters = keptPosters(content.posters)
+export function renderEmail(content: EmailContent, options: { maxPosters?: number } = {}): RenderedEmail {
+  const posters = keptPosters(content.posters, Math.min(options.maxPosters ?? MAX_POSTERS, MAX_DIGEST_POSTERS))
   const button = content.button && isLeonLink(content.button.href) && content.button.label.trim()
     ? content.button
     : DEFAULT_BUTTON
   const unsubscribeUrl = content.unsubscribeUrl && isLeonLink(content.unsubscribeUrl) ? content.unsubscribeUrl : null
 
+  const kept: Kept = { posters, note: keptNote(content.note), sections: content.sections ?? [], button, unsubscribeUrl }
+
   return {
-    html: renderHtml(content, posters, button, unsubscribeUrl),
-    text: renderText(content, posters, button, unsubscribeUrl),
+    html: renderHtml(content, kept),
+    text: renderText(content, kept),
   }
 }

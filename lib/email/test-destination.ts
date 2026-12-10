@@ -28,3 +28,14 @@ export function parseTestDestination(body: unknown): TestDestination | null {
   }
   return null
 }
+
+/**
+ * Test emails of an administrator, whatever their kind (layout or digest):
+ * 5 per hour at most, counted together.
+ */
+export const MAX_TEST_EMAILS = 5
+export const TEST_EMAIL_WINDOW_MS = 60 * 60 * 1000
+
+export function testEmailLimitKey(adminId: string): string {
+  return `email-test:${adminId}`
+}

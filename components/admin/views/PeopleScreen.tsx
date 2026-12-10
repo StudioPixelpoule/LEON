@@ -22,12 +22,16 @@
  * - "M'envoyer un courriel d'essai" (COURRIELS-1): the email layout sent to
  *   the administrator's own address, or to mail-tester.com
  *   (POST /api/admin/email-test).
+ * - "M'envoyer le résumé de cette semaine" (COURRIELS-2a): the real Friday
+ *   digest of the week under way, to the same destinations, nothing sent when
+ *   nothing is new (POST /api/admin/email-digest-test). One test panel open
+ *   at a time.
  */
 
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useAdminToast } from '@/components/admin/Toast/Toast'
 import { InviteUserForm } from '@/components/admin/components/InviteUserForm'
-import { TestEmailForm } from '@/components/admin/components/TestEmailForm'
+import { TestEmailForm, type TestEmailKind } from '@/components/admin/components/TestEmailForm'
 import { useAdminDialog } from '@/components/admin/hooks/useAdminDialog'
 import { usePeople } from '@/components/admin/hooks/usePeople'
 import {
@@ -84,9 +88,11 @@ export function PeopleScreen({ onPeopleChange }: PeopleScreenProps) {
 
   const [inviteBusy, setInviteBusy] = useState(false)
   const inviteButtonRef = useRef<HTMLButtonElement>(null)
-  const [testing, setTesting] = useState(false)
+  // The open test panel, if any: the layout test or the digest of the week
+  const [testing, setTesting] = useState<TestEmailKind | null>(null)
   const [testBusy, setTestBusy] = useState(false)
   const testButtonRef = useRef<HTMLButtonElement>(null)
+  const digestButtonRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const headlineRef = useRef<HTMLParagraphElement>(null)
   const returnFocusTo = useRef<string | null>(null)
@@ -117,11 +123,11 @@ export function PeopleScreen({ onPeopleChange }: PeopleScreenProps) {
     returnFocus: inviteButtonRef,
   })
   const testPanel = useAdminDialog<HTMLElement>({
-    open: testing,
+    open: testing !== null,
     onClose: closeTest,
     busy: testBusy,
     trapFocus: false,
-    returnFocus: testButtonRef,
+    returnFocus: testing === 'digest' ? digestButtonRef : testButtonRef,
   })
   const deletionKeys = useAdminDialog<HTMLDivElement>({
     open: pending !== null,
@@ -142,9 +148,16 @@ export function PeopleScreen({ onPeopleChange }: PeopleScreenProps) {
   }
 
   function closeTest() {
-    setTesting(false)
+    const button = testing === 'digest' ? digestButtonRef : testButtonRef
+    setTesting(null)
     setTestBusy(false)
-    testButtonRef.current?.focus()
+    button.current?.focus()
+  }
+
+  /** Opens this test panel, or closes it when it is the one open (never while sending) */
+  function toggleTest(kind: TestEmailKind) {
+    if (testBusy) return
+    setTesting((open) => (open === kind ? null : kind))
   }
 
   async function handleInvite(email: string, firstName: string) {
@@ -264,11 +277,21 @@ export function PeopleScreen({ onPeopleChange }: PeopleScreenProps) {
             ref={testButtonRef}
             type="button"
             className={styles.button}
-            aria-expanded={testing}
+            aria-expanded={testing === 'layout'}
             aria-controls="people-test-email-panel"
-            onClick={() => setTesting((open) => !open)}
+            onClick={() => toggleTest('layout')}
           >
             M&apos;envoyer un courriel d&apos;essai
+          </button>
+          <button
+            ref={digestButtonRef}
+            type="button"
+            className={styles.button}
+            aria-expanded={testing === 'digest'}
+            aria-controls="people-test-email-panel"
+            onClick={() => toggleTest('digest')}
+          >
+            M&apos;envoyer le résumé de cette semaine
           </button>
         </div>
       </div>
@@ -290,10 +313,11 @@ export function PeopleScreen({ onPeopleChange }: PeopleScreenProps) {
           id="people-test-email-panel"
           ref={testPanel.ref}
           className={styles.panel}
-          aria-label="Courriel d'essai"
+          aria-label={testing === 'digest' ? 'Résumé de cette semaine' : 'Courriel d\'essai'}
           onKeyDown={testPanel.onKeyDown}
         >
-          <TestEmailForm onCancel={closeTest} onBusyChange={setTestBusy} />
+          {/* A new key per kind: switching panels starts from a fresh form */}
+          <TestEmailForm key={testing} kind={testing} onCancel={closeTest} onBusyChange={setTestBusy} />
         </section>
       )}
 
