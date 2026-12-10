@@ -5,11 +5,12 @@
  * What the digest announces is no longer « what was added this week » but
  * « what can be played and was never announced »: a film added on a Tuesday
  * and converted the next Monday is announced the Friday after. No title is
- * ever missed nor announced twice.
+ * ever missed nor announced twice. « Watchable » and « since when » follow
+ * the one rule of lib/availability.ts (DISPONIBLE-1).
  *
- * - The starting point (DIGEST_EPOCH): only titles added since Friday
- *   4 December 2026 at 17:00, Toronto time, count, so that the first digest
- *   does not announce the whole catalogue.
+ * - The starting point (DIGEST_EPOCH): only titles that became watchable
+ *   since Friday 4 December 2026 at 17:00, Toronto time, count, so that the
+ *   first digest does not announce the whole catalogue.
  * - Each edition remembers, as marks, the films, series and episodes it
  *   announced, its « À découvrir » titles and the titles Lionel removed. A
  *   mark names a title twice: by its id in the database and by its TMDB id,
@@ -33,6 +34,7 @@
  */
 
 import {
+  availableSinceOf,
   catchUpDeadline,
   latestSendAt,
   parseCatalogueDate,
@@ -328,7 +330,7 @@ function filmEntry(film: CatalogueFilm, pick: boolean): EditionEntry {
     title: film.title,
     year: film.year,
     posterUrl: film.posterUrl,
-    addedAt: parseCatalogueDate(film.addedAt) ?? DIGEST_EPOCH,
+    addedAt: availableSinceOf(film) ?? DIGEST_EPOCH,
     ...(pick ? { pick: true } : {}),
     items: [filmMark(film)],
   }
@@ -344,7 +346,7 @@ function seriesEntry(series: CatalogueSeries, episodes: CatalogueEpisode[], pick
     title: series.title,
     year: series.year,
     posterUrl: series.posterUrl,
-    addedAt: pick ? added : latest(episodes.map((episode) => parseCatalogueDate(episode.addedAt)), added),
+    addedAt: pick ? added : latest(episodes.map(availableSinceOf), added),
     ...(pick ? { pick: true } : {}),
     // Announcing a series announces the episodes it has now; later ones come as new episodes
     items: [seriesMark(series), ...episodes.map((episode) => episodeMark(episode, series))],
@@ -352,8 +354,11 @@ function seriesEntry(series: CatalogueSeries, episodes: CatalogueEpisode[], pick
 }
 
 /**
- * LEON's proposal: everything that can be played, was added since the
- * starting point, and was neither announced nor removed. Latest first.
+ * LEON's proposal: everything that can be played, became watchable since the
+ * starting point, and was neither announced nor removed. Latest available
+ * first. « Watchable since » is the availability time of DISPONIBLE-1
+ * (available_at), else the arrival of the file: a film dropped before the
+ * starting point but converted after it is announced.
  *
  * - A film: converted, identified on TMDB, never announced.
  * - A series added since the starting point, never announced, with at least
@@ -367,7 +372,7 @@ export function computeProposal(catalogue: CatalogueSnapshot, marks: MarkSummary
   const entries: EditionEntry[] = []
 
   for (const film of catalogue.films) {
-    if (!isShownFilm(film) || !onOrAfter(parseCatalogueDate(film.addedAt), since) || known(filmMark(film))) continue
+    if (!isShownFilm(film) || !onOrAfter(availableSinceOf(film), since) || known(filmMark(film))) continue
     entries.push(filmEntry(film, false))
   }
 
@@ -383,7 +388,7 @@ export function computeProposal(catalogue: CatalogueSnapshot, marks: MarkSummary
       continue
     }
 
-    const fresh = playable.filter((episode) => onOrAfter(parseCatalogueDate(episode.addedAt), since))
+    const fresh = playable.filter((episode) => onOrAfter(availableSinceOf(episode), since))
     if (fresh.length === 0) continue
     entries.push({
       ...seriesDetails(series),
@@ -393,7 +398,7 @@ export function computeProposal(catalogue: CatalogueSnapshot, marks: MarkSummary
       title: series.title,
       year: series.year,
       posterUrl: series.posterUrl,
-      addedAt: latest(fresh.map((episode) => parseCatalogueDate(episode.addedAt)), since),
+      addedAt: latest(fresh.map(availableSinceOf), since),
       seasons: Array.from(new Set(fresh.map((episode) => episode.season))).sort((a, b) => a - b),
       episodeCount: fresh.length,
       items: fresh.map((episode) => episodeMark(episode, series)),

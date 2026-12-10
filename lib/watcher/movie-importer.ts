@@ -6,6 +6,7 @@
  */
 
 import path from 'path'
+import { recordBecameAvailable } from '../availability-store'
 
 /**
  * Importer un fichier film dans la base de données avec métadonnées TMDB.
@@ -120,6 +121,8 @@ export async function importMovieToDatabase(filepath: string, fileSize: number):
       console.error(`[WATCHER] Erreur insertion base ${filename}: ${error.message}`)
     } else {
       console.log(`[WATCHER] Film importé en BDD: ${mediaData.title}${mediaData.year ? ` (${mediaData.year})` : ''} — is_transcoded: ${mediaData.is_transcoded} — pcloud_fileid: ${filepath}`)
+      // Converted already: watchable from its import (DISPONIBLE-1)
+      if (mediaData.is_transcoded === true) await recordBecameAvailable('media', { path: filepath })
     }
   } catch (error) {
     console.error(`[WATCHER] Erreur import automatique:`, error instanceof Error ? error.message : error)
@@ -150,6 +153,7 @@ export async function forceMarkAsTranscoded(filepath: string): Promise<void> {
         console.error(`[WATCHER] forceMarkAsTranscoded épisode erreur:`, error.message)
       } else if (data && data.length > 0) {
         console.log(`[WATCHER] Épisode S${data[0].season_number}E${data[0].episode_number} → is_transcoded=true (déjà transcodé)`)
+        await recordBecameAvailable('episodes', { ids: data.map((row) => row.id) })
       } else {
         // Fallback par ilike
         const { data: fallback } = await supabase
@@ -159,6 +163,7 @@ export async function forceMarkAsTranscoded(filepath: string): Promise<void> {
           .select('id')
         if (fallback && fallback.length > 0) {
           console.log(`[WATCHER] Épisode (fallback) → is_transcoded=true`)
+          await recordBecameAvailable('episodes', { ids: fallback.map((row) => row.id) })
         } else {
           console.warn(`[WATCHER] Épisode non trouvé en BDD pour forceMarkAsTranscoded: ${filename}`)
         }
@@ -175,6 +180,7 @@ export async function forceMarkAsTranscoded(filepath: string): Promise<void> {
         console.error(`[WATCHER] forceMarkAsTranscoded film erreur:`, error.message)
       } else if (data && data.length > 0) {
         console.log(`[WATCHER] Film "${data[0].title}" → is_transcoded=true (déjà transcodé)`)
+        await recordBecameAvailable('media', { ids: data.map((row) => row.id) })
       } else {
         // Fallback par ilike sur le nom de fichier
         const { data: fallback } = await supabase
@@ -184,6 +190,7 @@ export async function forceMarkAsTranscoded(filepath: string): Promise<void> {
           .select('id, title')
         if (fallback && fallback.length > 0) {
           console.log(`[WATCHER] Film "${fallback[0].title}" (fallback) → is_transcoded=true`)
+          await recordBecameAvailable('media', { ids: fallback.map((row) => row.id) })
         } else {
           console.warn(`[WATCHER] Film non trouvé en BDD pour forceMarkAsTranscoded: ${filename}`)
         }

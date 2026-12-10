@@ -4,10 +4,13 @@
  * Read only: nothing is written. The choices themselves are made by the pure
  * functions of lib/email/digest.ts and lib/email/edition.ts (COURRIELS-2b).
  * Since COURRIELS-2c it also reads what the warm layout shows: wide picture,
- * summary, length and genres.
+ * summary, length and genres. Since DISPONIBLE-1 it reads when films and
+ * episodes became watchable (available_at), once the database has it.
  */
 
 import { createSupabaseAdmin } from '@/lib/supabase'
+import { isPlayable } from '@/lib/availability'
+import { withAvailabilityColumn, type DatabaseError } from '@/lib/availability-store'
 import type { CatalogueEpisode, CatalogueFilm, CatalogueSeries, CatalogueSnapshot } from './digest'
 
 /** PostgREST answers at most 1,000 rows at a time: the episodes are read in pages. */
@@ -22,6 +25,7 @@ interface FilmRow {
   poster_url: string | null
   rating: number | null
   created_at: string | null
+  available_at?: string | null
   is_transcoded: boolean | null
   tmdb_id: number | null
   backdrop_url: string | null
@@ -48,26 +52,40 @@ interface EpisodeRow {
   season_number: number
   episode_number: number
   created_at: string | null
+  available_at?: string | null
   is_transcoded: boolean | null
 }
 
-type PageQuery<T> = (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { code?: string } | null }>
+type PageQuery<T> = (from: number, to: number) => PromiseLike<{ data: T[] | null; error: DatabaseError | null }>
 
-/** Every row of a query, page after page, in a stable order. null when a page cannot be read. */
-async function readAll<T>(table: string, query: PageQuery<T>): Promise<T[] | null> {
+/** Every row of a query, page after page, in a stable order; the first error stops the reading. */
+async function readPages<T>(query: PageQuery<T>): Promise<{ data: T[] | null; error: DatabaseError | null }> {
   const rows: T[] = []
   for (let page = 0; page < MAX_PAGES; page++) {
     const from = page * PAGE_SIZE
     const { data, error } = await query(from, from + PAGE_SIZE - 1)
-    if (error || !data) {
-      console.error(`[DB] digest: ${table} unreadable: ${error?.code ?? 'unknown'}`)
-      return null
-    }
+    if (error || !data) return { data: null, error: error ?? { code: 'unknown' } }
     rows.push(...data)
-    if (data.length < PAGE_SIZE) return rows
+    if (data.length < PAGE_SIZE) return { data: rows, error: null }
   }
-  console.error(`[DB] digest: ${table} has more than ${MAX_PAGES * PAGE_SIZE} rows, read stopped`)
+  return { data: null, error: { code: 'too-many-rows' } }
+}
+
+/** The rows, or null (logged) when they cannot be read. */
+function rowsOf<T>(table: string, { data, error }: { data: T[] | null; error: DatabaseError | null }): T[] | null {
+  if (data && !error) return data
+  if (error?.code === 'too-many-rows') {
+    console.error(`[DB] digest: ${table} has more than ${MAX_PAGES * PAGE_SIZE} rows, read stopped`)
+  } else {
+    console.error(`[DB] digest: ${table} unreadable: ${error?.code ?? 'unknown'}`)
+  }
   return null
+}
+
+/** Rows of a table that has available_at once migrated: read without it until then. */
+async function readWithAvailability<T>(table: string, query: (withAvailability: boolean) => PageQuery<T>): Promise<T[] | null> {
+  const { result } = await withAvailabilityColumn((withColumn) => readPages(query(withColumn)))
+  return rowsOf(table, result)
 }
 
 function yearOf(date: string | null): number | null {
@@ -79,22 +97,23 @@ function yearOf(date: string | null): number | null {
 export async function loadCatalogueSnapshot(): Promise<CatalogueSnapshot | null> {
   try {
     const supabase = createSupabaseAdmin()
+    const availability = (withColumn: boolean) => (withColumn ? ', available_at' : '')
     const [films, series, episodes] = await Promise.all([
-      readAll<FilmRow>('media', (from, to) => supabase
+      readWithAvailability<FilmRow>('media', (withColumn) => (from, to) => supabase
         .from('media')
-        .select('id, title, year, poster_url, rating, created_at, is_transcoded, tmdb_id, backdrop_url, overview, formatted_runtime, genres')
+        .select(`id, title, year, poster_url, rating, created_at, is_transcoded, tmdb_id, backdrop_url, overview, formatted_runtime, genres${availability(withColumn)}`)
         .order('id')
-        .range(from, to)),
-      readAll<SeriesRow>('series', (from, to) => supabase
+        .range(from, to) as unknown as PromiseLike<{ data: FilmRow[] | null; error: DatabaseError | null }>),
+      readPages<SeriesRow>((from, to) => supabase
         .from('series')
         .select('id, title, first_air_date, poster_url, rating, created_at, tmdb_id, backdrop_url, overview, genres')
         .order('id')
-        .range(from, to)),
-      readAll<EpisodeRow>('episodes', (from, to) => supabase
+        .range(from, to)).then((result) => rowsOf('series', result)),
+      readWithAvailability<EpisodeRow>('episodes', (withColumn) => (from, to) => supabase
         .from('episodes')
-        .select('series_id, season_number, episode_number, created_at, is_transcoded')
+        .select(`series_id, season_number, episode_number, created_at, is_transcoded${availability(withColumn)}`)
         .order('id')
-        .range(from, to)),
+        .range(from, to) as unknown as PromiseLike<{ data: EpisodeRow[] | null; error: DatabaseError | null }>),
     ])
     if (!films || !series || !episodes) return null
 
@@ -106,7 +125,8 @@ export async function loadCatalogueSnapshot(): Promise<CatalogueSnapshot | null>
         posterUrl: row.poster_url,
         rating: row.rating,
         addedAt: row.created_at,
-        playable: row.is_transcoded === true,
+        ...(row.available_at !== undefined ? { availableAt: row.available_at } : {}),
+        playable: isPlayable(row),
         identified: row.tmdb_id !== null,
         tmdbId: row.tmdb_id,
         backdropUrl: row.backdrop_url,
@@ -133,7 +153,8 @@ export async function loadCatalogueSnapshot(): Promise<CatalogueSnapshot | null>
           season: row.season_number,
           episode: row.episode_number,
           addedAt: row.created_at,
-          playable: row.is_transcoded === true,
+          ...(row.available_at !== undefined ? { availableAt: row.available_at } : {}),
+          playable: isPlayable(row),
         })),
     }
   } catch (error) {

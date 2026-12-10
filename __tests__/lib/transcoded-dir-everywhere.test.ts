@@ -245,11 +245,12 @@ describe.each(CASES)('$label', (testCase) => {
     }
 
     await expect(syncTranscodedStatus()).resolves.toBe(1)
-    expect(db.updates).toEqual([{
-      table: testCase.kind === 'movie' ? 'media' : 'episodes',
-      values: { is_transcoded: true },
-      id: testCase.kind === 'movie' ? 'movie-1' : 'episode-1',
-    }])
+    const table = testCase.kind === 'movie' ? 'media' : 'episodes'
+    expect(db.updates).toEqual([
+      { table, values: { is_transcoded: true }, id: testCase.kind === 'movie' ? 'movie-1' : 'episode-1' },
+      // DISPONIBLE-1: watchable from now on (the fake database keeps the first eq filter as « id »)
+      expect.objectContaining({ table, values: { available_at: expect.any(String) } }),
+    ])
   })
 
   it('is found by getTranscodedPath', async () => {

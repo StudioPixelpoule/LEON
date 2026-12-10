@@ -18,6 +18,8 @@ export const dynamic = 'force-dynamic'
 import { supabase } from '@/lib/supabase'
 import { getLastInvalidation } from '@/lib/cache-invalidation'
 import { catalogResponse, computeCatalogEtag, createEtagMemo } from '@/lib/http/catalog-etag'
+import { isPlayable, latestEpisodeAvailableAt } from '@/lib/availability'
+import { withAvailabilityColumn } from '@/lib/availability-store'
 
 // Cache en mémoire côté serveur (5 minutes)
 interface CachedSeries {
@@ -60,17 +62,20 @@ export async function GET(request: Request) {
     }
 
     // Requête optimisée : récupérer séries ET épisodes transcodés en une seule requête
-    const { data: series, error: seriesError } = await supabase
-      .from('series')
-      .select(`
-        *,
-        episodes (
-          season_number,
-          episode_number,
-          is_transcoded
-        )
-      `)
-      .order('title', { ascending: true })
+    // (with each episode's availability time once the database has it: DISPONIBLE-1)
+    const { result: { data: series, error: seriesError }, withAvailability } = await withAvailabilityColumn((withColumn) =>
+      supabase
+        .from('series')
+        .select(`
+          *,
+          episodes (
+            season_number,
+            episode_number,
+            is_transcoded${withColumn ? ', available_at' : ''}
+          )
+        `)
+        .order('title', { ascending: true })
+    )
 
     if (seriesError) {
       console.error('Erreur récupération séries:', seriesError)
@@ -92,7 +97,7 @@ export async function GET(request: Request) {
           const s = ep.season_number
           if (!seasonMap[s]) seasonMap[s] = { transcoded: 0, total: 0 }
           seasonMap[s].total++
-          if (ep.is_transcoded === true) {
+          if (isPlayable(ep)) {
             seasonMap[s].transcoded++
           }
         })
@@ -125,6 +130,8 @@ export async function GET(request: Request) {
 
         return {
           ...serieWithoutEpisodes,
+          // When its latest watchable episode became watchable: the order of « Récemment ajoutées »
+          ...(withAvailability ? { latest_available_at: latestEpisodeAvailableAt(allEpisodes) } : {}),
           seasons: visibleSeasons,
           totalEpisodes: totalReadyEpisodes,
           ...(pendingSeasons.length > 0 ? { pendingSeasons } : {})
