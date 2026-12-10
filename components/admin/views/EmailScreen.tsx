@@ -25,6 +25,9 @@
  *   confirmation in the page).
  * - « M'envoyer un courriel d'essai » (the layout, or mail-tester.com), moved
  *   here from the Personnes screen, available even before the setup.
+ * - « M'envoyer un exemple de demande arrivée » (COURRIELS-3): the email
+ *   « Ta demande est arrivée » with a real title of the catalogue, to the
+ *   administrator only, available even before the setup.
  * - The history of the past editions.
  */
 
@@ -33,6 +36,7 @@ import { useAdminToast } from '@/components/admin/Toast/Toast'
 import { TestEmailForm } from '@/components/admin/components/TestEmailForm'
 import { useAdminDialog } from '@/components/admin/hooks/useAdminDialog'
 import { useEmailDigest, type PreviewResult } from '@/components/admin/hooks/useEmailDigest'
+import { sessionFetch } from '@/lib/session-client'
 import {
   CARRIED_LABEL,
   EMAIL_FOOTER,
@@ -58,6 +62,9 @@ import {
   type EditionEntryView,
 } from '@/lib/admin-email'
 import styles from './EmailScreen.module.css'
+
+/** « M'envoyer un exemple de demande arrivée » (COURRIELS-3) */
+const REQUEST_ARRIVED_SAMPLE_URL = '/api/admin/email-request-arrived/sample'
 
 /** The preview is asked again this long after the last change. */
 const PREVIEW_DELAY_MS = 500
@@ -155,6 +162,7 @@ export function EmailScreen() {
   const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null)
   const [testing, setTesting] = useState(false)
   const [testBusy, setTestBusy] = useState(false)
+  const [sampleBusy, setSampleBusy] = useState(false)
   const testButtonRef = useRef<HTMLButtonElement>(null)
   const resetCancelRef = useRef<HTMLButtonElement>(null)
   const pendingFocus = useRef<string | null>(null)
@@ -387,6 +395,21 @@ export function EmailScreen() {
     if (ok !== undefined) setConfirmingReset(false)
   }
 
+  /** « M'envoyer un exemple de demande arrivée »: the answer comes as a toast. */
+  async function handleSendSample() {
+    if (sampleBusy) return
+    setSampleBusy(true)
+    try {
+      const response = await sessionFetch(REQUEST_ARRIVED_SAMPLE_URL, { method: 'POST' })
+      const body: { success?: boolean; message?: string } | null = await response.json().catch(() => null)
+      if (response.ok && body?.success) addToast('success', 'Exemple envoyé', body.message ?? 'Exemple envoyé à votre adresse.')
+      else addToast('error', 'Exemple non envoyé', body?.message ?? 'Une erreur est survenue. Réessayez dans un instant.')
+    } catch {
+      addToast('error', 'Exemple non envoyé', 'Connexion impossible. Vérifiez votre réseau, puis réessayez.')
+    }
+    setSampleBusy(false)
+  }
+
   // ─── Render ──────────────────────────────────────────────────────────────
 
   const headline = view ? screenHeadline(view) : null
@@ -403,6 +426,18 @@ export function EmailScreen() {
       onClick={() => { if (!testBusy) setTesting((open) => !open) }}
     >
       M&apos;envoyer un courriel d&apos;essai
+    </button>
+  )
+
+  const sampleButton = (
+    <button
+      type="button"
+      className={styles.button}
+      onClick={() => void handleSendSample()}
+      disabled={sampleBusy}
+      aria-busy={sampleBusy || undefined}
+    >
+      {sampleBusy ? 'Envoi de l’exemple…' : 'M\'envoyer un exemple de demande arrivée'}
     </button>
   )
 
@@ -436,6 +471,7 @@ export function EmailScreen() {
               <button type="button" className={styles.button} onClick={() => void digest.reload()}>Réessayer</button>
             )}
             {testButton}
+            {sampleButton}
           </div>
         </div>
         {testSection}
@@ -451,7 +487,7 @@ export function EmailScreen() {
           <span className={styles.headlineStrong}>{headline?.strong}</span>
           {headline?.soft && <> <span className={styles.headlineSoft}>{headline.soft}</span></>}
         </p>
-        <div className={styles.topActions}>{testButton}</div>
+        <div className={styles.topActions}>{testButton}{sampleButton}</div>
       </div>
       {testSection}
 

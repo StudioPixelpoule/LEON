@@ -32,6 +32,14 @@ export async function register() {
     } catch (error) {
       console.error('[EMAIL] digest timer not started:', error instanceof Error ? error.name : 'unknown')
     }
+
+    // « Ta demande est arrivée » (COURRIELS-3): film requests checked every 5 minutes
+    try {
+      const { startRequestArrivedTimer } = await import('./lib/email/request-arrived-scheduler')
+      startRequestArrivedTimer()
+    } catch (error) {
+      console.error('[EMAIL] request-arrived timer not started:', error instanceof Error ? error.name : 'unknown')
+    }
   }
 
   if (process.env.NEXT_RUNTIME === 'edge') {
