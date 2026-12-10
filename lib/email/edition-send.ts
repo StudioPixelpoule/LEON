@@ -33,7 +33,9 @@ import type { OutgoingEmail, SendResult } from './send'
 import type { Recipient } from './recipients'
 import type { DigestStore, DeliveryRow } from './edition-store'
 import {
+  POSTPONE_LOOKBACK,
   announcedItems,
+  carriedKeys,
   composeEdition,
   decideTick,
   discoveryMarks,
@@ -132,7 +134,9 @@ async function freeze(deps: DigestSendDeps, edition: EditionRecord, token: strin
   const catalogue = await deps.loadCatalogue()
   if (!catalogue) return { kind: 'waiting', reason: 'catalogue_unavailable' }
   const marks = summarizeMarks(await store.listMarks(), sendAt)
-  const composed = composeEdition(catalogue, marks, edition.adjustments, sendAt)
+  // Titles postponed by the weeks before come first; this week's postponed ones are left out, unmarked
+  const carried = carriedKeys(await store.listEditions(new Date(sendAt.getTime() - 1), POSTPONE_LOOKBACK), sendAt)
+  const composed = composeEdition(catalogue, marks, edition.adjustments, sendAt, new Set(), carried)
 
   if (composed.entries.length === 0) {
     await store.setStatus(edition.id, ['draft'], 'nothing_new', {

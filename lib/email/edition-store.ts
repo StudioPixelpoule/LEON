@@ -119,13 +119,15 @@ function titleRefs(value: unknown): TitleRef[] | null {
 /** Lionel's choices as stored (jsonb written by LEON only, read defensively). */
 export function parseAdjustments(value: unknown): EditionAdjustments {
   if (!value || typeof value !== 'object') return EMPTY_ADJUSTMENTS
-  const raw = value as { order?: unknown; added?: unknown; discoveries?: unknown; featured?: unknown }
+  const raw = value as { order?: unknown; added?: unknown; discoveries?: unknown; featured?: unknown; postponed?: unknown }
   return {
     order: Array.isArray(raw.order) ? stringList(raw.order, ENTRY_KEY_PATTERN) : null,
     added: stringList(raw.added, ADDED_KEY_PATTERN),
     discoveries: titleRefs(raw.discoveries),
     // « Le film de la semaine » (COURRIELS-2c): absent from adjustments saved before
     featured: typeof raw.featured === 'string' && ENTRY_KEY_PATTERN.test(raw.featured) ? raw.featured : null,
+    // Titles held back for next week (COURRIELS-2c): absent from adjustments saved before
+    postponed: stringList(raw.postponed, ENTRY_KEY_PATTERN),
   }
 }
 
@@ -181,6 +183,7 @@ function adjustmentsJson(adjustments: EditionAdjustments): Record<string, unknow
     added: adjustments.added,
     discoveries: adjustments.discoveries,
     featured: adjustments.featured,
+    postponed: adjustments.postponed,
   }
 }
 

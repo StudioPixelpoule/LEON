@@ -37,6 +37,8 @@ import type { DigestStore } from './edition-store'
 import {
   ADDED_KEY_PATTERN,
   DIGEST_EPOCH,
+  POSTPONE_LOOKBACK,
+  carriedKeys,
   EMPTY_ADJUSTMENTS,
   ENTRY_KEY_PATTERN,
   announcedItems,
@@ -100,6 +102,8 @@ export function parseDraft(body: unknown): DigestDraft | null {
   if (typeof raw.sendAt !== 'string' || Number.isNaN(new Date(raw.sendAt).getTime())) return null
   const order = keyList(raw.order, ENTRY_KEY_PATTERN)
   const removed = keyList(raw.removed ?? [], ENTRY_KEY_PATTERN)
+  // Titles held back for next week (COURRIELS-2c)
+  const postponed = keyList(raw.postponed ?? [], ENTRY_KEY_PATTERN)
   const added = keyList(raw.added ?? [], ADDED_KEY_PATTERN)
   const discoveries = refList(raw.discoveries ?? [])
   const note = normalizeNote(raw.note)
@@ -107,8 +111,8 @@ export function parseDraft(body: unknown): DigestDraft | null {
   const featured = raw.featured === undefined || raw.featured === null
     ? null
     : typeof raw.featured === 'string' && ENTRY_KEY_PATTERN.test(raw.featured) ? raw.featured : undefined
-  if (!order || !removed || !added || !discoveries || note === null || featured === undefined) return null
-  return { sendAt: new Date(raw.sendAt).toISOString(), order, removed, added, discoveries, note, featured }
+  if (!order || !removed || !postponed || !added || !discoveries || note === null || featured === undefined) return null
+  return { sendAt: new Date(raw.sendAt).toISOString(), order, removed, added, discoveries, note, featured, postponed }
 }
 
 // ─── Views ───────────────────────────────────────────────────────────────────
@@ -123,7 +127,7 @@ function entryDetail(entry: EditionEntry): string | null {
   return null
 }
 
-function entryView(entry: EditionEntry): EditionEntryView {
+function entryView(entry: EditionEntry, carried: ReadonlySet<string> = new Set()): EditionEntryView {
   return {
     key: entry.key,
     kind: entry.kind,
@@ -135,7 +139,13 @@ function entryView(entry: EditionEntry): EditionEntryView {
     pick: entry.pick === true,
     rating: typeof entry.rating === 'number' ? entry.rating : null,
     wide: hasWidePicture(entry.backdropUrl),
+    ...(carried.has(entry.key) ? { carried: true } : {}),
   }
+}
+
+/** Titles postponed by the editions before `sendAt`, which come first in it. */
+async function carriedFor(store: DigestStore, sendAt: Date): Promise<Set<string>> {
+  return carriedKeys(await store.listEditions(new Date(sendAt.getTime() - 1), POSTPONE_LOOKBACK), sendAt)
 }
 
 function discoveryView(discovery: Discovery): DiscoveryView {
@@ -202,7 +212,8 @@ export async function getDigestScreen(now: Date, deps: DigestAdminDeps): Promise
 
   const edition = stored ?? blankEdition(upcomingAt)
   const marks = summarizeMarks(rows, upcomingAt)
-  const composed = composeEdition(catalogue, marks, edition.adjustments, upcomingAt)
+  const carried = carriedKeys(history, upcomingAt)
+  const composed = composeEdition(catalogue, marks, edition.adjustments, upcomingAt, new Set(), carried)
   const removedCount = stored ? removedTitleCount(rows, stored.id) : 0
 
   const latest = latestSendAt(now)
@@ -222,11 +233,12 @@ export async function getDigestScreen(now: Date, deps: DigestAdminDeps): Promise
         status: edition.status,
         adjusted: isAdjusted(edition.adjustments, edition.note) || removedCount > 0,
         note: edition.note,
-        entries: composed.entries.map(entryView),
+        entries: composed.entries.map((entry) => entryView(entry, carried)),
         discoveries: composed.discoveries.map(discoveryView),
         removedCount,
         recipients,
         featured: edition.adjustments.featured,
+        postponed: composed.postponed.map((entry) => entryView(entry, carried)),
       },
       recent,
       pool: composed.pool.map(discoveryView),
@@ -269,11 +281,12 @@ export async function saveDigestDraft(now: Date, draft: DigestDraft, deps: Diges
     added: draft.added,
     discoveries: draft.discoveries,
     featured: draft.featured,
-  }, sendAt)
+    postponed: draft.postponed.filter((key) => !draft.removed.includes(key)),
+  }, sendAt, await carriedFor(store, sendAt))
   await store.saveChoices(edition.id, adjustments, draft.note)
   console.log(
     `[EMAIL] digest choices saved: edition=${edition.sendAt} removed=${draft.removed.length} `
-    + `added=${adjustments.added.length} featured=${adjustments.featured ? 'chosen' : 'leon'}`
+    + `added=${adjustments.added.length} postponed=${adjustments.postponed.length} featured=${adjustments.featured ? 'chosen' : 'leon'}`
   )
   return { ok: true, value: null }
 }
@@ -319,15 +332,16 @@ export async function buildDraftEmail(
   const upcomingAt = nextSendAt(now)
   if (draft.sendAt !== upcomingAt.toISOString()) return { ok: false, failure: 'stale' }
 
-  const [catalogue, rows] = await Promise.all([deps.loadCatalogue(), deps.store.listMarks()])
+  const [catalogue, rows, carried] = await Promise.all([deps.loadCatalogue(), deps.store.listMarks(), carriedFor(deps.store, upcomingAt)])
   if (!catalogue) return { ok: false, failure: 'unavailable' }
 
   const composed = composeEdition(
     catalogue,
     summarizeMarks(rows, upcomingAt),
-    { order: draft.order, added: draft.added, discoveries: draft.discoveries, featured: draft.featured },
+    { order: draft.order, added: draft.added, discoveries: draft.discoveries, featured: draft.featured, postponed: draft.postponed },
     upcomingAt,
-    new Set(draft.removed)
+    new Set(draft.removed),
+    carried
   )
   if (composed.entries.length === 0) return { ok: true, value: { empty: true } }
   return {
