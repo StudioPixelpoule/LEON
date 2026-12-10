@@ -19,9 +19,9 @@ const FRIDAY = new Date('2026-12-11T22:00:00Z')
 const NEXT_FRIDAY = new Date('2026-12-18T22:00:00Z')
 
 const PEOPLE: Recipient[] = [
-  { userId: 'u1', email: 'une@example.test' },
-  { userId: 'u2', email: 'deux@example.test' },
-  { userId: 'u3', email: 'trois@example.test' },
+  { userId: 'u1', email: 'une@example.test', displayName: null },
+  { userId: 'u2', email: 'deux@example.test', displayName: null },
+  { userId: 'u3', email: 'trois@example.test', displayName: null },
 ]
 
 function film(id: string, overrides: Partial<CatalogueFilm> = {}): CatalogueFilm {
@@ -174,7 +174,7 @@ describe('the Friday send', () => {
 
   it('sends Lionel’s order and word', async () => {
     store.seedEdition(FRIDAY, {
-      adjustments: { order: ['film:a', 'film:b'], added: [], discoveries: null },
+      adjustments: { order: ['film:a', 'film:b'], added: [], discoveries: null, featured: null },
       note: 'Belle soirée !',
     })
     clock = new Date('2026-12-11T22:00:00Z')
@@ -182,6 +182,25 @@ describe('the Friday send', () => {
     const email = resend.calls[0]
     expect(email.text.indexOf('Film a')).toBeLessThan(email.text.indexOf('Film b'))
     expect(email.text).toContain('Belle soirée !')
+  })
+
+  it('freezes the film of the week and greets each person by their own first name (COURRIELS-2c)', async () => {
+    catalogue = catalogueWith(film('a', { backdropUrl: 'https://image.tmdb.org/t/p/original/a-wide.jpg' }), film('b'))
+    const named: Recipient[] = [
+      { userId: 'u1', email: 'une@example.test', displayName: 'Marie' },
+      { userId: 'u2', email: 'deux@example.test', displayName: 'deux@example.test' },
+    ]
+    clock = new Date('2026-12-11T22:00:00Z')
+    await runDigestTick(deps({ loadRecipients: async () => named }))
+
+    expect(store.editionAt(FRIDAY)?.frozen?.featured).toBe('film:a')
+    expect(resend.calls.map((email) => email.subject)).toEqual([
+      'Cette semaine sur LEON : 2 nouveautés, dont Film a',
+      'Cette semaine sur LEON : 2 nouveautés, dont Film a',
+    ])
+    expect(resend.calls.find((email) => email.to === 'une@example.test')?.text).toContain('\nSalut Marie,\n')
+    expect(resend.calls.find((email) => email.to === 'deux@example.test')?.text).toContain('\nSalut,\n')
+    expect(resend.calls[0].html).toContain('Vendredi 11 décembre')
   })
 })
 

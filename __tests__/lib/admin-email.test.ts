@@ -22,10 +22,11 @@ const UPCOMING: UpcomingEditionView = {
   status: 'draft',
   adjusted: false,
   note: '',
-  entries: [{ key: 'film:a', kind: 'film', id: 'a', title: 'A', year: 2020, posterUrl: null, detail: null, pick: false }],
+  entries: [{ key: 'film:a', kind: 'film', id: 'a', title: 'A', year: 2020, posterUrl: null, detail: null, pick: false, rating: null, wide: false }],
   discoveries: [],
   removedCount: 0,
   recipients: 5,
+  featured: null,
 }
 
 const SENT: EditionSummaryView = {

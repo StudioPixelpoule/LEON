@@ -18,11 +18,13 @@ import {
   computeProposal,
   decideTick,
   filmMark,
+  freezeEntry,
   mergeEntries,
   normalizeAdjustments,
   normalizeNote,
   resolveAddedTitle,
   summarizeMarks,
+  thawEntry,
   type EditionStatus,
   type MarkRow,
   type MarkSummary,
@@ -247,7 +249,7 @@ describe('mergeEntries', () => {
   })
 
   it('keeps Lionel’s order and titles, and adds titles that became available after them', () => {
-    const adjustments = { order: ['film:a', 'film:old', 'film:b'], added: ['film:old'], discoveries: null }
+    const adjustments = { order: ['film:a', 'film:old', 'film:b'], added: ['film:old'], discoveries: null, featured: null }
     const withNew = computeProposal(snapshot({
       films: [...catalogue.films, film('c', { addedAt: '2026-12-10T10:00:00+00:00' })],
     }), NO_MARKS)
@@ -257,7 +259,7 @@ describe('mergeEntries', () => {
   })
 
   it('drops a chosen title that left the catalogue, never shows one twice', () => {
-    const adjustments = { order: ['film:gone', 'film:b', 'film:b'], added: ['film:gone'], discoveries: null }
+    const adjustments = { order: ['film:gone', 'film:b', 'film:b'], added: ['film:gone'], discoveries: null, featured: null }
     expect(mergeEntries(proposal, adjustments, resolve).map((entry) => entry.key)).toEqual(['film:b', 'film:a'])
   })
 
@@ -268,15 +270,15 @@ describe('mergeEntries', () => {
       episodes: [episode('s', 3, 1)],
     })
     const shown = computeProposal(shows, NO_MARKS)
-    const merged = mergeEntries(shown, { order: ['series:s', 'film:a'], added: ['series:s'], discoveries: null },
+    const merged = mergeEntries(shown, { order: ['series:s', 'film:a'], added: ['series:s'], discoveries: null, featured: null },
       (key) => resolveAddedTitle(shows, key, NO_MARKS))
     expect(merged.map((entry) => entry.key)).toEqual(['episodes:s', 'film:a'])
   })
 
   it('keeps nothing when the order equals the proposal (the edition stays recomputed)', () => {
-    const wanted = { order: ['film:b', 'film:a'], added: [], discoveries: null }
+    const wanted = { order: ['film:b', 'film:a'], added: [], discoveries: null, featured: null }
     expect(normalizeAdjustments(catalogue, NO_MARKS, wanted, FRIDAY).order).toBeNull()
-    const moved = { order: ['film:a', 'film:b'], added: [], discoveries: null }
+    const moved = { order: ['film:a', 'film:b'], added: [], discoveries: null, featured: null }
     expect(normalizeAdjustments(catalogue, NO_MARKS, moved, FRIDAY).order).toEqual(['film:a', 'film:b'])
   })
 })
@@ -331,6 +333,48 @@ describe('composeEdition', () => {
     const marks = summarizeMarks([markRow({ mark: 'removed', kind: 'film', dbKey: 'a' }, 'draft')], FRIDAY)
     expect(composeEdition(catalogue, NO_MARKS, EMPTY_ADJUSTMENTS, FRIDAY).discoveries.map((item) => item.id)).toEqual(['a'])
     expect(composeEdition(catalogue, marks, EMPTY_ADJUSTMENTS, FRIDAY).discoveries).toEqual([])
+  })
+})
+
+describe('Le film de la semaine (COURRIELS-2c)', () => {
+  const wide = (id: string) => `https://image.tmdb.org/t/p/original/${id}-wide.jpg`
+  const catalogue = snapshot({
+    films: [
+      film('a', { rating: 8.5 }),
+      film('b', { rating: 7.2, backdropUrl: wide('b') }),
+      film('c', { rating: 6.1, backdropUrl: wide('c'), addedAt: '2026-12-07T12:00:00+00:00' }),
+    ],
+  })
+
+  it('is LEON’s by default: the best rated new title with a wide picture', () => {
+    expect(composeEdition(catalogue, NO_MARKS, EMPTY_ADJUSTMENTS, FRIDAY).featured).toBe('film:b')
+  })
+
+  it('is Lionel’s when he chose one, and the edition then differs from LEON’s proposal', () => {
+    const composed = composeEdition(catalogue, NO_MARKS, { ...EMPTY_ADJUSTMENTS, featured: 'film:c' }, FRIDAY)
+    expect(composed.featured).toBe('film:c')
+    expect(composed.matchesProposal).toBe(false)
+  })
+
+  it('is nobody when no new title has a wide picture', () => {
+    const plain = snapshot({ films: [film('a'), film('b')] })
+    expect(composeEdition(plain, NO_MARKS, { ...EMPTY_ADJUSTMENTS, featured: 'film:a' }, FRIDAY).featured).toBeNull()
+  })
+
+  it('keeps Lionel’s choice only when it differs from LEON’s and can be shown', () => {
+    const keep = (featured: string) => normalizeAdjustments(catalogue, NO_MARKS, { ...EMPTY_ADJUSTMENTS, featured }, FRIDAY).featured
+    expect(keep('film:c')).toBe('film:c')
+    // LEON's own choice: nothing to keep, the edition stays recomputed
+    expect(keep('film:b')).toBeNull()
+    // No wide picture, or not among the new titles
+    expect(keep('film:a')).toBeNull()
+    expect(keep('film:zzz')).toBeNull()
+  })
+
+  it('freezes the details the email shows, and thaws them back', () => {
+    const entry = computeProposal(catalogue, NO_MARKS).find((item) => item.key === 'film:b')!
+    const thawed = thawEntry(freezeEntry(entry))
+    expect(thawed).toMatchObject({ backdropUrl: wide('b'), rating: 7.2 })
   })
 })
 

@@ -52,7 +52,7 @@ let store: MemoryDigestStore
 let deps: DigestAdminDeps
 
 function draft(values: Partial<DigestDraft> = {}): DigestDraft {
-  return { sendAt: FRIDAY, order: ['film:b', 'film:a'], removed: [], added: [], discoveries: [], note: '', ...values }
+  return { sendAt: FRIDAY, order: ['film:b', 'film:a'], removed: [], added: [], discoveries: [], note: '', featured: null, ...values }
 }
 
 beforeEach(() => {
@@ -127,6 +127,30 @@ describe('Enregistrer', () => {
     ])
   })
 
+  it('keeps the film of the week Lionel chose, and the preview shows it (COURRIELS-2c)', async () => {
+    const wide = { ...CATALOGUE, films: CATALOGUE.films.map((item) => ({ ...item, backdropUrl: `https://image.tmdb.org/t/p/original/${item.id}-wide.jpg` })) }
+    deps.loadCatalogue = async () => wide
+    // Films a and b are rated the same: LEON takes the first, b
+    expect((await screen()).edition.entries.map((entry) => [entry.key, entry.wide])).toEqual([['film:b', true], ['film:a', true]])
+
+    await saveDigestDraft(WEDNESDAY, draft({ featured: 'film:a' }), deps)
+    expect(store.editionAt(new Date(FRIDAY))?.adjustments.featured).toBe('film:a')
+    const view = await screen()
+    expect(view.edition).toMatchObject({ featured: 'film:a', adjusted: true })
+
+    const answer = await buildDraftEmail(WEDNESDAY, draft({ featured: view.edition.featured }), 'f'.repeat(64), deps, 'Lionel')
+    if (!answer.ok || answer.value.empty) throw new Error('unexpected')
+    expect(answer.value.email.subject).toBe('Cette semaine sur LEON : 2 nouveautés, dont Film a')
+    expect(answer.value.email.html).toContain('Salut Lionel,')
+  })
+
+  it('refuses a malformed choice of the film of the week', () => {
+    expect(parseDraft({ ...draft(), featured: 'film:a' })?.featured).toBe('film:a')
+    expect(parseDraft({ ...draft(), featured: undefined })?.featured).toBeNull()
+    expect(parseDraft({ ...draft(), featured: '<script>' })).toBeNull()
+    expect(parseDraft({ ...draft(), featured: 3 })).toBeNull()
+  })
+
   it('refuses a week that is no longer the one being prepared, or already leaving', async () => {
     expect(await saveDigestDraft(WEDNESDAY, draft({ sendAt: '2026-12-04T22:00:00.000Z' }), deps))
       .toEqual({ ok: false, failure: 'stale' })
@@ -159,7 +183,7 @@ describe('the preview', () => {
   it('shows the draft as it stands, saved or not, without writing', async () => {
     const answer = await buildDraftEmail(WEDNESDAY, draft({ order: ['film:a'], removed: ['film:b'], note: 'Un mot' }), 'f'.repeat(64), deps)
     if (!answer.ok || answer.value.empty) throw new Error('unexpected')
-    expect(answer.value.email.subject).toBe('Cette semaine sur LEON : 1 nouveauté')
+    expect(answer.value.email.subject).toBe('Cette semaine sur LEON : Film a')
     expect(answer.value.email.text).toContain('Un mot')
     expect(answer.value.email.text).not.toContain('Film b')
     expect(store.marks).toEqual([])
