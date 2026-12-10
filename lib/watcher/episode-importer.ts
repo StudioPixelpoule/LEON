@@ -9,6 +9,7 @@ import path from 'path'
 import { TMDB_API_KEY, TMDB_BASE_URL, SERIES_DIR } from './types'
 import { cleanEpisodeTitle } from './filename-parser'
 import { invalidateMediaCaches } from '@/lib/cache-invalidation'
+import { seriesRootOf } from '@/lib/series-safety'
 import type { TmdbEpisodeMetadata } from './types'
 
 /**
@@ -74,24 +75,21 @@ export async function importSeriesEpisode(
     const seasonNumber = parseInt(episodeMatch[1])
     const episodeNumber = parseInt(episodeMatch[2])
 
-    // Trouver le dossier racine de la série.
-    // Approche structurelle : remonter jusqu'au premier enfant de SERIES_DIR.
+    // Trouver le dossier racine de la série : le premier enfant de SERIES_DIR.
     // Fonctionne quelle que soit la structure de dossiers :
     //   /series/NomSerie/Season 1/fichier.mkv → NomSerie
     //   /series/NomSerie/NomSerie - Season 1/fichier.mkv → NomSerie
     //   /series/NomSerie/fichier.mkv → NomSerie
-    const normalizedSeriesDir = path.resolve(SERIES_DIR)
-    let seriesPath = path.dirname(filepath)
-    let seriesName = path.basename(seriesPath)
-
-    // Remonter tant qu'on n'est pas un enfant direct de SERIES_DIR
-    while (
-      path.resolve(path.dirname(seriesPath)) !== normalizedSeriesDir &&
-      path.resolve(seriesPath) !== normalizedSeriesDir
-    ) {
-      seriesPath = path.dirname(seriesPath)
-      seriesName = path.basename(seriesPath)
+    // Computed in one step (PROTECTION-SÉRIES): the former climb parent by
+    // parent never ended for a file out of SERIES_DIR (the parent of "/" is
+    // "/") and froze LEON. A file that is not inside the folder of a series
+    // (out of SERIES_DIR, or loose at its root) is never imported as an episode.
+    const seriesPath = seriesRootOf(path.dirname(filepath), SERIES_DIR)
+    if (!seriesPath) {
+      console.warn(`[WATCHER] Episode ignored, not inside a series folder of ${SERIES_DIR}: ${filename}`)
+      return
     }
+    const seriesName = path.basename(seriesPath)
 
     // Import dynamique pour éviter les dépendances circulaires
     const { supabase } = await import('../supabase')
