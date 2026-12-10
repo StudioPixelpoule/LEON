@@ -34,6 +34,7 @@ import { cleanupInProgress } from './cleanup-service'
 import { cleanupIncomplete as cleanupIncompleteService } from './cleanup-service'
 import { markAsTranscoded, markAsNoLongerTranscoded, syncTranscodedStatus as syncTranscodedStatusService } from './db-sync'
 import { startAvailabilityBackfill } from '../availability-backfill'
+import { backgroundJobsEnabled } from '../background-jobs'
 import { transcodeFile as transcodeFileService } from './ffmpeg-executor'
 import { PlaybackSuspensionController } from './playback-suspension'
 import { getPlaybackActivityTracker } from '../playback-activity'
@@ -90,8 +91,18 @@ class TranscodingService {
   // Jobs waiting for the manual pause to end before their next FFmpeg pass.
   private readonly pauseWaiters: Set<() => void> = new Set()
 
-  constructor() {
+  // Whether this service may work by itself (SÉCURITÉ-TESTS), see lib/background-jobs.ts
+  private readonly backgroundJobs: boolean
+
+  /**
+   * The service is created on the first import of lib/transcoding-service,
+   * often by a mere read of the admin screens. Its background work (clean-up,
+   * synchronisations, filling of available_at, resume of the queue, watcher)
+   * starts only where background jobs are switched on.
+   */
+  constructor(options: { backgroundJobs?: boolean } = {}) {
     console.log('[TRANSCODE] Initialisation TranscodingService')
+    this.backgroundJobs = options.backgroundJobs ?? backgroundJobsEnabled()
     this.registerExitHook()
     this.init()
   }
@@ -166,6 +177,17 @@ class TranscodingService {
   private async init(): Promise<void> {
     if (this.initialized) return
     this.initialized = true
+
+    if (!this.backgroundJobs) {
+      // Background jobs off: the saved queue is only read, so the admin screens
+      // show it; nothing is cleaned, synchronised, saved, resumed or watched.
+      try {
+        await this.loadState()
+      } catch (error) {
+        console.warn('[TRANSCODE] Saved queue not read:', error instanceof Error ? error.message : error)
+      }
+      return
+    }
 
     try {
       await mkdir(TRANSCODED_DIR, { recursive: true })

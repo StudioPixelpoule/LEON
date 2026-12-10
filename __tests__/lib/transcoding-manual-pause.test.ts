@@ -196,7 +196,8 @@ function job(id: string, extra: Partial<TranscodeJob> = {}): TranscodeJob {
 
 async function createService(): Promise<Service> {
   const { TranscodingService } = await import('@/lib/transcoding/transcoding-service')
-  const service = new TranscodingService()
+  // The service as it runs on the NAS, background work included (SÉCURITÉ-TESTS)
+  const service = new TranscodingService({ backgroundJobs: true })
   await settle()
   return service
 }

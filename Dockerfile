@@ -53,7 +53,13 @@ ENV PORT=3000
 ENV PCLOUD_LOCAL_PATH=/leon/media/films
 ENV HLS_TEMP_DIR=/tmp/leon-hls
 ENV TRANSCODED_DIR=/leon/transcoded
+# Background work (SÉCURITÉ-TESTS): folder watch, conversions, fillings, clean-ups,
+# enrichments and timers start only in this image, i.e. on the NAS. Any server
+# started elsewhere (GitHub's tests, a computer) only answers requests.
+# Runtime stage only: `next build` above never starts them.
+ENV LEON_BACKGROUND_JOBS=on
 # Friday digest (COURRIELS-2b): only LEON on the NAS sends it, never a server started elsewhere
+# (it also needs LEON_BACKGROUND_JOBS=on)
 ENV EMAIL_DIGEST_SCHEDULER=on
 
 # Installation de FFmpeg, drivers VAAPI et dépendances sharp

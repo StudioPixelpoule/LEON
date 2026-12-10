@@ -2,13 +2,19 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     await import('./sentry.server.config')
-    
+
+    // Background work only where LEON_BACKGROUND_JOBS=on, i.e. the Docker image
+    // of the NAS (SÉCURITÉ-TESTS). Elsewhere this server reads the production
+    // database too, and only answers requests. One line says which.
+    const { announceBackgroundJobs } = await import('./lib/background-jobs')
+    if (!announceBackgroundJobs()) return
+
     // Démarrer automatiquement le file watcher après un délai
     // pour s'assurer que l'app est complètement initialisée
     setTimeout(async () => {
       try {
         const { default: fileWatcher } = await import('./lib/file-watcher')
-        
+
         if (!fileWatcher.isActive()) {
           console.log('🚀 [BOOT] Démarrage automatique du File Watcher...')
           await fileWatcher.start()
@@ -19,7 +25,7 @@ export async function register() {
       }
     }, 5000) // Attendre 5 secondes après le boot
 
-    // Friday digest timer (COURRIELS-2b): only where EMAIL_DIGEST_SCHEDULER=on (the Docker image)
+    // Friday digest timer (COURRIELS-2b): it also needs EMAIL_DIGEST_SCHEDULER=on (the Docker image)
     try {
       const { startDigestScheduler } = await import('./lib/email/scheduler')
       startDigestScheduler()
@@ -32,15 +38,3 @@ export async function register() {
     await import('./sentry.edge.config')
   }
 }
-
-
-
-
-
-
-
-
-
-
-
-
