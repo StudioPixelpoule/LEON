@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { MAX_POSTERS, escapeHtml, renderEmail, type EmailContent, type EmailPoster } from '@/lib/email/template'
+import { MAX_NOTE_LENGTH, MAX_POSTERS, escapeHtml, keptNote, renderEmail, type EmailContent, type EmailPoster } from '@/lib/email/template'
 import { MAX_HTML_BYTES } from '@/lib/email/send'
 
 const TOKEN = 'b'.repeat(64)
@@ -148,6 +148,38 @@ describe('renderEmail: HTML', () => {
 
     expect(html).not.toContain('<img ')
     expect(html).toContain('Voir sur LEON')
+  })
+})
+
+describe('renderEmail: sections, details and note (COURRIELS-2a)', () => {
+  it('shows a detail line under the year, in the HTML and the text', () => {
+    const { html, text } = renderEmail(content({ posters: [poster(1, { detail: 'Saison 1 : 8 nouveaux épisodes' })] }))
+    expect(html).toContain('Saison 1 : 8 nouveaux épisodes')
+    expect(text).toContain('Film numéro 1 (2001)\nSaison 1 : 8 nouveaux épisodes\nhttps://leon.direct/films')
+  })
+
+  it('keeps a title without poster in a dark frame, never a foreign picture', () => {
+    const { html } = renderEmail(content({ posters: [poster(1, { imageUrl: null }), poster(2, { imageUrl: 'https://tracker.example/p.gif' })] }))
+    expect(html).not.toContain('<img ')
+    expect(html).toContain('Film numéro 1')
+    expect(html).not.toContain('Film numéro 2')
+  })
+
+  it('adds titled sections after the main grid, with their own posters', () => {
+    const { html, text } = renderEmail(content({
+      sections: [{ heading: 'À découvrir', intro: 'Trois titres.', posters: [poster(7)] }, { heading: 'Vide', posters: [] }],
+    }))
+    expect(html).toContain('À DÉCOUVRIR</h2>')
+    expect(html).not.toContain('VIDE')
+    expect(html.indexOf('Film numéro 3')).toBeLessThan(html.indexOf('À DÉCOUVRIR'))
+    expect(text).toContain('À découvrir\n\nTrois titres.\n\nFilm numéro 7 (2007)')
+  })
+
+  it('cuts the note, and shows none when it is blank', () => {
+    expect(keptNote({ text: '   ', signature: 'Lionel' })).toBeNull()
+    expect(keptNote(null)).toBeNull()
+    expect(keptNote({ text: 'x'.repeat(MAX_NOTE_LENGTH + 50), signature: 'Lionel' })?.text).toHaveLength(MAX_NOTE_LENGTH)
+    expect(keptNote({ text: 'Un\r\ndeux', signature: 'Lionel' })?.text).toBe('Un\ndeux')
   })
 })
 
