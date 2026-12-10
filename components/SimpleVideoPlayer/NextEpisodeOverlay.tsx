@@ -119,8 +119,11 @@ const NextEpisodeOverlay = memo(function NextEpisodeOverlay({
       ? countdownRingProgress(countdown - 1, countdownTotal)
       : 0
 
-  // Arrows move between the card and « Fermer »; they never reach the
-  // player's shortcuts (seeking ±10 s) while the selection is here
+  // Arrows move between the card and « Fermer »; they never move the video
+  // (the player's ±10 s shortcuts) while the selection is here. The
+  // shortcuts skip a key whose default is prevented (useKeyboardShortcuts):
+  // stopping the key is not enough, React and the shortcuts both listen on
+  // the document.
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (!ARROW_KEYS.has(event.key)) return
     event.preventDefault()
