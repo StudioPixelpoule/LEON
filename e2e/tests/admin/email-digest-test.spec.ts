@@ -127,7 +127,7 @@ test.describe('Résumé de la semaine - écran Personnes', () => {
     await openPanel(page)
 
     await expect(page.getByRole('radio', { name: 'À mon adresse' })).toBeChecked()
-    await page.getByRole('button', { name: 'Envoyer le résumé' }).click()
+    await page.getByRole('button', { name: 'Envoyer le résumé', exact: true }).click()
 
     await expect(page.getByRole('status').filter({ hasText: 'Résumé de cette semaine (12 nouveautés) envoyé à votre adresse.' })).toBeVisible()
     // The address is never sent by the page, and the layout test is not called
@@ -140,7 +140,7 @@ test.describe('Résumé de la semaine - écran Personnes', () => {
     await openPeople(page, { status: 200, body: { success: true, status: 'nothing_new', message } })
     await openPanel(page)
 
-    await page.getByRole('button', { name: 'Envoyer le résumé' }).click()
+    await page.getByRole('button', { name: 'Envoyer le résumé', exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: message })).toBeVisible()
   })
 
@@ -149,7 +149,7 @@ test.describe('Résumé de la semaine - écran Personnes', () => {
     await openPeople(page, { status: 502, body: { success: false, status: 'refused', reason: 'quota_exceeded', message } })
     await openPanel(page)
 
-    await page.getByRole('button', { name: 'Envoyer le résumé' }).click()
+    await page.getByRole('button', { name: 'Envoyer le résumé', exact: true }).click()
     await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible()
   })
 
@@ -163,7 +163,7 @@ test.describe('Résumé de la semaine - écran Personnes', () => {
 
     await page.getByRole('radio', { name: /mail-tester\.com/ }).check()
     await page.getByLabel('Adresse de mail-tester.com').fill(address)
-    await page.getByRole('button', { name: 'Envoyer le résumé' }).click()
+    await page.getByRole('button', { name: 'Envoyer le résumé', exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: 'mail-tester.com' })).toBeVisible()
     expect(captured.digest).toEqual([{ destination: 'mail-tester', address }])
   })
