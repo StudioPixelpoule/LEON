@@ -35,6 +35,7 @@ function sources(overrides: Partial<OverviewSources> = {}): OverviewSources {
     volume: { totalBytes: 7.3 * TIB, freeBytes: 1.6 * TIB, availableBytes: 1.2 * TIB },
     transcode: { activeCount: 0, pendingCount: 0, failedCount: 0, current: null },
     pendingRequests: [],
+    seriesSafety: null,
     build: { version: 'a1b2c3d4e5f6', startedAt: '2026-12-06T13:40:00Z' },
     ...overrides,
   }
@@ -203,5 +204,34 @@ describe('"À suivre" list', () => {
     expect(overview.followUps).toEqual([])
     expect(overview.watching).toEqual({ activeViewers: 0, accounts: 2 })
     expect(overview.build.version).toBe('a1b2c3d4e5f6')
+  })
+})
+
+describe('series safety (PROTECTION-SÉRIES)', () => {
+  it('says nothing when the guards had nothing to report', () => {
+    expect(computeOverview(sources({ seriesSafety: null }), NOW).followUps).toEqual([])
+  })
+
+  it('asks for attention, first, when a guard blocked the series cleanup', () => {
+    const overview = computeOverview(sources({
+      pendingRequests: [{ userId: 'marie' }],
+      seriesSafety: { refusal: 'Le dossier des séries est vide.', ignoredTitles: ['Ignorée'] },
+    }), NOW)
+    expect(overview.followUps[0]).toEqual({
+      kind: 'series-cleanup-refused',
+      tone: 'signal',
+      message: 'Le dossier des séries est vide.',
+    })
+    // The block says it all: the series left aside are not listed on top of it
+    expect(overview.followUps.map((followUp) => followUp.kind)).toEqual(['series-cleanup-refused', 'pending-requests'])
+    expect(overview.attentionCount).toBe(2)
+  })
+
+  it('reports the series the cleanup left aside', () => {
+    const overview = computeOverview(sources({
+      seriesSafety: { refusal: null, ignoredTitles: ['Kaamelott'] },
+    }), NOW)
+    expect(overview.followUps).toEqual([{ kind: 'series-cleanup-ignored', tone: 'signal', titles: ['Kaamelott'] }])
+    expect(overview.attentionCount).toBe(1)
   })
 })
