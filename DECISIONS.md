@@ -757,3 +757,10 @@
 - Écartées : B, une base jetable lancée à chaque passage des tests (gratuite, mais demande d'abord un historique de migrations complet et ajoute une à deux minutes par passage) ; C, les branches de prévisualisation Supabase (payantes à l'heure, même prérequis).
 - Prise par : Lionel (option A, 2026-12-10, 21 h 37), sur recommandation de l'orchestration.
 
+## 2026-12-11 : seul le serveur de LEON accède à la base (SÉCURITÉ-BASE)
+- Décision : tout accès serveur aux tables et au stockage passe par le client service-role (`createSupabaseAdmin`) ; la clé publique ne sert plus qu'à la connexion. Dans la base : plus aucun droit pour le rôle anon sur `public` (y compris pour les tables créées plus tard), plus d'écriture pour authenticated sur le catalogue, règles « pour tous » retirées, seau `custom-posters` rendu privé (inutilisé). Les règles « propriétaire » restent. Migration `20261211_security_base.sql`, appliquée à LEON-test puis à la production après la mise en ligne du code (`ee3911e`).
+- Pourquoi : la clé publique, visible sur la page de connexion, permettait à n'importe qui de modifier ou supprimer le catalogue en appelant Supabase directement.
+- Conséquence visible acceptée : `/api/credits-duration` applique enfin les réglages de générique saisis dans l'admin (avant : toujours 45 s).
+- Règle pour la suite : toute nouvelle table est fermée par défaut ; l'accès se fait par une route du serveur qui contrôle qui demande.
+- Prise par : Lionel (ordre, génériques, accord pour la production à 2 h 09), sur recommandation de l'orchestration ; écart par rapport au prompt (seau rendu privé) proposé par la session BS.
+
