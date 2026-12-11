@@ -40,8 +40,9 @@ Le script :
 
 - refuse de s'exécuter si la cible n'est pas LEON-test, ou si c'est la production ;
 - **lit** la production (lecture seule) avec les clés de `.env`, et copie dans
-  LEON-test, avec les mêmes identifiants : le film de `TEST_MEDIA_ID`, 20 autres
-  films convertis de genres variés, la série de `TEST_SERIES_ID` et deux autres
+  LEON-test, avec les mêmes identifiants : le film de `TEST_MEDIA_ID`, 54 autres
+  films convertis de genres variés (55 en tout : plus de 50, pour que la
+  médiathèque d'administration montre « Afficher plus »), la série de `TEST_SERIES_ID` et deux autres
   séries complètes, avec tous leurs épisodes (tables `media`, `series`,
   `seasons`, `episodes`, `series_credits_settings`) ;
 - crée ou met à jour les comptes `TEST_USER_EMAIL` et `TEST_ADMIN_EMAIL`

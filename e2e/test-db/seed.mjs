@@ -7,7 +7,8 @@
  *
  * - Reads PRODUCTION, read only: a few catalogue rows (media, series, seasons,
  *   episodes, series_credits_settings), copied with the same ids: the film of
- *   TEST_MEDIA_ID and 20 other films of varied genres, the series of
+ *   TEST_MEDIA_ID and 54 other films of varied genres (more than 50 in all: the
+ *   admin library shows 50 films, then « Afficher plus »), the series of
  *   TEST_SERIES_ID and two other complete series, with all their episodes.
  *   Never any account, profile, favorite, playback position, history, request
  *   or email.
@@ -33,8 +34,8 @@ const { createClient } = require('@supabase/supabase-js')
 /** Project reference of LEON-test: the only database this script writes to. */
 const LEON_TEST_REF = 'fhevztwtgpwyivjmfoih'
 
-/** Films besides TEST_MEDIA_ID. */
-const OTHER_FILMS = 20
+/** Films besides TEST_MEDIA_ID: 55 in all, so the admin library has a second slice of 50. */
+const OTHER_FILMS = 54
 /** Every genre picked for the catalogue gets at least this many films (a row needs 3). */
 const FILMS_PER_GENRE = 4
 /** Genres the catalogue covers, the most common in production first. */
@@ -202,6 +203,7 @@ async function selectFilms() {
     if (picked.length >= OTHER_FILMS) break
     if (!picked.includes(film)) picked.push(film)
   }
+  if (picked.length < OTHER_FILMS) fail(`only ${picked.length} films fit in production, ${OTHER_FILMS} needed`)
   if (![testFilm, ...picked].some(film => Number(film.rating) >= 7)) {
     const rated = candidates.find(film => Number(film.rating) >= 7)
     if (!rated) fail('no film rated 7 or more in production')
