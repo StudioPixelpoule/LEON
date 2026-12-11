@@ -649,3 +649,103 @@
 - Décision : FRONT-1 socle (polices servies par LEON, Geist et Archivo Expanded, fin de Nunito et de Google Fonts, couleurs de base) ; FRONT-2 en-tête et film à la une ; FRONT-3 rangées et cartes, pages Films, Séries, Ma liste, recherche ; FRONT-4 fiches ; FRONT-5 lecteur et bande-annonce (habillage seulement, essai sur la télé) ; FRONT-6 pages de connexion et de mot de passe, pages d'erreur, code mort. Chaque tâche relue par l'orchestration et fusionnée par Lionel.
 - Pourquoi : une vingtaine de composants à rhabiller ; chaque morceau doit pouvoir s'essayer seul, sur ordinateur, téléphone et télé, sans changer l'expérience (décision du 2026-12-04).
 - Prise par : orchestration, découpage accepté par Lionel.
+
+## 2026-12-08 : polices et jetons communs (FRONT-1)
+- Décision : Geist est posée une seule fois pour tout le site, admin comprise ; Archivo Expanded est l'instance validée de la charte (graisse 900, largeur 125), réduite au latin et versée au dépôt avec sa licence, sans préchargement tant qu'aucune page ne l'utilise ; le texte de base est le gris #8a8f98 ; les jetons communs vivent dans `styles/tokens.css` ; les anciens jetons restent tels quels jusqu'à ce que FRONT-2 à 6 rhabillent leurs composants.
+- Pourquoi : plus aucune dépendance à Google Fonts à la fabrication (une panne avait fait échouer une mise en ligne le 2026-12-03) ; ne rien restyler par surprise avant chaque tâche.
+- Prise par : session AX, acceptée par l'orchestration.
+
+## 2026-12-08 : survol des affiches
+- Décision : au survol d'une affiche (et pour la carte sélectionnée à la télécommande), un simple contour, sans agrandissement ni ombre.
+- Pourquoi : conforme à la maquette validée et à l'esprit sobre de la charte ; le contour sert aussi de repère de sélection sur la télé.
+- Écartée : léger agrandissement plus contour.
+- Prise par : Lionel (option A).
+
+## 2026-12-08 : en-tête et film à la une (FRONT-2)
+- Décision : en-tête transparent au-dessus du film à la une, opaque avec un filet dès que la page défile ; sous 600 px, les liens Films / Séries / Ma liste passent sur une deuxième ligne pour garder des cibles de 44 px ; boutons dans l'ordre recherche, demande, compte ; titre du film à la une limité à 3 lignes avec points de suspension ; le bloc grandit avec son contenu ; sous-titres YouTube retirés des bandes-annonces (aussi dans les fiches) ; note affichée à une décimale ; pas de bouton « Lire » ajouté sur Séries (absent du code actuel) ; police Archivo préchargée sur tout le site (14 Ko).
+- Pourquoi : conforme à la maquette, lisible avec les titres longs, rien ne passe à travers l'en-tête ni ne se cache dessous.
+- Prise par : session AY, relue par l'orchestration ; complément demandé par Lionel après capture de /series.
+
+## 2026-12-08 : téléversement d'une saison entière (TÉLÉVERSEMENT-3)
+- Décision : pouvoir déposer ou choisir un dossier entier (une saison, ou une série avec ses dossiers de saisons) dans le panneau d'envoi, et régler la série et la saison une seule fois pour tous les épisodes préparés. Aucun changement côté serveur : chaque fichier reste un envoi séparé, avec les mêmes contrôles.
+- Pourquoi : demande de Lionel ; aujourd'hui il faut prendre les fichiers un par un dans le dossier et corriger chaque épisode séparément quand le nom est mal fait.
+- Ordre : avant FRONT-3, parce que la tâche est courte, isolée dans l'admin et utile tout de suite.
+- Prise par : Lionel.
+
+## 2026-12-09 : envoi qui continue partout et reprise en un geste (TÉLÉVERSEMENT-4)
+- Décision : l'envoi de fichiers continue quand l'administrateur navigue dans tout LEON (Films, Séries, Ma liste), avec un petit indicateur de progression dans l'en-tête public, visible des seuls administrateurs. Après un rechargement, un message clair dit ce qui n'a pas été envoyé ; en redéposant le dossier (ou les fichiers), LEON écarte ce qui est déjà sur le NAS, reprend tout seul l'envoi interrompu et envoie le reste.
+- Limite assumée : recharger la page, fermer l'onglet ou le navigateur arrête toujours l'envoi (règle des navigateurs : une page perd l'accès aux fichiers de l'ordinateur). L'avertissement du navigateur reste.
+- Pourquoi : essai de Lionel sur la série OVNIs, envoi arrêté par un rechargement, reprise jugée « pas claire et pas pratique » ; il veut pouvoir quitter l'admin pendant un envoi.
+- Rappel donné à Lionel : à la maison, copier le dossier directement sur le NAS reste le plus confortable pour une grosse saison (import automatique).
+- Prise par : Lionel (avant FRONT-3).
+
+## 2026-12-09 : rangées, cartes et titre à la une sur téléphone (FRONT-3)
+- Décision : le titre du film à la une ne coupe jamais un mot ; il rapetisse jusqu'à ce que le mot le plus long tienne, au minimum 36 px sur ordinateur et tablette, 24 px sur téléphone ; en dessous seulement, coupure en dernier recours. Sur téléphone, titres de rangées à 24 px et boutons « i » et × des cartes « Continuer le visionnage » à 32 px visibles (zone de toucher confortable gardée). Toutes les rangées partagent un même composant ; cartes 240 × 360 sur ordinateur, 160 × 240 sur tablette, 128 × 192 sur téléphone ; boutons de « Continuer le visionnage » toujours visibles, comme dans la maquette.
+- Pourquoi : « ENSORCELEUSES » restait coupé sur téléphone à 36 px ; 24 px reste un vrai titre sur un petit écran.
+- Écartées : garder 36 px et accepter la coupure ; police normale (Geist) pour le titre sur téléphone.
+- Prise par : Lionel (option A pour le titre) ; le reste par l'orchestration et la session BB.
+
+## 2026-12-09 : fiches de films et de séries (FRONT-4)
+- Décision : les deux fiches partagent une même fenêtre (Sheet) et une même gestion de fermeture et de sélection ; boutons communs avec le film à la une ; haut de fiche en 16:9 (460 px au moins) ; saisons en pilules ; épisodes en lignes avec image 16:9. Pas de bouton « Ma liste » sur la fiche d'une série : la page Ma liste ne montre que des films.
+- Pourquoi : maquette validée ; un bouton « Ma liste » sur une série enregistrerait une série visible nulle part.
+- Écartée pour l'instant : ajouter les séries à Ma liste (gardée comme idée pour après FRONT).
+- Prise par : Lionel (option A pour Ma liste) ; le reste par la session BC, relu par l'orchestration.
+
+## 2026-12-09 : lecteur vidéo (FRONT-5)
+- Décision : habillage du lecteur dans le langage de FRONT-2 à 4 (dégradés haut et bas, Geist, icônes au trait, boutons ronds de 44 px, barre de progression blanche sans Rouille, menus en carte sombre, pilules partagées) ; temps restant affiché à droite ; titre seul en haut pour un film ; saisons en pilules dans la liste des épisodes ; une touche réaffiche les commandes (avant, seule la souris le faisait : la télécommande sélectionnait des boutons invisibles). Lecture, reprise, pistes et raccourcis inchangés.
+- Pourquoi : cohérence avec le reste de l'interface publique, lisibilité et utilisation à la télécommande.
+- Prise par : session BD, relue par l'orchestration.
+
+## 2026-12-09 : pages restantes et ménage (FRONT-6)
+- Décision : connexion et mots de passe dans une même carte sobre (logo, champs de 44 px, erreurs sous le champ concerné avec le petit carré Rouille de l'admin) ; pages « INTROUVABLE » et « OUPS » en Archivo, sans message technique (il part à Sentry) ; Ma liste en grille de cartes PosterCard, onglets en pilules ; bouton ↻ retiré (il ne mélangeait pas « À découvrir », qui change déjà à chaque chargement, et ses rechargements existent déjà ailleurs) ; jetons inexistants et code mort prouvé supprimés (DownloadQueue, FilterBar, SearchBar, IndexationStatus, ScanResult, SmartSearch, classes et variables globales inutilisées). Toutes les routes d'API gardées.
+- Pourquoi : fin du chantier FRONT, cohérence de toute l'interface publique, code plus léger.
+- Prise par : session BE, relue par l'orchestration.
+
+## 2026-12-09 : chantier COURRIELS (nouveautés et demandes arrivées)
+- Décision : LEON envoie lui-même deux courriels, par Resend, depuis ne-pas-repondre@leon.direct au nom de « LEON ». 1) Un résumé chaque vendredi vers 17 h (heure de Toronto) : les films et séries ajoutés dans la semaine, accompagnés d'une sélection « À découvrir » du catalogue ; aucun courriel s'il n'y a rien de nouveau ; tout le monde le reçoit, désabonnement d'un clic. 2) « Ta demande est arrivée » : à la seule personne qui a demandé un film ou une série, dès qu'il est ajouté.
+- Moyens : une clé Resend propre à LEON, limitée à l'envoi depuis leon.direct, distincte de celle de Supabase ; formule gratuite de Resend (100 courriels par jour, 3 000 par mois), largement suffisante.
+- Écartées : rythme toutes les deux semaines ou mensuel ; « À découvrir » envoyé seul ; inscription volontaire.
+- Prise par : Lionel.
+
+## 2026-12-09 : la mise à jour attend la fin des envois de fichiers (MISE-À-JOUR-1)
+- Décision : LEON se déclare « occupé » pendant un envoi de fichier depuis l'admin, comme pendant une lecture ; Watchtower reporte alors la mise à jour. Les conversions ne retardent toujours pas la mise à jour (décision du 2026-12-01 maintenue).
+- Pourquoi : un envoi coupé oblige à redéposer les fichiers ; une conversion coupée ne perd que son temps (elle repart de zéro en tête de file, ses fichiers partiels sont effacés au redémarrage), et attendre les conversions bloquerait les corrections pendant des heures.
+- Écartées : attendre aussi les conversions, avec un plafond de 3 heures ou sans limite.
+- Prise par : Lionel (option A).
+
+## 2026-12-09 : détails des courriels, carte épisode suivant, protection des séries
+- Ton : les courriels tutoient ; le site vouvoie. Choix de Lionel.
+- Résumé du vendredi : préparé automatiquement (nouveautés, et 3 titres « À découvrir » notés 7,5 au moins) ; Lionel pourra dans l'admin retirer, ajouter et réordonner les nouveautés, changer « À découvrir » et ajouter un mot ; sans action, il part tel quel. Les nouveaux épisodes d'une série sont regroupés en une entrée ; chaque affiche ouvre la fiche (/films?fiche= ou /series?fiche=). COURRIELS-2b annoncera « ce qui est devenu disponible et n'a pas encore été annoncé », pour ne jamais rater un titre converti après le vendredi.
+- Carte « épisode suivant » validée sur maquette par Lionel (anneau blanc, triangle Rouille, « À SUIVRE DANS 5 », bouton « Fermer »).
+- Protection des séries : aucun nettoyage automatique ne touche aux séries si le dossier est illisible ou vide, ou si plus de 10 % (ou 25) des séries ou épisodes seraient concernés ; l'admin le voit sur le Tableau de bord. Un épisode posé hors d'un dossier de série est ignoré.
+- Raccourcis du lecteur : une touche déjà prise par un élément (carte « épisode suivant ») n'est plus un raccourci ; un seul écouteur, pour qu'aucune touche ne soit perdue sur une télé lente.
+- Prise par : Lionel pour le ton, le choix des films et la carte ; l'orchestration et les sessions pour le reste.
+
+## 2026-12-10 : un résumé du vendredi plus chaleureux (COURRIELS-2c)
+- Décision : salutation au prénom (« Salut Marie, », sinon « Salut, ») et phrase d'accueil vivante ; « Le film de la semaine » en grande image (choisi par LEON parmi les nouveautés, le mieux noté avec une image large, modifiable dans l'écran Courriel) avec titre en grandes capitales, note, résumé et bouton « Regarder sur LEON » ; « Le mot de Lionel » avec filet Rouille ; « Aussi arrivés cette semaine » en grille d'affiches ; « À découvrir » en lignes avec image large, genre, année et note ; fin « Bon visionnage, et à vendredi prochain. ».
+- Pourquoi : Lionel trouvait la première version fade ; maquette validée le 2026-12-10 à 1 h 47.
+- Prise par : Lionel (signature « Lionel », pas « Pixel »).
+
+## 2026-12-10 : reporter une nouveauté (COURRIELS-2c)
+- Décision : dans l'écran Courriel, chaque nouveauté proposée par LEON peut être « Reportée » (elle revient en tête la semaine suivante) ou « Retirée » (écartée pour de bon). Sans migration : le report vit dans les ajustements de l'édition. Une semaine sans nouveauté n'envoie toujours rien (choix maintenu par Lionel).
+- Prise par : Lionel.
+
+## 2026-12-10 : « Derniers ajouts » selon l'heure où un titre devient regardable (DISPONIBLE-1)
+- Décision : LEON retient pour chaque film et chaque épisode l'heure où il devient regardable (available_at) ; les rangées « Derniers ajouts » (films, et séries par leur dernier épisode disponible) se trient selon cette heure ; le résumé du vendredi s'appuie sur la même information.
+- Pourquoi : Lionel s'attend à voir en premier le dernier film devenu disponible, pas le dernier fichier déposé (ex. : trois films déposés en dernier restaient en tête alors que d'autres étaient convertis après).
+- Prise par : Lionel, avant COURRIELS-3.
+
+## 2026-12-10 : aucun travail d'arrière-plan hors du NAS (SÉCURITÉ-TESTS)
+- Décision : le travail d'arrière-plan de LEON (surveillance des dossiers, synchronisation et file des conversions, remplissages, nettoyages, enrichissements, minuteries) ne démarre que sur le LEON du NAS, par un réglage posé dans l'image Docker, comme la minuterie du résumé. Les tests de GitHub et les serveurs locaux ne font que répondre aux pages. À terme, une base de test séparée.
+- Pourquoi : les tests E2E de GitHub démarrent un LEON complet branché sur la base de production ; il a déjà écrit dans les vraies données (dates de 18 films).
+- Prise par : Lionel, sur recommandation de l'orchestration, avant COURRIELS-3.
+
+## 2026-12-10 : courriel « Ta demande est arrivée » (COURRIELS-3), détails
+- Décision : quand un titre demandé devient regardable, LEON passe la demande à « ajoutée » et envoie un seul courriel à la personne qui l'a demandé (affiche ou grande image, résumé, bouton vers la fiche, tutoiement). Si Lionel marque lui-même une demande « ajoutée », le courriel part aussi, une seule fois. Ce courriel part même si la personne s'est désabonnée du résumé du vendredi : c'est la réponse à sa propre demande (le pied de page le dit). Les demandes déjà « ajoutées » avant la mise en ligne ne déclenchent aucun courriel.
+- Pourquoi : chantier COURRIELS décidé par Lionel le 2026-12-09.
+- Prise par : Lionel pour le principe ; l'orchestration pour les détails (modifiables par Lionel).
+
+## 2026-12-10 : droits sur les demandes de films resserrés (COURRIELS-3)
+- Décision : sur la table des demandes, un visiteur non connecté n'a plus aucun droit ; un membre connecté peut seulement lire ses propres demandes et en créer (colonnes de la demande, ni le statut ni rien sur le courriel). Tout le reste passe par le serveur de LEON (clé service-role), comme déjà. Chaque demande garde la trace du courriel envoyé (envoyé, refusé, sauté), pour n'en envoyer qu'un. Limites acceptées : pas de bouton pour réessayer un envoi refusé ; une demande en texte libre sans fiche n'envoie rien ; un « ajoutée » manuel part une minute après (« Annuler » possible).
+- Pourquoi : la table donnait jusque-là tous les droits aux visiteurs et aux membres ; la mémoire du courriel évite les doublons après un redémarrage.
+- Prise par : Lionel (accord du 2026-12-10, 16 h 12), sur recommandation de l'orchestration ; migration appliquée par l'orchestration.
