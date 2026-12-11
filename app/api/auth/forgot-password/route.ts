@@ -12,6 +12,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { allowAttempt, getClientAddress } from '@/lib/rate-limit'
+import { AUTH_MESSAGES, authErrorForLog } from '@/lib/auth-errors'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,7 +26,7 @@ const SENT_MESSAGE = 'Si un compte existe pour cette adresse, un courriel vient 
 export async function POST(request: NextRequest) {
   if (!allowAttempt(`forgot-password:${getClientAddress(request)}`, MAX_REQUESTS, WINDOW_MS)) {
     return NextResponse.json(
-      { error: 'Trop de demandes. Réessayez dans quelques minutes.' },
+      { error: AUTH_MESSAGES.rateLimited },
       { status: 429 }
     )
   }
@@ -35,19 +36,19 @@ export async function POST(request: NextRequest) {
     const body: unknown = await request.json()
     email = (body as { email?: unknown } | null)?.email
   } catch {
-    return NextResponse.json({ error: 'Demande invalide.' }, { status: 400 })
+    return NextResponse.json({ error: AUTH_MESSAGES.invalidRequest }, { status: 400 })
   }
 
   const address = typeof email === 'string' ? email.trim().toLowerCase() : ''
   if (!address || address.length > EMAIL_MAX_LENGTH || !EMAIL_PATTERN.test(address)) {
-    return NextResponse.json({ error: 'Adresse courriel invalide.' }, { status: 400 })
+    return NextResponse.json({ error: AUTH_MESSAGES.invalidEmail }, { status: 400 })
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!supabaseUrl || !supabaseAnonKey) {
     console.error('[AUTH] forgot-password: Supabase is not configured')
-    return NextResponse.json({ error: 'Service indisponible. Réessayez plus tard.' }, { status: 503 })
+    return NextResponse.json({ error: AUTH_MESSAGES.unavailable }, { status: 503 })
   }
 
   try {
@@ -59,10 +60,10 @@ export async function POST(request: NextRequest) {
     if (error) {
       // Never log the address. The answer stays the same: an error here must
       // not tell whether the account exists.
-      console.error('[AUTH] forgot-password: send refused:', error.code ?? error.status ?? 'unknown')
+      console.error('[AUTH] forgot-password: send refused:', authErrorForLog(error))
     }
   } catch (error) {
-    console.error('[AUTH] forgot-password: send failed:', error instanceof Error ? error.name : 'unknown')
+    console.error('[AUTH] forgot-password: send failed:', authErrorForLog(error))
   }
 
   return NextResponse.json({ success: true, message: SENT_MESSAGE })

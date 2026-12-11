@@ -50,6 +50,30 @@ test.describe('Page de connexion', () => {
     await expect(page.locator('[class*="error"]')).toBeVisible({ timeout: 10_000 })
   })
 
+  test('mauvais mot de passe : message en francais, le meme que le compte existe ou non', async ({ page }) => {
+    const email = process.env.TEST_USER_EMAIL
+    if (!email) {
+      test.skip(true, 'Credentials de test non configurees')
+      return
+    }
+
+    // Real Supabase answer (LEON-test): the account exists, the password is wrong
+    await page.getByLabel('Adresse courriel').fill(email)
+    await page.getByLabel('Mot de passe').fill('mauvais_mot_de_passe')
+    await page.getByRole('button', { name: /se connecter/i }).click()
+
+    const error = page.locator('#login-error')
+    await expect(error).toHaveText('Adresse ou mot de passe incorrect.', { timeout: 10_000 })
+    await expect(error).not.toContainText(/invalid|credentials/i)
+    await expect(page).toHaveURL(/\/login/)
+
+    // An address without an account gets the very same message
+    await page.getByLabel('Adresse courriel').fill('aucun-compte@example.com')
+    await page.getByRole('button', { name: /se connecter/i }).click()
+    await expect(page.getByRole('button', { name: /se connecter/i })).toBeEnabled({ timeout: 10_000 })
+    await expect(error).toHaveText('Adresse ou mot de passe incorrect.')
+  })
+
   test('champs obligatoires requis', async ({ page }) => {
     // Le bouton submit ne devrait rien faire avec des champs vides (validation HTML)
     const emailInput = page.getByLabel('Adresse courriel')

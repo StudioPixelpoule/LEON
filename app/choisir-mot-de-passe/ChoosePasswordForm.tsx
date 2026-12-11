@@ -8,6 +8,7 @@ import {
   isPasswordLinkType,
   validateNewPassword,
 } from '@/lib/password-rules'
+import { AUTH_MESSAGES } from '@/lib/auth-errors'
 import AuthCard from '../login/AuthCard'
 import styles from '../login/login.module.css'
 
@@ -24,9 +25,6 @@ interface FieldError {
   message: string
 }
 
-const INVALID_LINK_MESSAGE =
-  'Ce lien a expiré, a déjà été utilisé ou n\'est pas valide. Demandez un nouveau lien.'
-
 // Answers of the route after which the link can no longer be used. Every other
 // refusal ("compromised_password" included) leaves the link intact: the message
 // is shown under the password field, and the form stays usable.
@@ -42,7 +40,7 @@ export default function ChoosePasswordForm({ tokenHash, type }: ChoosePasswordFo
   const [visible, setVisible] = useState(false)
   const [error, setError] = useState<FieldError | null>(null)
   const [linkError, setLinkError] = useState<string | null>(
-    link.tokenHash && isPasswordLinkType(link.type) ? null : INVALID_LINK_MESSAGE
+    link.tokenHash && isPasswordLinkType(link.type) ? null : AUTH_MESSAGES.invalidLink
   )
   const [loading, setLoading] = useState(false)
 
@@ -83,14 +81,14 @@ export default function ChoosePasswordForm({ tokenHash, type }: ChoosePasswordFo
       }
 
       const body: { error?: string; code?: string } | null = await response.json().catch(() => null)
-      const message = body?.error || 'Une erreur est survenue. Réessayez dans un instant.'
+      const message = body?.error || AUTH_MESSAGES.generic
       if (body?.code && DEAD_LINK_CODES.includes(body.code)) {
         setLinkError(message)
       } else {
         setError({ field: 'password', message })
       }
     } catch {
-      setError({ field: 'password', message: 'Connexion impossible. Vérifiez votre réseau, puis réessayez.' })
+      setError({ field: 'password', message: AUTH_MESSAGES.network })
     }
     setLoading(false)
   }
