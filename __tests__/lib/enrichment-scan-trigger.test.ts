@@ -25,13 +25,13 @@ vi.mock('@/lib/scan/series-scanner', () => ({
 const db = vi.hoisted(() => ({ seriesWithoutPoster: [] as Array<{ id: string; title: string }> }))
 
 vi.mock('@/lib/supabase', () => ({
-  supabase: {
+  createSupabaseAdmin: () => ({
     from: () => ({
       select: () => ({
         is: async () => ({ data: db.seriesWithoutPoster, error: null }),
       }),
     }),
-  },
+  }),
 }))
 
 import { triggerEnrichmentScan, checkSeriesNeedingEnrichment } from '@/lib/watcher/db-consistency'

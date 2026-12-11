@@ -16,7 +16,7 @@ export async function importMovieToDatabase(filepath: string, fileSize: number):
     const filename = path.basename(filepath)
 
     // Imports dynamiques pour éviter les dépendances circulaires
-    const { supabase } = await import('../supabase')
+    const supabase = (await import('../supabase')).createSupabaseAdmin()
     const { searchMovie, getMovieDetails, getTMDBImageUrl, getYearFromDate } = await import('../tmdb')
     const { findLocalSubtitles, formatFileSize, detectVideoQuality } = await import('../localScanner')
     const { sanitizeFilename } = await import('../media-recognition/filenameSanitizer')
@@ -137,7 +137,7 @@ export async function importMovieToDatabase(filepath: string, fileSize: number):
 export async function forceMarkAsTranscoded(filepath: string): Promise<void> {
   const filename = path.basename(filepath)
   try {
-    const { supabase } = await import('../supabase')
+    const supabase = (await import('../supabase')).createSupabaseAdmin()
     const { invalidateMediaCaches } = await import('../cache-invalidation')
     const isSeries = filepath.includes('/series/') || /S\d{1,2}E\d{1,2}/i.test(filename)
 

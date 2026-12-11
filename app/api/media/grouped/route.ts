@@ -15,7 +15,7 @@ import { requireAuth, authErrorResponse, isAdminUser } from '@/lib/api-auth'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
-import { supabase, type Media } from '@/lib/supabase'
+import { createSupabaseAdmin, type Media } from '@/lib/supabase'
 import { getLastInvalidation } from '@/lib/cache-invalidation'
 import { catalogResponse, computeCatalogEtag, createEtagMemo } from '@/lib/http/catalog-etag'
 import { compareLatestAvailableFirst, PLAYABLE_COLUMN, PLAYABLE_VALUE } from '@/lib/availability'
@@ -82,6 +82,7 @@ export async function GET(request: Request) {
   }
 
   try {
+    const supabase = createSupabaseAdmin()
     const { searchParams } = new URL(request.url)
     const sortBy = searchParams.get('sort') || 'recent'
     const limit = parseInt(searchParams.get('limit') || '0', 10)

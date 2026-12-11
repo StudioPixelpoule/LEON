@@ -116,7 +116,7 @@ export interface AvailabilityClient {
 }
 
 async function defaultClient(): Promise<AvailabilityClient> {
-  const { supabase } = await import('./supabase')
+  const supabase = (await import('./supabase')).createSupabaseAdmin()
   return supabase as unknown as AvailabilityClient
 }
 

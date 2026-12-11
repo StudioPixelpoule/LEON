@@ -5,7 +5,7 @@
 
 import fs from 'fs/promises'
 import path from 'path'
-import { supabase } from '@/lib/supabase'
+import { createSupabaseAdmin } from '@/lib/supabase'
 import { invalidateMediaCaches } from '@/lib/cache-invalidation'
 import type { TmdbEpisodeData, TmdbSeriesDetails, TmdbGenre, Episode } from './types'
 import { getScanStateRef, completeScan } from './scan-state'
@@ -221,6 +221,7 @@ async function saveSeriesWithoutTmdb(
   seriesPath: string,
   stats: { newSeries: number }
 ): Promise<string | null> {
+  const supabase = createSupabaseAdmin()
   // Chercher d'abord par chemin local (plus fiable)
   // .limit(1) + maybeSingle() évite l'erreur si plusieurs lignes existent
   const { data: seriesByPath } = await supabase
@@ -278,6 +279,7 @@ async function saveEpisodesWithoutTmdb(
   seriesName: string,
   stats: { newEpisodes: number }
 ): Promise<void> {
+  const supabase = createSupabaseAdmin()
   console.log(`[SCAN] Sauvegarde de ${episodes.length} épisodes...`)
 
   for (const ep of episodes) {
@@ -326,6 +328,7 @@ async function saveSeriesWithTmdb(
   tmdbData: TmdbSeriesDetails,
   stats: { newSeries: number; updatedSeries: number; enrichedSeries: number }
 ): Promise<string | null> {
+  const supabase = createSupabaseAdmin()
   const { data: seriesByPath } = await supabase
     .from('series')
     .select('id')
@@ -443,6 +446,7 @@ async function saveEpisodesWithTmdb(
   tmdbData: TmdbSeriesDetails,
   stats: { newEpisodes: number; enrichedEpisodes: number }
 ): Promise<void> {
+  const supabase = createSupabaseAdmin()
   console.log(`[SCAN] Sauvegarde de ${episodes.length} épisodes...`)
   let episodesSaved = 0
   let episodesUpdated = 0
@@ -549,6 +553,7 @@ async function saveEpisodesWithTmdb(
  * Modifie l'état global via getScanStateRef()
  */
 export async function runScan(): Promise<void> {
+  const supabase = createSupabaseAdmin()
   const state = getScanStateRef()
 
   try {

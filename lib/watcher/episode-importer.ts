@@ -93,7 +93,7 @@ export async function importSeriesEpisode(
     const seriesName = path.basename(seriesPath)
 
     // Import dynamique pour éviter les dépendances circulaires
-    const { supabase } = await import('../supabase')
+    const supabase = (await import('../supabase')).createSupabaseAdmin()
 
     // Chercher la série existante par chemin local OU par titre
     const { data: seriesByPath } = await supabase
@@ -151,7 +151,7 @@ async function addEpisodeToExistingSeries(
   episodeNumber: number,
   onEnrichmentNeeded: () => void
 ): Promise<void> {
-  const { supabase } = await import('../supabase')
+  const supabase = (await import('../supabase')).createSupabaseAdmin()
 
   // Vérifier si l'épisode existe déjà
   const { data: existingEp } = await supabase
@@ -243,7 +243,7 @@ async function createSeriesAndAddEpisode(
   onEnrichmentNeeded: () => void
 ): Promise<void> {
   try {
-    const { supabase } = await import('../supabase')
+    const supabase = (await import('../supabase')).createSupabaseAdmin()
 
     // Attendre si une création est déjà en cours pour cette série
     const existingLock = seriesCreationLocks.get(seriesPath)

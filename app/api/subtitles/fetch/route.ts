@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic'
 import path from 'path'
 import { promises as fs, createReadStream } from 'fs'
 import { validateMediaPath } from '@/lib/path-validator'
-import { supabase } from '@/lib/supabase'
+import { createSupabaseAdmin } from '@/lib/supabase'
 
 const OPENSUBTITLES_API_KEY = process.env.OPENSUBTITLES_API_KEY
 const OPENSUBTITLES_BASE = 'https://api.opensubtitles.com/api/v1'
@@ -83,6 +83,7 @@ function extractTitleFromFilename(filename: string): string {
  */
 async function findTmdbId(filepath: string): Promise<number | null> {
   try {
+    const supabase = createSupabaseAdmin()
     const filename = path.basename(filepath)
     const { data } = await supabase
       .from('media')

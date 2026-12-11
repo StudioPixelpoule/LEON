@@ -10,7 +10,7 @@ import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
-import { supabase } from '@/lib/supabase'
+import { createSupabaseAdmin } from '@/lib/supabase'
 import { invalidateMediaCaches } from '@/lib/cache-invalidation'
 import { getMovieDetails, getTMDBImageUrl, getYearFromDate } from '@/lib/tmdb'
 import { searchMovie } from '@/lib/tmdb'
@@ -52,6 +52,7 @@ export async function POST(request: NextRequest) {
   console.log(`[SCAN] Démarré par admin: ${user.email}`)
   
   try {
+    const supabase = createSupabaseAdmin()
     // 1. Vérifier que le dossier films est accessible
     const filmsPath = process.env.PCLOUD_LOCAL_PATH || '/leon/media/films'
     

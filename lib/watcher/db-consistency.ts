@@ -39,7 +39,7 @@ export async function triggerEnrichmentScan(): Promise<void> {
  */
 export async function checkSeriesNeedingEnrichment(): Promise<void> {
   try {
-    const { supabase } = await import('../supabase')
+    const supabase = (await import('../supabase')).createSupabaseAdmin()
 
     // Compter les séries sans poster_url
     const { data: seriesWithoutPoster, error } = await supabase
@@ -111,7 +111,7 @@ export async function checkMissingInDatabase(
   scheduleEnrichmentScan: () => void
 ): Promise<void> {
   try {
-    const { supabase } = await import('../supabase')
+    const supabase = (await import('../supabase')).createSupabaseAdmin()
 
     // Récupérer tous les films en BDD avec titre ET chemin fichier
     const { data: movies } = await supabase

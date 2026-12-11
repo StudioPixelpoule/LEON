@@ -15,7 +15,7 @@ import { requireAuth, authErrorResponse, isAdminUser } from '@/lib/api-auth'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
-import { supabase } from '@/lib/supabase'
+import { createSupabaseAdmin } from '@/lib/supabase'
 import { getLastInvalidation } from '@/lib/cache-invalidation'
 import { catalogResponse, computeCatalogEtag, createEtagMemo } from '@/lib/http/catalog-etag'
 import { isPlayable, latestEpisodeAvailableAt } from '@/lib/availability'
@@ -41,6 +41,7 @@ export async function GET(request: Request) {
   }
 
   try {
+    const supabase = createSupabaseAdmin()
     const { searchParams } = new URL(request.url)
     // Admin-only switch: ignored for other users rather than refused
     const noCache = isAdminUser(authResult.user) && searchParams.get('nocache') === 'true'

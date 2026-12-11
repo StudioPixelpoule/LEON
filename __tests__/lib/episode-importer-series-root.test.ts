@@ -29,14 +29,13 @@ vi.mock('@/lib/supabase', () => {
     }
     return chain
   }
-  return {
-    supabase: {
-      from: (table: string) => {
-        db.tables.push(table)
-        return query()
-      },
+  const client = {
+    from: (table: string) => {
+      db.tables.push(table)
+      return query()
     },
   }
+  return { createSupabaseAdmin: () => client }
 })
 
 vi.mock('@/lib/cache-invalidation', () => ({ invalidateMediaCaches: vi.fn() }))

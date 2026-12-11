@@ -9,7 +9,7 @@ import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
 
 export const dynamic = 'force-dynamic'
 
-import { supabase } from '@/lib/supabase'
+import { createSupabaseAdmin } from '@/lib/supabase'
 import { invalidateMediaCaches } from '@/lib/cache-invalidation'
 import transcodingService from '@/lib/transcoding-service'
 import { getMovieDetails, getTMDBImageUrl, getYearFromDate, searchMovie } from '@/lib/tmdb'
@@ -97,6 +97,7 @@ export async function POST(request: NextRequest) {
 
 // Import par chemin de fichier avec auto-détection
 async function importByFilepath(filepath: string) {
+  const supabase = createSupabaseAdmin()
   // Valider que le fichier existe
   const filmsPath = process.env.PCLOUD_LOCAL_PATH || '/leon/media/films'
   const fullPath = filepath.startsWith('/') ? filepath : path.join(filmsPath, filepath)
@@ -157,6 +158,7 @@ async function importByFilepath(filepath: string) {
 
 // Import avec TMDB ID spécifique
 async function importWithTMDB(filepath: string, tmdbId: number, fileSize?: number) {
+  const supabase = createSupabaseAdmin()
   const filmsPath = process.env.PCLOUD_LOCAL_PATH || '/leon/media/films'
   const fullPath = filepath.startsWith('/') ? filepath : path.join(filmsPath, filepath)
   
@@ -287,6 +289,7 @@ async function queueImportedFilm(fullPath: string): Promise<ImportTranscodingOut
 
 // Lister les fichiers non encore importés
 async function listUnimportedFiles() {
+  const supabase = createSupabaseAdmin()
   const filmsPath = process.env.PCLOUD_LOCAL_PATH || '/leon/media/films'
   
   const isAccessible = await checkPathAccess(filmsPath)

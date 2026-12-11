@@ -19,7 +19,7 @@ const fake = vi.hoisted(() => ({ db: null as FakeDatabase | null }))
 
 vi.mock('@/lib/supabase', () => {
   const client = { from: (table: string) => fake.db!.from(table) }
-  return { supabase: client, createSupabaseAdmin: () => client }
+  return { createSupabaseAdmin: () => client }
 })
 
 import {

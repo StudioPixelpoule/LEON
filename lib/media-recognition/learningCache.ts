@@ -3,7 +3,7 @@
  * Permet au système d'apprendre des corrections utilisateur
  */
 
-import { supabase } from '@/lib/supabase';
+import { createSupabaseAdmin } from '@/lib/supabase';
 
 export interface ManualMatch {
   filename: string;
@@ -20,6 +20,7 @@ export interface ManualMatch {
  */
 export async function getManualMatch(filename: string): Promise<ManualMatch | null> {
   try {
+    const supabase = createSupabaseAdmin();
     const { data, error } = await supabase
       .from('manual_matches')
       .select('*')
@@ -49,6 +50,7 @@ export async function getManualMatch(filename: string): Promise<ManualMatch | nu
  */
 export async function saveManualMatch(match: Omit<ManualMatch, 'createdAt'>): Promise<void> {
   try {
+    const supabase = createSupabaseAdmin();
     await supabase
       .from('manual_matches')
       .upsert({
@@ -71,6 +73,7 @@ export async function saveManualMatch(match: Omit<ManualMatch, 'createdAt'>): Pr
  */
 export async function getLearnedPatterns(): Promise<Record<string, string>> {
   try {
+    const supabase = createSupabaseAdmin();
     const { data } = await supabase
       .from('manual_matches')
       .select('filename, title')
@@ -107,6 +110,7 @@ export async function getLearnedPatterns(): Promise<Record<string, string>> {
  */
 export async function deleteManualMatch(filename: string): Promise<void> {
   try {
+    const supabase = createSupabaseAdmin();
     await supabase
       .from('manual_matches')
       .delete()
@@ -122,6 +126,7 @@ export async function deleteManualMatch(filename: string): Promise<void> {
  */
 export async function getAllManualMatches(userId?: string): Promise<ManualMatch[]> {
   try {
+    const supabase = createSupabaseAdmin();
     let query = supabase
       .from('manual_matches')
       .select('*')

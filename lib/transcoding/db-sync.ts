@@ -28,7 +28,7 @@ export async function markAsTranscoded(filepath: string): Promise<boolean> {
   }
 
   try {
-    const { supabase } = await import('../supabase')
+    const supabase = (await import('../supabase')).createSupabaseAdmin()
 
     const isSeries = filepath.includes('/series/')
 
@@ -162,7 +162,7 @@ export async function markAsTranscoded(filepath: string): Promise<boolean> {
 export async function syncTranscodedStatus(): Promise<number> {
   let fixed = 0
   try {
-    const { supabase } = await import('../supabase')
+    const supabase = (await import('../supabase')).createSupabaseAdmin()
 
     // === Phase 1 : Legacy fix ===
     const MIGRATION_DATE = '2026-02-06T00:00:00Z'
