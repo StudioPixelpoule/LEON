@@ -749,3 +749,11 @@
 - Décision : sur la table des demandes, un visiteur non connecté n'a plus aucun droit ; un membre connecté peut seulement lire ses propres demandes et en créer (colonnes de la demande, ni le statut ni rien sur le courriel). Tout le reste passe par le serveur de LEON (clé service-role), comme déjà. Chaque demande garde la trace du courriel envoyé (envoyé, refusé, sauté), pour n'en envoyer qu'un. Limites acceptées : pas de bouton pour réessayer un envoi refusé ; une demande en texte libre sans fiche n'envoie rien ; un « ajoutée » manuel part une minute après (« Annuler » possible).
 - Pourquoi : la table donnait jusque-là tous les droits aux visiteurs et aux membres ; la mémoire du courriel évite les doublons après un redémarrage.
 - Prise par : Lionel (accord du 2026-12-10, 16 h 12), sur recommandation de l'orchestration ; migration appliquée par l'orchestration.
+
+## 2026-12-10 : base de test séparée, un second projet Supabase « LEON-test »
+- Décision : les tests de GitHub (et les tests lancés sur le Mac) utiliseront un second projet Supabase, « LEON-test », dans l'organisation PixelPoule, région Canada central, avec la même structure que la production et un petit catalogue d'essai. La production ne reçoit plus aucune écriture des tests. Chaque future modification de la base est appliquée d'abord à LEON-test, puis à la production.
+- Pourquoi : les tests E2E de GitHub démarrent un LEON complet branché sur la base de production avec la clé service-role, et y écrivent (comptes de test, favoris, positions, préférences de courriel ; dates de 18 films avant SÉCURITÉ-TESTS).
+- Coût : environ 10 $ US par mois (taille Micro), soit environ 14 $ CA ; le crédit de calcul du forfait Pro est déjà consommé par les autres projets.
+- Écartées : B, une base jetable lancée à chaque passage des tests (gratuite, mais demande d'abord un historique de migrations complet et ajoute une à deux minutes par passage) ; C, les branches de prévisualisation Supabase (payantes à l'heure, même prérequis).
+- Prise par : Lionel (option A, 2026-12-10, 21 h 37), sur recommandation de l'orchestration.
+

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
+import fs from 'fs'
 import path from 'path'
 import dotenv from 'dotenv'
 
@@ -9,6 +10,49 @@ const baseURL = process.env.TEST_BASE_URL || 'http://localhost:3000'
 
 // Detecter un vrai CI (pas Cursor IDE qui set CI=1)
 const isRealCI = !!process.env.GITHUB_ACTIONS || !!process.env.GITLAB_CI
+
+/**
+ * Test database LEON-test (see e2e/test-db/README.md). When .env.test-db.local
+ * exists at the root of the repository, the server Playwright starts on the Mac
+ * talks to LEON-test instead of the database named in .env. Without that file
+ * nothing changes. On GitHub the workflow writes the LEON-test values into .env
+ * itself, so this file is not used there.
+ */
+function readTestDatabase(): Record<string, string> | null {
+  const file = path.resolve(__dirname, '..', '.env.test-db.local')
+  if (!fs.existsSync(file)) return null
+
+  const values = dotenv.parse(fs.readFileSync(file))
+  const url = values.TEST_DB_SUPABASE_URL
+  const anonKey = values.TEST_DB_SUPABASE_ANON_KEY
+  const serviceKey = values.TEST_DB_SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !anonKey || !serviceKey) {
+    throw new Error('.env.test-db.local needs TEST_DB_SUPABASE_URL, TEST_DB_SUPABASE_ANON_KEY and TEST_DB_SUPABASE_SERVICE_ROLE_KEY')
+  }
+
+  // Never a test server on the production database by mistake
+  const envFile = path.resolve(__dirname, '..', '.env')
+  const productionUrl = fs.existsSync(envFile)
+    ? dotenv.parse(fs.readFileSync(envFile)).NEXT_PUBLIC_SUPABASE_URL
+    : undefined
+  if (productionUrl && new URL(productionUrl).host === new URL(url).host) {
+    throw new Error('TEST_DB_SUPABASE_URL is the production database: the tests refuse to start')
+  }
+
+  return {
+    NEXT_PUBLIC_SUPABASE_URL: url,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey,
+    SUPABASE_SERVICE_ROLE_KEY: serviceKey,
+    // LEON-test only holds the two test accounts: the test admin is the admin
+    ADMIN_EMAILS: process.env.TEST_ADMIN_EMAIL || '',
+  }
+}
+
+const testDatabase = isRealCI ? null : readTestDatabase()
+if (testDatabase) {
+  // Read by global-setup.ts, which checks the browser only talks to LEON-test
+  process.env.E2E_TEST_DATABASE_HOST = new URL(testDatabase.NEXT_PUBLIC_SUPABASE_URL).host
+}
 
 export default defineConfig({
   testDir: './tests',
@@ -114,9 +158,11 @@ export default defineConfig({
     command: isRealCI ? 'npx next start --port 3000' : 'npx next dev --port 3000',
     url: baseURL,
     cwd: path.resolve(__dirname, '..'),
-    // Tests never call Have I Been Pwned (lib/pwned-password.ts)
-    env: { PWNED_PASSWORD_CHECK: 'off' },
-    reuseExistingServer: !isRealCI,
+    // Tests never call Have I Been Pwned (lib/pwned-password.ts). These values
+    // win over .env (Next.js never overrides a variable already set).
+    env: { PWNED_PASSWORD_CHECK: 'off', ...(testDatabase ?? {}) },
+    // On LEON-test, never reuse a server already running: it may talk to production
+    reuseExistingServer: !isRealCI && !testDatabase,
     timeout: 120_000,
   },
 })

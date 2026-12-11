@@ -82,12 +82,16 @@ jobs:
           ENVEOF
           sed -i 's/^[[:space:]]*//' .env.test
 
+      # The tests use the test database LEON-test, never production: its
+      # catalogue is filled by e2e/test-db/seed.mjs (see e2e/test-db/README.md).
+      # The image build (deploy.yml) and the check after going live
+      # (post-deploy-check.yml) keep the production secrets.
       - name: Create .env for Next.js
         run: |
           cat > .env <<'ENVEOF'
-          NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL=${{ secrets.TEST_DB_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.TEST_DB_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY=${{ secrets.TEST_DB_SUPABASE_SERVICE_ROLE_KEY }}
           ADMIN_EMAILS=${{ secrets.ADMIN_EMAILS }}
           NEXT_PUBLIC_APP_URL=http://localhost:3000
           ENVEOF
@@ -106,11 +110,11 @@ jobs:
       - name: Build LEON
         run: npx next build
 
-      # SÉCURITÉ-TESTS: the test server reads and writes the production database,
-      # so it must start with its background work off. The script starts the
-      # build with the same command and settings as Playwright's server, and
-      # stops the run before any test if its log does not say
-      # « Background jobs inactive ».
+      # SÉCURITÉ-TESTS: the test server reads and writes the database (the test
+      # database LEON-test since BASE-TEST-2), so it must start with its
+      # background work off. The script starts the build with the same command
+      # and settings as Playwright's server, and stops the run before any test
+      # if its log does not say « Background jobs inactive ».
       - name: Check the test server starts without background jobs
         run: bash scripts/check-no-background-jobs.sh 3001
 
