@@ -339,7 +339,7 @@ export async function startAvailabilityBackfill(
   running = true
   try {
     const { TRANSCODED_DIR } = await import('./transcoding/types')
-    const db = store ?? databaseBackfillStore((await import('./supabase')).supabase as unknown as BackfillClient)
+    const db = store ?? databaseBackfillStore((await import('./supabase')).createSupabaseAdmin() as unknown as BackfillClient)
     const report = await runAvailabilityBackfill(db, disk, { transcodedRoot: TRANSCODED_DIR, ...options })
 
     for (const [table, refusal] of Object.entries(report.refused) as Array<[AvailabilityTable, BackfillRefusal]>) {

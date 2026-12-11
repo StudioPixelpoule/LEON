@@ -28,14 +28,14 @@ vi.mock('@/lib/transcoding-service', () => ({
 }))
 
 vi.mock('@/lib/supabase', () => ({
-  supabase: {
+  createSupabaseAdmin: () => ({
     from: () => ({
       insert: (row: Record<string, unknown>) => {
         state.inserted.push(row)
         return { select: () => ({ single: async () => ({ data: { id: 'media-1' }, error: null }) }) }
       },
     }),
-  },
+  }),
 }))
 
 vi.mock('@/lib/cache-invalidation', () => ({ invalidateMediaCaches: () => {} }))

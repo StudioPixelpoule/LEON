@@ -78,7 +78,7 @@ vi.mock('@/lib/supabase', () => {
   }
 
   const client = { from }
-  return { supabase: client, createSupabaseAdmin: () => client }
+  return { createSupabaseAdmin: () => client }
 })
 
 vi.mock('@/lib/cache-invalidation', () => ({ invalidateMediaCaches: () => undefined }))

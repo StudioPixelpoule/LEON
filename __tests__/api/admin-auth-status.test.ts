@@ -40,7 +40,7 @@ function tripwire(): unknown {
   return new Proxy(() => {}, handler)
 }
 
-vi.mock('@/lib/supabase', () => ({ supabase: tripwire(), createSupabaseClient: tripwire(), createSupabaseAdmin: tripwire() }))
+vi.mock('@/lib/supabase', () => ({ createSupabaseAdmin: tripwire() }))
 vi.mock('@/lib/transcoding-service', () => ({ default: tripwire() }))
 
 type Handler = (request: NextRequest, context?: { params: { id: string } }) => Promise<Response>

@@ -55,7 +55,7 @@ vi.mock('@/lib/supabase', () => {
     return query
   }
   const client = { from: (table: string) => (table === 'series' ? seriesQuery() : state.db!.from(table)) }
-  return { supabase: client, createSupabaseAdmin: () => client }
+  return { createSupabaseAdmin: () => client }
 })
 
 import { resetAvailabilityColumnState } from '@/lib/availability-store'

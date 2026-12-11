@@ -18,7 +18,6 @@ const PROTECTED_TABLES = ['playback_positions', 'watch_history']
 const state = vi.hoisted(() => ({
   isAdmin: true,
   adminTables: [] as string[],
-  anonymousTables: [] as string[],
   deletedFilters: [] as Array<[string, unknown]>,
 }))
 
@@ -66,14 +65,6 @@ vi.mock('@/lib/supabase', () => ({
           { user_id: USER_ID, media_id: FINISHED_ID, media_type: 'movie', watch_duration: 3600, completed: true, watched_at: '2026-12-03T20:00:00Z' },
         ])
       }
-      return query([])
-    },
-  }),
-  createSupabaseClient: () => ({
-    from: (table: string) => {
-      state.anonymousTables.push(table)
-      // Catalogue tables stay readable; what the anonymous key sees of the
-      // per-user tables once row level security is tightened: nothing
       if (table === 'media') {
         return query([
           { id: MEDIA_ID, title: 'Dune', poster_url: null },
@@ -103,13 +94,12 @@ describe('admin users route', () => {
   beforeEach(() => {
     state.isAdmin = true
     state.adminTables = []
-    state.anonymousTables = []
     state.deletedFilters = []
     vi.spyOn(console, 'log').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})
   })
 
-  it('GET reads positions and history with the service-role client', async () => {
+  it('GET reads positions, history and titles with the service-role client', async () => {
     const response = await GET(new NextRequest(`${BASE}?includeInProgress=true`))
     expect(response.status).toBe(200)
 
@@ -118,8 +108,7 @@ describe('admin users route', () => {
     const viewer = body.users.find((user: { id: string }) => user.id === USER_ID)
     expect(viewer).toMatchObject({ in_progress_count: 1, completed_count: 1, total_watch_time_minutes: 60 })
 
-    expect(state.adminTables).toEqual(expect.arrayContaining(PROTECTED_TABLES))
-    for (const table of PROTECTED_TABLES) expect(state.anonymousTables).not.toContain(table)
+    expect(state.adminTables).toEqual(expect.arrayContaining([...PROTECTED_TABLES, 'media']))
   })
 
   it('GET tells administrators, the account asking, and the last title seen (ADMIN-5)', async () => {
@@ -144,7 +133,6 @@ describe('admin users route', () => {
     expect((await response.json()).success).toBe(true)
 
     expect(state.adminTables).toEqual(['playback_positions'])
-    expect(state.anonymousTables).toEqual([])
     expect(state.deletedFilters).toEqual(expect.arrayContaining([['user_id', USER_ID], ['media_id', MEDIA_ID]]))
   })
 
@@ -153,6 +141,5 @@ describe('admin users route', () => {
     expect((await GET(new NextRequest(BASE))).status).toBe(403)
     expect((await DELETE(new NextRequest(`${BASE}?userId=${USER_ID}&mediaId=${MEDIA_ID}`, { method: 'DELETE' }))).status).toBe(403)
     expect(state.adminTables).toEqual([])
-    expect(state.anonymousTables).toEqual([])
   })
 })

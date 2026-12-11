@@ -79,11 +79,7 @@ class FakeQuery implements PromiseLike<FakeResult> {
 
 vi.mock('@/lib/supabase', () => {
   const client = { from: (table: string) => new FakeQuery(state.tables, table) }
-  return {
-    createSupabaseAdmin: () => client,
-    // The anonymous client must not be used by these routes any more
-    createSupabaseClient: () => { throw new Error('anonymous client used') },
-  }
+  return { createSupabaseAdmin: () => client }
 })
 
 vi.mock('@/lib/api-auth', () => ({

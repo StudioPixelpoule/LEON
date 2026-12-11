@@ -8,7 +8,7 @@ import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
-import { supabase } from '@/lib/supabase'
+import { createSupabaseAdmin } from '@/lib/supabase'
 
 export async function GET(
   request: Request,
@@ -21,6 +21,7 @@ export async function GET(
   }
 
   try {
+    const supabase = createSupabaseAdmin()
     const { seriesId } = params
 
     // Récupérer la série

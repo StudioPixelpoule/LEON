@@ -10,7 +10,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth, authErrorResponse } from '@/lib/api-auth'
-import { supabase } from '@/lib/supabase'
+import { createSupabaseAdmin } from '@/lib/supabase'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,6 +22,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    const supabase = createSupabaseAdmin()
     const { searchParams } = new URL(request.url)
     const showName = searchParams.get('show_name')
     const season = searchParams.get('season')

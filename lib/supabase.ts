@@ -1,48 +1,47 @@
 /**
- * Client Supabase pour authentification et base de données
- * Utilise les variables d'environnement Next.js
+ * Database access for LEON's server: the one Supabase client allowed to read
+ * and write the tables and the storage.
+ *
+ * Only the server reaches the database. Every table and storage access goes
+ * through createSupabaseAdmin() (service-role key, row level security
+ * bypassed), so each route checks access in its own code first: requireAuth
+ * or requireAdmin (lib/api-auth.ts), and a filter on the signed-in user for
+ * that user's own rows (favourites, positions, history, requests,
+ * preferences).
+ *
+ * The public (anon) key is for signing in only
+ * (Supabase Auth): AuthContext and lib/session-client.ts in the browser,
+ * middleware.ts and app/api/auth/* on the server. It has no right on the
+ * tables (migration 20261211_security_base.sql), and this module exports no
+ * client built on it, so it cannot be used for data by mistake.
  */
 
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
-
-// Vérification des variables d'environnement requises
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error(
-    'Variables d\'environnement NEXT_PUBLIC_SUPABASE_URL et NEXT_PUBLIC_SUPABASE_ANON_KEY requises. ' +
-    'Vérifiez votre fichier .env.local'
-  )
-}
-
-// Client Supabase public (pour le navigateur)
-export const supabase = createClient(supabaseUrl, supabaseAnonKey)
-
-// Helper function pour créer un client Supabase (compatibilité avec les routes API)
-export function createSupabaseClient(): SupabaseClient {
-  return supabase
-}
-
-// Client Supabase admin (pour les API routes - bypass RLS)
+// One client per process, created on first use (never at import: the build
+// imports the routes without the service-role key)
 let supabaseAdmin: SupabaseClient | null = null
 
 export function createSupabaseAdmin(): SupabaseClient {
+  if (supabaseAdmin) return supabaseAdmin
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!supabaseUrl) {
+    console.error('[SUPABASE] NEXT_PUBLIC_SUPABASE_URL manquante — impossible de créer le client serveur')
+    throw new Error('NEXT_PUBLIC_SUPABASE_URL non configurée')
+  }
   if (!supabaseServiceKey) {
     console.error('[SUPABASE] SUPABASE_SERVICE_ROLE_KEY manquante — impossible de créer le client admin')
     throw new Error('SUPABASE_SERVICE_ROLE_KEY non configurée')
   }
-  
-  if (!supabaseAdmin) {
-    supabaseAdmin = createClient(supabaseUrl!, supabaseServiceKey, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false
-      }
-    })
-  }
-  
+
+  supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false
+    }
+  })
   return supabaseAdmin
 }
 
@@ -71,4 +70,3 @@ export type Download = {
   downloaded_at: string
   file_size: bigint | null
 }
-

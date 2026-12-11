@@ -242,7 +242,7 @@ function checkWrite(label: string, answer: { error: { message: string } | null }
 
 /** The store over Supabase, with the client the watcher already uses */
 export async function supabaseGhostCleanupStore(): Promise<GhostCleanupStore> {
-  const { supabase } = await import('@/lib/supabase')
+  const supabase = (await import('@/lib/supabase')).createSupabaseAdmin()
   return {
     async listSeries() {
       const rows: SeriesRow[] = []

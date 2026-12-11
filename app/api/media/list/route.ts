@@ -9,7 +9,7 @@ import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
-import { supabase } from '@/lib/supabase'
+import { createSupabaseAdmin } from '@/lib/supabase'
 
 export async function GET(request: Request) {
   // Admins only
@@ -19,6 +19,7 @@ export async function GET(request: Request) {
   }
 
   try {
+    const supabase = createSupabaseAdmin()
     const { searchParams } = new URL(request.url)
     const filter = searchParams.get('filter') // 'no_tmdb', 'no_poster', 'all', 'pending'
     const includeAll = searchParams.get('includeAll') === 'true' // Pour l'admin

@@ -54,7 +54,8 @@ vi.mock('@/lib/supabase', () => {
     }
     return query
   }
-  return { supabase: { from } }
+  const client = { from }
+  return { createSupabaseAdmin: () => client }
 })
 
 type RouteModule = typeof import('@/app/api/media/grouped/route')

@@ -15,7 +15,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin, authErrorResponse, isAdminUser } from '@/lib/api-auth'
-import { createSupabaseClient, createSupabaseAdmin } from '@/lib/supabase'
+import { createSupabaseAdmin } from '@/lib/supabase'
 import type { AdminUser, InProgressItem, LastWatched } from '@/types/admin'
 
 export const dynamic = 'force-dynamic'
@@ -126,7 +126,6 @@ export async function GET(request: NextRequest) {
 
   try {
     const supabaseAdmin = createSupabaseAdmin()
-    const supabase = createSupabaseClient()
     const { searchParams } = new URL(request.url)
     const includeInProgress = searchParams.get('includeInProgress') === 'true'
 
@@ -193,10 +192,10 @@ export async function GET(request: NextRequest) {
       // Requêtes en parallèle pour films et épisodes
       const [moviesResult, episodesResult] = await Promise.all([
         allMovieIds.length > 0
-          ? supabase.from('media').select('id, title, poster_url').in('id', allMovieIds)
+          ? supabaseAdmin.from('media').select('id, title, poster_url').in('id', allMovieIds)
           : Promise.resolve({ data: [] as Array<{ id: string; title: string; poster_url: string | null }>, error: null }),
         allEpisodeIds.length > 0
-          ? supabase.from('episodes').select(`
+          ? supabaseAdmin.from('episodes').select(`
               id, title, season_number, episode_number,
               series:series_id (id, title, poster_url)
             `).in('id', allEpisodeIds)

@@ -50,7 +50,8 @@ vi.mock('@/lib/supabase', () => {
     }
     return query
   }
-  return { supabase: { from } }
+  const client = { from }
+  return { createSupabaseAdmin: () => client }
 })
 
 function episodes(season: number, count: number, transcoded: number): StoredEpisode[] {
