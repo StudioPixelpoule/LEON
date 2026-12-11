@@ -45,11 +45,6 @@ const nextConfig = {
         hostname: 'image.tmdb.org',
         pathname: '/t/p/**',
       },
-      {
-        protocol: 'https',
-        hostname: '*.supabase.co',
-        pathname: '/storage/v1/object/**',
-      },
     ],
     formats: ['image/webp'], // Optimisation WebP
     // srcset candidate widths. TMDB images use a custom loader
