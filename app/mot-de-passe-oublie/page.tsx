@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { AUTH_MESSAGES } from '@/lib/auth-errors'
 import AuthCard from '../login/AuthCard'
 import styles from '../login/login.module.css'
 
@@ -30,10 +31,10 @@ export default function ForgotPasswordPage() {
         setSent(true)
       } else {
         const body: { error?: string } | null = await response.json().catch(() => null)
-        setError(body?.error || 'Une erreur est survenue. Réessayez dans un instant.')
+        setError(body?.error || AUTH_MESSAGES.generic)
       }
     } catch {
-      setError('Connexion impossible. Vérifiez votre réseau, puis réessayez.')
+      setError(AUTH_MESSAGES.network)
     } finally {
       setLoading(false)
     }

@@ -6,6 +6,7 @@ import { User, Session, SupabaseClient } from '@supabase/supabase-js'
 import { useRouter } from 'next/navigation'
 import { postLoginDestination } from '@/lib/safe-redirect'
 import { sessionEndsOnPurpose, sessionStarted } from '@/lib/session-client'
+import { AUTH_MESSAGES, authErrorForLog, authErrorMessage, isKnownAuthError } from '@/lib/auth-errors'
 
 type AuthContextType = {
   user: User | null
@@ -81,9 +82,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     if (!supabase) {
-      return { error: 'Client Supabase non disponible' }
+      console.error('[AUTH] sign-in: Supabase is not configured')
+      return { error: AUTH_MESSAGES.unavailable }
     }
-    
+
     try {
       const { error } = await supabase.auth.signInWithPassword({
         email,
@@ -91,7 +93,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
 
       if (error) {
-        return { error: error.message }
+        // The member reads French; the logs keep Supabase's error, without the address
+        const log = isKnownAuthError(error) ? console.warn : console.error
+        log('[AUTH] sign-in refused:', authErrorForLog(error))
+        return { error: authErrorMessage(error) }
       }
 
       sessionStarted()
@@ -100,8 +105,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       router.push(postLoginDestination(window.location.search))
       router.refresh()
       return { error: null }
-    } catch {
-      return { error: 'Une erreur est survenue' }
+    } catch (error) {
+      console.error('[AUTH] sign-in failed:', authErrorForLog(error))
+      return { error: authErrorMessage(error) }
     }
   }, [supabase, router])
 

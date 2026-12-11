@@ -17,6 +17,7 @@ import { createServerClient } from '@supabase/ssr'
 import { allowAttempt, getClientAddress } from '@/lib/rate-limit'
 import { isPasswordLinkType, validateNewPassword } from '@/lib/password-rules'
 import { checkPwnedPassword } from '@/lib/pwned-password'
+import { AUTH_MESSAGES, authErrorForLog } from '@/lib/auth-errors'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,17 +25,14 @@ const MAX_REQUESTS = 10
 const WINDOW_MS = 15 * 60 * 1000
 const TOKEN_MAX_LENGTH = 512
 
-const INVALID_LINK_MESSAGE =
-  'Ce lien a expiré, a déjà été utilisé ou n\'est pas valide. Demandez un nouveau lien.'
-
 function invalidLink(status: number = 400) {
-  return NextResponse.json({ error: INVALID_LINK_MESSAGE, code: 'invalid_link' }, { status })
+  return NextResponse.json({ error: AUTH_MESSAGES.invalidLink, code: 'invalid_link' }, { status })
 }
 
 export async function POST(request: NextRequest) {
   if (!allowAttempt(`set-password:${getClientAddress(request)}`, MAX_REQUESTS, WINDOW_MS)) {
     return NextResponse.json(
-      { error: 'Trop d\'essais. Réessayez dans quelques minutes.', code: 'rate_limited' },
+      { error: AUTH_MESSAGES.rateLimited, code: 'rate_limited' },
       { status: 429 }
     )
   }
@@ -43,7 +41,7 @@ export async function POST(request: NextRequest) {
   try {
     body = await request.json()
   } catch {
-    return NextResponse.json({ error: 'Demande invalide.', code: 'invalid_request' }, { status: 400 })
+    return NextResponse.json({ error: AUTH_MESSAGES.invalidRequest, code: 'invalid_request' }, { status: 400 })
   }
 
   const tokenHash = typeof body?.tokenHash === 'string' ? body.tokenHash.trim() : ''
@@ -63,10 +61,7 @@ export async function POST(request: NextRequest) {
   // "unknown" (service down, slow or unreadable) goes through: Supabase has the last word
   if ((await checkPwnedPassword(password)) === 'compromised') {
     return NextResponse.json(
-      {
-        error: 'Ce mot de passe figure dans une fuite de données connue. Choisissez-en un autre.',
-        code: 'compromised_password',
-      },
+      { error: AUTH_MESSAGES.compromisedPassword, code: 'compromised_password' },
       { status: 400 }
     )
   }
@@ -76,7 +71,7 @@ export async function POST(request: NextRequest) {
   if (!supabaseUrl || !supabaseAnonKey) {
     console.error('[AUTH] set-password: Supabase is not configured')
     return NextResponse.json(
-      { error: 'Service indisponible. Réessayez plus tard.', code: 'unavailable' },
+      { error: AUTH_MESSAGES.unavailable, code: 'unavailable' },
       { status: 503 }
     )
   }
@@ -104,23 +99,20 @@ export async function POST(request: NextRequest) {
     const { error: updateError } = await supabase.auth.updateUser({ password })
     // "same_password": the person typed the password they already had, which is what they asked for
     if (updateError && updateError.code !== 'same_password') {
-      console.error('[AUTH] set-password: password refused:', updateError.code ?? updateError.status ?? 'unknown')
+      console.error('[AUTH] set-password: password refused:', authErrorForLog(updateError, { withText: false }))
       // The token is spent and the password unchanged: do not leave a session behind
       await supabase.auth.signOut({ scope: 'local' })
       return NextResponse.json(
-        {
-          error: 'Ce mot de passe n\'a pas été accepté et le lien ne peut plus servir. Demandez un nouveau lien, puis choisissez un autre mot de passe.',
-          code: 'password_refused',
-        },
+        { error: AUTH_MESSAGES.passwordRefused, code: 'password_refused' },
         { status: 422 }
       )
     }
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    console.error('[AUTH] set-password: unexpected failure:', error instanceof Error ? error.name : 'unknown')
+    console.error('[AUTH] set-password: unexpected failure:', authErrorForLog(error, { withText: false }))
     return NextResponse.json(
-      { error: 'Une erreur est survenue. Réessayez dans un instant.', code: 'server_error' },
+      { error: AUTH_MESSAGES.generic, code: 'server_error' },
       { status: 500 }
     )
   }
