@@ -9,7 +9,7 @@
  * - converted folder removed: no longer watchable, no time; converted again:
  *   a new time;
  * - synchronisation and import of a file already converted: the time is
- *   written; the pre-2026 legacy fix does not write one;
+ *   written; an old title hidden on purpose stays hidden (IMPORT-DÉFAUTS);
  * - before the migration: everything works as before, one warning, and the
  *   column is looked for again 10 minutes later.
  */
@@ -174,10 +174,21 @@ describe('synchronisation with the disk', () => {
     expect(row('episodes', 'e1')).toMatchObject({ is_transcoded: true, available_at: T1.toISOString() })
   })
 
-  it('gives no time to the titles of the pre-2026 legacy fix (the filling dates them from disk)', async () => {
+  it('leaves an old title hidden on purpose hidden, film or episode (no more « Legacy fix »)', async () => {
+    // Created before 2026-02-06, hidden while it is converted again: no finished folder on disk
     fake.db!.tables.media = [film({ created_at: '2026-01-10T10:00:00+00:00' })]
-    await syncTranscodedStatus()
-    expect(row('media', 'm1')).toMatchObject({ is_transcoded: true, available_at: null })
+    fake.db!.tables.episodes = [episode({ created_at: '2026-01-10T10:00:00' })]
+    await expect(syncTranscodedStatus()).resolves.toBe(0)
+    expect(row('media', 'm1')).toMatchObject({ is_transcoded: false, available_at: null })
+    expect(row('episodes', 'e1')).toMatchObject({ is_transcoded: false, available_at: null })
+    expect(fake.db!.requests.filter((request) => request.kind === 'update')).toEqual([])
+  })
+
+  it('makes the old title watchable again once its new conversion is finished', async () => {
+    fake.db!.tables.media = [film({ created_at: '2026-01-10T10:00:00+00:00' })]
+    finishedFolder('Dune')
+    await expect(syncTranscodedStatus()).resolves.toBe(1)
+    expect(row('media', 'm1')).toMatchObject({ is_transcoded: true, available_at: T1.toISOString() })
   })
 })
 

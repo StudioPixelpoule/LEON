@@ -18,8 +18,7 @@ import { scanDirectory } from '@/lib/watcher/file-monitor'
 import {
   catalogueIndex,
   filesMissingFromCatalogue,
-  type CatalogueEpisode,
-  type CatalogueMovie,
+  readCatalogue,
 } from '@/lib/watcher/db-consistency'
 import { beginScan } from '@/lib/scan/scan-runner'
 import { getScanState } from '@/lib/scan/scan-state'
@@ -27,33 +26,10 @@ import { runScan } from '@/lib/scan/series-scanner'
 import { searchMissingPosters, supabasePosterStore } from './poster-search'
 import type { CatalogueCount, CatchUpSteps } from './catch-up'
 
-/** Read page by page: the database answers at most 1000 rows at once */
-const PAGE_SIZE = 1000
-
 /** While the automatic series scan runs, its state is read this often */
 const SERIES_SCAN_POLL_MS = 2000
 
 type Client = ReturnType<typeof createSupabaseAdmin>
-
-async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>): Promise<T[]> {
-  const rows: T[] = []
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await page(from, from + PAGE_SIZE - 1)
-    if (error) throw new Error(error.message)
-    rows.push(...((data ?? []) as T[]))
-    if (!data || data.length < PAGE_SIZE) return rows
-  }
-}
-
-/** Every film and episode of the catalogue, with what tells whether a file is in it */
-async function readCatalogue(client: Client): Promise<{ movies: CatalogueMovie[]; episodes: CatalogueEpisode[] }> {
-  const [movies, episodes] = await Promise.all([
-    readAll<CatalogueMovie>((from, to) => client.from('media').select('title, pcloud_fileid').order('id').range(from, to)),
-    readAll<CatalogueEpisode>((from, to) => client.from('episodes')
-      .select('filepath, season_number, episode_number, series:series_id(title)').order('id').range(from, to)),
-  ])
-  return { movies, episodes }
-}
 
 /** The video files of the films and series folders */
 async function filesOnDisk(): Promise<string[]> {

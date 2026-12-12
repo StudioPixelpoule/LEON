@@ -155,64 +155,20 @@ export async function markAsTranscoded(filepath: string): Promise<boolean> {
 }
 
 /**
- * Synchroniser le statut is_transcoded en BDD avec les fichiers sur disque
- * Phase 1 : Legacy fix (médias pré-migration)
- * Phase 2 : Disk check (médias récents)
+ * Synchroniser le statut is_transcoded en BDD avec les fichiers sur disque :
+ * un film ou un épisode non visible devient visible quand sa conversion
+ * terminée est sur le disque. Never hides anything.
  */
 export async function syncTranscodedStatus(): Promise<number> {
   let fixed = 0
   try {
     const supabase = (await import('../supabase')).createSupabaseAdmin()
 
-    // === Phase 1 : Legacy fix ===
-    const MIGRATION_DATE = '2026-02-06T00:00:00Z'
-
-    const { data: legacyMovies, error: legacyMoviesError } = await supabase
-      .from('media')
-      .select('id, title')
-      .eq('is_transcoded', false)
-      .lt('created_at', MIGRATION_DATE)
-
-    if (!legacyMoviesError && legacyMovies && legacyMovies.length > 0) {
-      const ids = legacyMovies.map(m => m.id)
-      const { error: updateError } = await supabase
-        .from('media')
-        .update({ is_transcoded: true })
-        .in('id', ids)
-
-      if (!updateError) {
-        console.log(`[TRANSCODE] Legacy fix: ${legacyMovies.length} film(s) pré-migration remis à is_transcoded=true`)
-        fixed += legacyMovies.length
-      } else {
-        console.error('[TRANSCODE] Erreur legacy fix films:', updateError.message)
-      }
-    }
-
-    const { data: legacyEpisodes, error: legacyEpisodesError } = await supabase
-      .from('episodes')
-      .select('id')
-      .eq('is_transcoded', false)
-      .lt('created_at', MIGRATION_DATE)
-
-    if (!legacyEpisodesError && legacyEpisodes && legacyEpisodes.length > 0) {
-      const ids = legacyEpisodes.map(e => e.id)
-      const { error: updateError } = await supabase
-        .from('episodes')
-        .update({ is_transcoded: true })
-        .in('id', ids)
-
-      if (!updateError) {
-        console.log(`[TRANSCODE] Legacy fix: ${legacyEpisodes.length} épisode(s) pré-migration remis à is_transcoded=true`)
-        fixed += legacyEpisodes.length
-      } else {
-        console.error('[TRANSCODE] Erreur legacy fix épisodes:', updateError.message)
-      }
-    }
-
-    // === Phase 2 : Disk check (médias récents) ===
-    // A finished folder found here makes the title watchable now (DISPONIBLE-1).
-    // The legacy fix above does not: those titles predate February 2026, and
-    // the filling at start-up gives them their time from the disk.
+    // Disk check: a finished converted folder makes the title watchable now
+    // (DISPONIBLE-1). A title hidden on purpose (is_transcoded false while it
+    // is converted again) stays hidden until its new folder is finished: the
+    // former « Legacy fix », which put back every title created before
+    // 2026-02-06 every 5 minutes, is gone (IMPORT-DÉFAUTS).
     const madeAvailable: Record<AvailabilityTable, string[]> = { media: [], episodes: [] }
     const { data: untranscodedMedia } = await supabase
       .from('media')

@@ -71,10 +71,10 @@ vi.mock('fs/promises', () => {
 
 import { POST } from '@/app/api/import/route'
 
-async function importFilm() {
+async function importFilm(filepath = FILM_PATH, mode = 'tmdb') {
   const response = await POST(new NextRequest('http://localhost:3000/api/import', {
     method: 'POST',
-    body: JSON.stringify({ mode: 'tmdb', filepath: FILM_PATH, tmdbId: 42 }),
+    body: JSON.stringify({ mode, filepath, tmdbId: 42 }),
   }))
   return { status: response.status, body: await response.json() }
 }
@@ -142,6 +142,17 @@ describe('manual import → transcoding queue', () => {
       'queue state not writable'
     )
     expect(state.inserted).toHaveLength(1)
+  })
+
+  it('refuses an episode put in the films folder: neither recorded nor queued (IMPORT-DÉFAUTS)', async () => {
+    for (const mode of ['tmdb', 'filepath']) {
+      const { status, body } = await importFilm('/leon/media/films/Severance S01E02.mkv', mode)
+
+      expect(status).toBe(400)
+      expect(body.error).toContain("Fichier ignoré par l'import")
+    }
+    expect(state.inserted).toHaveLength(0)
+    expect(state.addToQueue).not.toHaveBeenCalled()
   })
 
   it('stays admin-only', async () => {

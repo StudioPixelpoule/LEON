@@ -40,6 +40,7 @@ import { PlaybackSuspensionController } from './playback-suspension'
 import { getPlaybackActivityTracker } from '../playback-activity'
 import { listTranscoded as listTranscodedService, invalidateTranscodedCache } from './transcoded-lister'
 import { createDiskUsageTracker } from './disk-usage'
+import { importIgnoreReason } from '@/lib/watcher/import-rule'
 import {
   addToQueue as addToQueueService,
   cancelJob as cancelJobService,
@@ -236,7 +237,10 @@ class TranscodingService {
   private async loadState(): Promise<void> {
     const loaded = await loadQueueState(STATE_FILE)
     if (loaded) {
-      this.queue = loaded.queue
+      // A file the import ignores, queued before the rule held, is left out
+      this.queue = loaded.queue.filter(job => !importIgnoreReason(job.filepath))
+      const left = loaded.queue.length - this.queue.length
+      if (left > 0) console.warn(`[TRANSCODE] ${left} saved job(s) left out: file(s) ignored by the import`)
       this.completedJobs = loaded.completedJobs
       this.failedJobs = loaded.failedJobs
       // Still paused after a restart; the interrupted job restarts from zero on resume.
@@ -273,8 +277,9 @@ class TranscodingService {
   // ─── Scan et queue ──────────────────────────────────────────────────────
 
   /**
-   * Queue every media file on disk that has no finished conversion and is
-   * neither queued nor converting. `skip` leaves out more files: the admin
+   * Queue every media file on disk that has no finished conversion, is
+   * neither queued nor converting, and is not ignored by the import
+   * (lib/watcher/import-rule.ts). `skip` leaves out more files: the admin
    * catch-up (lib/catch-up) leaves out the failures and the files outside the
    * catalogue. Returns how many files were queued.
    */
@@ -288,6 +293,8 @@ class TranscodingService {
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i]
+      // Ignored by the import (lib/watcher/import-rule.ts): never converted
+      if (importIgnoreReason(file.filepath)) continue
       if (skip(file.filepath)) continue
       // Finished under any Unicode form of its name: not queued again
       if (await findCompletedTranscodedDir(file.filepath)) continue

@@ -26,6 +26,7 @@ import { importMovieToDatabase, forceMarkAsTranscoded } from './movie-importer'
 import { importSeriesEpisode } from './episode-importer'
 import { checkMissingInDatabase, checkSeriesNeedingEnrichment, cleanupDuplicateSeries, triggerEnrichmentScan } from './db-consistency'
 import { getSeriesSafetyReport } from '../series-safety'
+import { importIgnoreReason, isEpisodeFile, IMPORT_IGNORE_MESSAGES } from './import-rule'
 
 export class FileWatcher {
   private watchers: FSWatcher[] = []
@@ -234,6 +235,10 @@ export class FileWatcher {
   private async processNewFile(filepath: string, retryCount = 0): Promise<boolean> {
     const filename = path.basename(filepath)
 
+    // Ignored by the import (lib/watcher/import-rule.ts): neither imported nor
+    // converted, and known from now on so that it is not looked at again
+    if (this.skipIgnoredFile(filepath)) return false
+
     try {
       // Vérifier que le fichier existe et est complet
       const stats = await stat(filepath).catch(() => null)
@@ -274,10 +279,7 @@ export class FileWatcher {
       const fileSize = (stats.size / (1024*1024*1024)).toFixed(2)
       console.log(`[WATCHER] Nouveau fichier détecté: ${filename} (${fileSize} Go)`)
 
-      // Détecter si c'est un épisode de série
-      const isSeriesEpisode = filepath.startsWith(SERIES_DIR) || /S\d{1,2}E\d{1,2}/i.test(filename)
-
-      if (isSeriesEpisode) {
+      if (isEpisodeFile(filepath)) {
         await importSeriesEpisode(filepath, () => this.scheduleEnrichmentScan())
       } else {
         await importMovieToDatabase(filepath, stats.size)
@@ -314,6 +316,18 @@ export class FileWatcher {
       console.error(`[WATCHER] Erreur traitement ${filename}:`, error instanceof Error ? error.message : error)
       return false
     }
+  }
+
+  /**
+   * A file the import ignores (lib/watcher/import-rule.ts) is marked known and
+   * left alone: no catalogue record, no conversion. Returns true when ignored.
+   */
+  private skipIgnoredFile(filepath: string): boolean {
+    const reason = importIgnoreReason(filepath)
+    if (!reason) return false
+    this.knownFiles.add(filepath)
+    console.warn(`[WATCHER] File ignored (${IMPORT_IGNORE_MESSAGES[reason]}), neither imported nor converted: ${path.basename(filepath)}`)
+    return true
   }
 
   // ─── Scanning & Polling ──────────────────────────────────────────────────────
@@ -403,6 +417,9 @@ export class FileWatcher {
           continue
         }
 
+        // Ignored by the import: neither imported nor converted (known from now on)
+        if (this.skipIgnoredFile(filepath)) continue
+
         // Marquer comme connu AVANT le traitement pour éviter la boucle infinie
         this.knownFiles.add(filepath)
 
@@ -410,10 +427,7 @@ export class FileWatcher {
         const fileSize = (stats.size / (1024 * 1024 * 1024)).toFixed(2)
         console.log(`[WATCHER] Polling: nouveau fichier ${filename} (${fileSize} Go)`)
 
-        // Détecter si c'est un épisode de série
-        const isSeriesEpisode = filepath.startsWith(SERIES_DIR) || /S\d{1,2}E\d{1,2}/i.test(filename)
-
-        if (isSeriesEpisode) {
+        if (isEpisodeFile(filepath)) {
           await importSeriesEpisode(filepath, () => this.scheduleEnrichmentScan())
         } else {
           await importMovieToDatabase(filepath, stats.size)
