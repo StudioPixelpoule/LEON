@@ -6,23 +6,10 @@
 import fs from 'fs/promises';
 import path from 'path';
 
-// Extensions vidéo supportées
-const VIDEO_EXTENSIONS = [
-  '.mkv', '.mp4', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v'
-];
-
 // Extensions de sous-titres supportées
 const SUBTITLE_EXTENSIONS = [
   '.srt', '.vtt', '.sub', '.ass', '.ssa'
 ];
-
-export interface LocalMediaFile {
-  filename: string;
-  filepath: string;
-  size: number;
-  extension: string;
-  lastModified: Date;
-}
 
 export interface LocalSubtitleFile {
   filename: string;
@@ -30,51 +17,6 @@ export interface LocalSubtitleFile {
   language?: string;
   forced?: boolean;
   sdh?: boolean;
-}
-
-/**
- * Scanne récursivement un dossier pour trouver tous les fichiers vidéo
- */
-export async function scanLocalFolder(folderPath: string): Promise<LocalMediaFile[]> {
-  const mediaFiles: LocalMediaFile[] = [];
-
-  try {
-    const items = await fs.readdir(folderPath, { withFileTypes: true });
-
-    for (const item of items) {
-      const fullPath = path.join(folderPath, item.name);
-
-      // Ignorer les fichiers cachés
-      if (item.name.startsWith('.')) {
-        continue;
-      }
-
-      if (item.isDirectory()) {
-        // Scanner récursivement les sous-dossiers
-        const subFiles = await scanLocalFolder(fullPath);
-        mediaFiles.push(...subFiles);
-      } else if (item.isFile()) {
-        const ext = path.extname(item.name).toLowerCase();
-        
-        // Vérifier si c'est un fichier vidéo
-        if (VIDEO_EXTENSIONS.includes(ext)) {
-          const stats = await fs.stat(fullPath);
-          
-          mediaFiles.push({
-            filename: item.name,
-            filepath: fullPath,
-            size: stats.size,
-            extension: ext,
-            lastModified: stats.mtime
-          });
-        }
-      }
-    }
-  } catch (error) {
-    console.error(`Erreur lors du scan de ${folderPath}:`, error);
-  }
-
-  return mediaFiles;
 }
 
 /**

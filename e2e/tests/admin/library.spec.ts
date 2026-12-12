@@ -1,7 +1,7 @@
 /**
  * E2E: the admin Médiathèque list (ADMIN-4A), with the e2e-admin account.
  *
- * No test ever deletes, corrects, imports or scans for real: every request
+ * No test ever deletes, corrects, imports or looks for files for real: every request
  * that is not a GET to the routes of those actions is answered here, recorded
  * and never reaches the server. The list, the search and the previews are
  * read from the real catalogue.
@@ -18,10 +18,14 @@ const ACTION_PATHS = new Set([
   '/api/admin/delete-media',
   '/api/admin/update-media-info',
   '/api/admin/cleanup-missing',
-  '/api/scan',
-  '/api/scan-series',
+  '/api/admin/catch-up',
   '/api/import',
 ])
+
+const CATCH_UP_DONE = {
+  isRunning: false, step: null, startedAt: '2026-12-12T10:00:00Z', completedAt: '2026-12-12T10:00:01Z',
+  result: { addedFilms: 0, addedEpisodes: 0, postersFound: 0, queued: 0, failedSteps: [] },
+}
 
 const STATE = /^(Converti|Converti le \d{1,2} \S+( \d{4})?|En conversion|En attente de conversion(, [\d\s]+ sur [\d\s]+ épisodes?)?)$/
 const FILMS_SHOWN = /^(\d+) films? affichés? sur ([\d\s]+)\./
@@ -44,9 +48,8 @@ async function blockActions(page: Page): Promise<Request[]> {
     if (request.method() === 'GET') return route.fallback()
     actions.push(request)
     const pathname = new URL(request.url()).pathname
-    if (pathname === '/api/scan') return route.fulfill({ json: { stats: { total: 0, new: 0, updated: 0 } } })
-    // The series scan is refused: nothing to follow afterwards
-    if (pathname === '/api/scan-series') return route.fulfill({ json: { success: false, error: 'e2e' } })
+    // The catch-up answers as already finished: nothing to follow afterwards
+    if (pathname === '/api/admin/catch-up') return route.fulfill({ json: { success: true, catchUp: CATCH_UP_DONE } })
     if (pathname === '/api/import') return route.fulfill({ json: { files: [] } })
     return route.fulfill({ json: { success: true, message: 'e2e' } })
   })
@@ -103,7 +106,7 @@ test.describe('Bibliotheque admin', () => {
 
     await expect(main(page).getByText('Médiathèque.', { exact: true })).toBeVisible({ timeout: 15_000 })
     await expect(main(page).getByText(/^[\d\s]+ films?, [\d\s]+ séries? et [\d\s]+ épisodes?\.$/)).toBeVisible({ timeout: 15_000 })
-    await expect(main(page).getByRole('button', { name: 'Scanner les dossiers' })).toBeVisible()
+    await expect(main(page).getByRole('button', { name: 'Rechercher les fichiers oubliés' })).toBeVisible()
     await expect(main(page).getByRole('button', { name: 'Ajouter', exact: true })).toBeVisible()
     await expect(main(page).getByRole('button', { name: 'Films', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(main(page).getByRole('searchbox', { name: 'Rechercher' })).toHaveAttribute('placeholder', 'un titre, une personne')
@@ -313,7 +316,7 @@ test.describe('Bibliotheque admin', () => {
     expect(dialogs).toHaveLength(0)
   })
 
-  test('« Scanner les dossiers » et « Ajouter » passent par les routes existantes', async ({ page }) => {
+  test('« Rechercher les fichiers oubliés » et « Ajouter » passent par leurs routes', async ({ page }) => {
     const actions = await blockActions(page)
     const dialogs = forbidDialogs(page)
     // The upload way (TÉLÉVERSEMENT-2, its own spec uploads.spec.ts) reads the
@@ -328,10 +331,12 @@ test.describe('Bibliotheque admin', () => {
     await openList(page)
     await expect(films(page)).toBeVisible({ timeout: 15_000 })
 
-    await main(page).getByRole('button', { name: 'Scanner les dossiers' }).click()
-    await expect(main(page).getByText('Scan terminé : rien de nouveau. Le scan des séries a échoué.')).toBeVisible({ timeout: 15_000 })
-    expect(actions.map((request) => `${request.method()} ${new URL(request.url()).pathname}`).sort())
-      .toEqual(['POST /api/scan', 'POST /api/scan-series'])
+    await main(page).getByRole('button', { name: 'Rechercher les fichiers oubliés' }).click()
+    await expect(main(page).getByText(
+      'Recherche terminée : 0 film ajouté, 0 épisode ajouté, 0 affiche trouvée, 0 fichier mis en conversion.'
+    )).toBeVisible({ timeout: 15_000 })
+    expect(actions.map((request) => `${request.method()} ${new URL(request.url()).pathname}`))
+      .toEqual(['POST /api/admin/catch-up'])
 
     const add = main(page).getByRole('button', { name: 'Ajouter', exact: true })
     await add.click()
@@ -340,13 +345,13 @@ test.describe('Bibliotheque admin', () => {
     await panel.getByRole('button', { name: 'Rattacher un fichier déjà sur le NAS' }).click()
     await expect(panel.getByPlaceholder('/leon/media/films/MonFilm.mkv')).toBeVisible()
     // Opening the form only lists the files not imported yet
-    await expect.poll(() => actions.length).toBe(3)
-    expect(new URL(actions[2].url()).pathname).toBe('/api/import')
-    expect(actions[2].postDataJSON()).toEqual({ mode: 'list-unimported' })
+    await expect.poll(() => actions.length).toBe(2)
+    expect(new URL(actions[1].url()).pathname).toBe('/api/import')
+    expect(actions[1].postDataJSON()).toEqual({ mode: 'list-unimported' })
 
     await panel.getByRole('button', { name: 'Fermer', exact: true }).click()
     await expect(panel).toBeHidden()
-    expect(actions).toHaveLength(3)
+    expect(actions).toHaveLength(2)
     expect(uploadRequests.every((request) => request.startsWith('GET '))).toBe(true)
     expect(dialogs).toHaveLength(0)
   })

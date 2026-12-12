@@ -5,7 +5,8 @@
  *   Each finished conversion of `completed` carries `title` (ADMIN-6D): its
  *   catalogue title found by its path (film, or "Série (SxEy)"), read-only;
  *   absent when no film or episode matches, or when the database is unreachable.
- * POST /api/transcode - Actions: start, pause, resume, stop, scan
+ * POST /api/transcode - Actions: start, pause, resume, stop, start-watcher,
+ *   stop-watcher, cleanup-incomplete (those of the Transcodage screen).
  *   'start' and 'resume' answer as soon as the service has taken the order:
  *   the queue keeps being processed in the background.
  * DELETE /api/transcode?jobId=xxx - Annuler un job
@@ -88,7 +89,7 @@ export async function POST(request: NextRequest) {
   
   try {
     const body = await request.json()
-    const { action, filepath, priority } = body
+    const { action } = body
     
     console.log(`[TRANSCODE] Action "${action}" par admin: ${user.email}`)
 
@@ -109,29 +110,6 @@ export async function POST(request: NextRequest) {
         await transcodingService.stop()
         return NextResponse.json({ success: true, message: 'Transcodage arrêté' })
 
-      case 'scan':
-        // Scan avec priorité par date (toujours derniers ajouts en premier)
-        const count = await transcodingService.scanAndQueue()
-        return NextResponse.json({ 
-          success: true, 
-          message: `${count} films ajoutés à la queue`,
-          count 
-        })
-
-      case 'add':
-        if (!filepath) {
-          return NextResponse.json(
-            { error: 'filepath requis' },
-            { status: 400 }
-          )
-        }
-        const job = await transcodingService.addToQueue(filepath, priority === 'high')
-        return NextResponse.json({ 
-          success: true, 
-          message: 'Film ajouté à la queue',
-          job 
-        })
-
       case 'start-watcher':
         await fileWatcher.start()
         return NextResponse.json({ success: true, message: 'Watcher démarré' })
@@ -140,26 +118,6 @@ export async function POST(request: NextRequest) {
         fileWatcher.stop()
         return NextResponse.json({ success: true, message: 'Watcher arrêté' })
 
-      case 'rescan-watcher':
-        const newFiles = await fileWatcher.rescan()
-        return NextResponse.json({ 
-          success: true, 
-          message: `${newFiles} nouveaux fichiers détectés`,
-          count: newFiles
-        })
-
-      case 'set-autostart':
-        const enabled = body.enabled !== false
-        transcodingService.setAutoStart(enabled)
-        return NextResponse.json({ 
-          success: true, 
-          message: `Auto-start ${enabled ? 'activé' : 'désactivé'}` 
-        })
-
-      case 'save-state':
-        await transcodingService.saveState()
-        return NextResponse.json({ success: true, message: 'État sauvegardé' })
-
       case 'cleanup-incomplete':
         const result = await transcodingService.cleanupIncomplete()
         return NextResponse.json({ 
@@ -167,15 +125,6 @@ export async function POST(request: NextRequest) {
           message: `${result.cleaned.length} transcodages incomplets supprimés, ${result.kept.length} conservés`,
           cleaned: result.cleaned,
           kept: result.kept
-        })
-
-      case 'sync-transcoded':
-        // Synchronise le statut is_transcoded en vérifiant les fichiers sur disque
-        const fixed = await transcodingService.syncTranscodedStatus()
-        return NextResponse.json({ 
-          success: true, 
-          message: `${fixed} média(s) synchronisé(s)`,
-          fixed
         })
 
       default:

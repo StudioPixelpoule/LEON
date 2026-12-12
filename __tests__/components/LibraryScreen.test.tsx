@@ -2,15 +2,15 @@
 /**
  * Admin Médiathèque list (ADMIN-4A): the list and its figures, slices,
  * search, Films / Séries, the deletion confirmed inside the page, the
- * existing detail and poster windows, scan and import. ADMIN-4C: the
+ * existing detail and poster windows, the catch-up and import. ADMIN-4C: the
  * "Sans affiche" filter, the "Rarement utile" line (films whose file
  * disappeared, confirmed inside the page) and the "Générique" section of a
  * series' detail window. Every route is answered by a stubbed fetch: no media
- * is ever deleted, imported or scanned.
+ * is ever deleted, imported or looked for.
  */
 
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { render, screen, cleanup, within, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, cleanup, within, fireEvent, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { ToastContext } from '@/components/admin/Toast/Toast'
 import { LibraryScreen } from '@/components/admin/views/LibraryScreen'
@@ -47,7 +47,10 @@ interface Call {
   body: Record<string, unknown> | null
 }
 
+/** A plain value is answered as JSON with 200; a Response is answered as it is */
 type Handler = (call: Call) => unknown
+
+const IDLE_CATCH_UP = { catchUp: { isRunning: false, step: null, startedAt: null, completedAt: null, result: null } }
 
 const PREVIEW = { favorites: 2, playbackPositions: 1, hasTranscoded: true, hasSourceFiles: true, sourceFilesCount: 1 }
 
@@ -62,6 +65,7 @@ function stubRoutes(list: Handler, overrides: Record<string, Handler> = {}) {
     'POST /api/import': () => ({ files: [] }),
     // The film requests section (ADMIN-4B) has its own tests
     'GET /api/media-requests': () => ({ success: true, requests: [] }),
+    'GET /api/admin/catch-up': () => IDLE_CATCH_UP,
     ...overrides,
   }
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -73,7 +77,8 @@ function stubRoutes(list: Handler, overrides: Record<string, Handler> = {}) {
     calls.push(call)
     const handler = routes[`${call.method} ${call.url.pathname}`]
     if (!handler) return Response.json({ error: 'not stubbed' }, { status: 404 })
-    return Response.json(handler(call))
+    const result = handler(call)
+    return result instanceof Response ? result : Response.json(result)
   }))
   const to = (method: string, pathname: string) => calls.filter((call) => call.method === method && call.url.pathname === pathname)
   return {
@@ -116,7 +121,7 @@ describe('list', () => {
 
     expect(screen.getByText('Médiathèque.')).toBeTruthy()
     expect(screen.getByText(/^522 films, 42 séries et 2\s181 épisodes\.$/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Scanner les dossiers' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Rechercher les fichiers oubliés' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Ajouter' })).toBeTruthy()
 
     expect(await screen.findByRole('rowheader', { name: 'Dune : Deuxième partie' })).toBeTruthy()
@@ -399,26 +404,87 @@ describe('existing windows', () => {
   })
 })
 
-describe('scan and import', () => {
-  it('"Scanner les dossiers" runs the two existing scans, then reads the list and the figures again', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
+describe('catch-up and import', () => {
+  const RUNNING = (step: string | null) => ({ catchUp: { isRunning: true, step, startedAt: '2026-12-12T10:00:00Z', completedAt: null, result: null } })
+  const DONE = {
+    catchUp: {
+      isRunning: false, step: null, startedAt: '2026-12-12T10:00:00Z', completedAt: '2026-12-12T10:05:00Z',
+      result: { addedFilms: 2, addedEpisodes: 5, postersFound: 1, queued: 7, failedSteps: [] },
+    },
+  }
+
+  it('"Rechercher les fichiers oubliés" starts the catch-up, follows it, then gives its figures and reads the list again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let readings = 0
     const routes = stubRoutes(() => answer([DUNE], 522), {
-      'POST /api/scan': () => ({ stats: { total: 523, new: 2, updated: 0 } }),
-      'POST /api/scan-series': () => ({ success: false, error: 'Scan déjà en cours' }),
+      'POST /api/admin/catch-up': () => ({ success: true, ...RUNNING(null) }),
+      // On opening: idle; then the step running; then the figures
+      'GET /api/admin/catch-up': () => [IDLE_CATCH_UP, RUNNING('posters'), DONE][Math.min(readings++, 2)],
     })
     const { onCatalogChange } = renderScreen()
     await screen.findByText('1 film affiché sur 522.')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Scanner les dossiers' }))
-    expect(screen.getByRole('button', { name: 'Scanner les dossiers' }).hasAttribute('disabled')).toBe(true)
+    const button = screen.getByRole('button', { name: 'Rechercher les fichiers oubliés' })
+    expect(button.getAttribute('aria-describedby')).toBe('library-catch-up-hint')
+    expect(screen.getByText('Ajoute les films et épisodes oubliés et les met en conversion. Ne retire jamais rien.')).toBeTruthy()
 
-    expect(await screen.findByText('Scan terminé : 2 nouveaux films. Le scan des séries a échoué.')).toBeTruthy()
-    expect(routes.to('POST', '/api/scan')).toHaveLength(1)
-    expect(routes.to('POST', '/api/scan-series')).toHaveLength(1)
-    expect(routes.to('POST', '/api/scan-series')[0].url.searchParams.get('background')).toBe('true')
+    fireEvent.click(button)
+    expect(button.hasAttribute('disabled')).toBe(true)
+    expect(await screen.findByText('Recherche en cours…')).toBeTruthy()
+    expect(routes.to('POST', '/api/admin/catch-up')).toHaveLength(1)
+
+    await act(() => vi.advanceTimersByTimeAsync(2000))
+    expect(await screen.findByText('Recherche en cours : recherche des affiches…')).toBeTruthy()
+
+    await act(() => vi.advanceTimersByTimeAsync(2000))
+    expect(await screen.findByText(
+      'Recherche terminée : 2 films ajoutés, 5 épisodes ajoutés, 1 affiche trouvée, 7 fichiers mis en conversion.'
+    )).toBeTruthy()
     expect(onCatalogChange).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(routes.lists()).toHaveLength(2))
-    expect(screen.getByRole('button', { name: 'Scanner les dossiers' }).hasAttribute('disabled')).toBe(false)
+    expect(button.hasAttribute('disabled')).toBe(false)
+    // The page only starts and reads the catch-up: no other route is written to
+    expect(routes.writes().map((call) => call.url.pathname)).toEqual(['/api/admin/catch-up'])
+  })
+
+  it('a second press while one runs is refused politely, and the running one is followed to its figures', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let readings = 0
+    stubRoutes(() => answer([DUNE], 522), {
+      'POST /api/admin/catch-up': () => Response.json({
+        success: false, error: 'Une recherche est déjà en cours. Son bilan s’affichera à la fin.', ...RUNNING('series'),
+      }, { status: 409 }),
+      'GET /api/admin/catch-up': () => [IDLE_CATCH_UP, DONE][Math.min(readings++, 1)],
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rechercher les fichiers oubliés' }))
+    expect(await screen.findByText('Une recherche est déjà en cours. Son bilan s’affichera à la fin.')).toBeTruthy()
+
+    await act(() => vi.advanceTimersByTimeAsync(2000))
+    expect(await screen.findByText(/^Recherche terminée : 2 films ajoutés/)).toBeTruthy()
+  })
+
+  it('follows a catch-up already running when the page opens', async () => {
+    stubRoutes(() => answer([DUNE], 522), { 'GET /api/admin/catch-up': () => RUNNING('import') })
+    renderScreen()
+
+    expect(await screen.findByText('Recherche en cours : ajout des fichiers oubliés…')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Rechercher les fichiers oubliés' }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('says when the catch-up could not start', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    stubRoutes(() => answer([DUNE], 522), {
+      'POST /api/admin/catch-up': () => Response.json({ error: 'boom' }, { status: 500 }),
+    })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rechercher les fichiers oubliés' }))
+    expect(await screen.findByText('La recherche n’a pas pu démarrer.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Rechercher les fichiers oubliés' }).hasAttribute('disabled')).toBe(false)
   })
 
   it('"Ajouter" opens a panel of the page whose second way is the existing import form (TÉLÉVERSEMENT-2)', async () => {

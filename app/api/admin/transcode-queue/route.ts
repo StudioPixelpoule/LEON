@@ -2,16 +2,10 @@
  * API: Gestion de la queue de transcodage
  * 
  * GET  /api/admin/transcode-queue - Liste la queue
- * POST /api/admin/transcode-queue - Actions sur la queue
- *   - action: 'move-up' | 'move-down' | 'move-to-top' | 'remove' | 'reorder'
- *             | 'start' | 'pause' | 'resume' | 'stop' | 'remove-duplicates'
- *             | 'dismiss-failed' | 'retry-failed'
- *   - jobId: string (pour move-up, move-down, move-to-top, remove, retry-failed ;
+ * POST /api/admin/transcode-queue - Actions of the Transcodage screen on the queue
+ *   - action: 'move-to-top' | 'remove' | 'dismiss-failed' | 'retry-failed'
+ *   - jobId: string (pour move-to-top, remove, retry-failed ;
  *            facultatif pour dismiss-failed : sans jobId, tous les échecs sont effacés)
- *   - jobIds: string[] (pour reorder, remove multiple)
- *
- * 'start' and 'resume' answer as soon as the service has taken the order:
- * the queue keeps being processed in the background.
  */
 
 import { NextRequest, NextResponse } from 'next/server'
@@ -82,7 +76,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json()
-    const { action, jobId, jobIds } = body
+    const { action, jobId } = body
     
     const transcodingServiceModule = await import('@/lib/transcoding-service')
     const transcodingService = transcodingServiceModule.default
@@ -91,22 +85,6 @@ export async function POST(request: NextRequest) {
     let message = ''
     
     switch (action) {
-      case 'move-up':
-        if (!jobId) {
-          return NextResponse.json({ error: 'jobId requis' }, { status: 400 })
-        }
-        success = await transcodingService.moveJobUp(jobId)
-        message = success ? 'Job déplacé vers le haut' : 'Impossible de déplacer le job'
-        break
-        
-      case 'move-down':
-        if (!jobId) {
-          return NextResponse.json({ error: 'jobId requis' }, { status: 400 })
-        }
-        success = await transcodingService.moveJobDown(jobId)
-        message = success ? 'Job déplacé vers le bas' : 'Impossible de déplacer le job'
-        break
-        
       case 'move-to-top':
         if (!jobId) {
           return NextResponse.json({ error: 'jobId requis' }, { status: 400 })
@@ -116,48 +94,11 @@ export async function POST(request: NextRequest) {
         break
         
       case 'remove':
-        if (jobId) {
-          success = await transcodingService.cancelJob(jobId)
-          message = success ? 'Job supprimé' : 'Job non trouvé'
-        } else if (jobIds && Array.isArray(jobIds)) {
-          const removed = await transcodingService.removeJobs(jobIds)
-          success = removed > 0
-          message = `${removed} job(s) supprimé(s)`
-        } else {
-          return NextResponse.json({ error: 'jobId ou jobIds requis' }, { status: 400 })
+        if (!jobId) {
+          return NextResponse.json({ error: 'jobId requis' }, { status: 400 })
         }
-        break
-        
-      case 'reorder':
-        if (!jobIds || !Array.isArray(jobIds)) {
-          return NextResponse.json({ error: 'jobIds requis (array)' }, { status: 400 })
-        }
-        success = await transcodingService.reorderQueue(jobIds)
-        message = success ? 'Queue réordonnée' : 'Erreur lors du réordonnement'
-        break
-        
-      case 'start':
-        await transcodingService.start()
-        success = true
-        message = 'Transcodage démarré'
-        break
-        
-      case 'pause':
-        await transcodingService.pause()
-        success = true
-        message = 'Transcodage en pause'
-        break
-        
-      case 'resume':
-        await transcodingService.resume()
-        success = true
-        message = 'Transcodage repris'
-        break
-        
-      case 'stop':
-        await transcodingService.stop()
-        success = true
-        message = 'Transcodage arrêté'
+        success = await transcodingService.cancelJob(jobId)
+        message = success ? 'Job supprimé' : 'Job non trouvé'
         break
         
       case 'dismiss-failed': {
@@ -183,12 +124,6 @@ export async function POST(request: NextRequest) {
         break
       }
 
-      case 'remove-duplicates':
-        const removedCount = await transcodingService.removeDuplicates()
-        success = true
-        message = `${removedCount} doublon(s) supprimé(s)`
-        break
-        
       default:
         return NextResponse.json(
           { error: `Action inconnue: ${action}` },

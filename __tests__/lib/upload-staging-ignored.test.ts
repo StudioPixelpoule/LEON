@@ -1,7 +1,7 @@
 /**
  * The staging folder of the uploads (.leon-uploads) is never seen as media:
- * not by the watcher (scan, watch, events, polling), not by the Médiathèque
- * scanner, not by the safety check of the removal of missing films.
+ * not by the watcher (scan, watch, events, polling), not by the safety check
+ * of the removal of missing films.
  *
  * Even a video file put in it is ignored: a file being sent is incomplete,
  * and only its move out of .leon-uploads makes it a film or an episode.
@@ -95,13 +95,6 @@ describe('the watcher', () => {
       path.join(series, 'Kaamelott'),
       path.join(series, 'Kaamelott', 'Kaamelott S01'),
     ].sort())
-  })
-})
-
-describe('the Médiathèque scanner', () => {
-  it('finds no file of .leon-uploads', async () => {
-    const { scanLocalFolder } = await import('@/lib/localScanner')
-    expect((await scanLocalFolder(films)).map((file) => file.filepath)).toEqual([path.join(films, 'Dune.mkv')])
   })
 })
 

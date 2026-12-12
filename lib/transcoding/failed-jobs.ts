@@ -2,9 +2,10 @@
  * Definitive conversion failures, kept apart from finished jobs so the admin
  * can see, dismiss or retry them.
  *
- * This list is never read when a file is queued: a failed file can be queued
- * again by a scan or an add, exactly as before. Pure functions only: the
- * service owns the list and saves it with the rest of the queue state.
+ * Only the admin catch-up (lib/catch-up) reads this list when it queues
+ * files, to leave the failures out; the new-file watch and the clean-up at
+ * start-up queue a failed file again, exactly as before. Pure functions only:
+ * the service owns the list and saves it with the rest of the queue state.
  */
 
 import path from 'path'
@@ -18,9 +19,14 @@ export const MAX_FAILED_JOBS = 50
 const REASON_MAX_LINES = 3
 const REASON_MAX_CHARS = 300
 
+/** One key per file, whatever the Unicode form or the redundant separators of its path. */
+export function pathKey(filepath: string): string {
+  return path.normalize(filepath).normalize('NFC')
+}
+
 /** Same file, whatever the Unicode form or the redundant separators of its path. */
 function samePath(a: string, b: string): boolean {
-  return path.normalize(a).normalize('NFC') === path.normalize(b).normalize('NFC')
+  return pathKey(a) === pathKey(b)
 }
 
 /** Readable name of a file: its name without folder nor extension. */

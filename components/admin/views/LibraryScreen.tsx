@@ -2,7 +2,7 @@
 
 /**
  * Admin Médiathèque list (ADMIN-4A): a title-sentence with the catalogue
- * figures, "Scanner les dossiers" and "Ajouter", the Films / Séries
+ * figures, "Rechercher les fichiers oubliés" and "Ajouter", the Films / Séries
  * selector, the search field, and the list by slices of 50 with, on each
  * line, "Fiche", "Affiche" and "Supprimer". Same look as the dashboard
  * (OverviewView) and the Transcodage screen, on the tokens of the admin shell.
@@ -16,8 +16,9 @@
  * - "Affiche": PosterEditModal (GET /api/admin/search-tmdb, then the same PATCH);
  * - "Supprimer": preview by GET /api/admin/delete-media, then DELETE on the
  *   same route, confirmed inside the page (no browser dialog);
- * - "Scanner les dossiers": POST /api/scan and POST /api/scan-series, the
- *   two scans of the former Scanner sub-tab;
+ * - "Rechercher les fichiers oubliés": the catch-up (useCatchUp,
+ *   /api/admin/catch-up), which adds the forgotten films and episodes and
+ *   queues them for conversion, and never removes anything;
  * - "Ajouter" (TÉLÉVERSEMENT-2): a panel of the page with two ways, "Envoyer
  *   depuis cet appareil" (UploadSection, the queue being held by the admin
  *   page) and "Rattacher un fichier déjà sur le NAS" (the existing
@@ -35,7 +36,7 @@
  * - Génériques: the "Générique" section of a series' detail window
  *   (SeriesCredits, /api/admin/credits-settings); a line under the list
  *   says where it went;
- * - Scanner: "Scanner les dossiers" above; "Retirer les films disparus"
+ * - Scanner: "Rechercher les fichiers oubliés" above; "Retirer les films disparus"
  *   (/api/admin/cleanup-missing) in the "Rarement utile" line at the bottom,
  *   after a preview by the route's simulation (GET) and a confirmation
  *   inside the page; the removal sends the ids of the preview, and a
@@ -56,10 +57,12 @@ import { useAdminDialog } from '@/components/admin/hooks/useAdminDialog'
 import { SeriesCredits } from '@/components/admin/components/SeriesCredits'
 import { useLibraryList } from '@/components/admin/hooks/useLibraryList'
 import { useMediaEdit } from '@/components/admin/hooks/useMediaEdit'
-import { useSeriesScanProgress } from '@/components/admin/hooks/useSeriesScanProgress'
+import { useCatchUp } from '@/components/admin/hooks/useCatchUp'
 import type { MediaItem, TMDBResult } from '@/types/admin'
 import type { CatalogReading } from '@/lib/admin-overview'
 import {
+  CATCH_UP_HINT,
+  CATCH_UP_LABEL,
   CREDITS_HINT,
   LIBRARY_TITLE,
   MISSING_FILES_ACTION,
@@ -78,8 +81,6 @@ import {
   missingFilesQuestion,
   missingFilesRefusal,
   missingPostersLabel,
-  scanProgressSentence,
-  scanSentence,
   shownSentence,
   sourceFilesLabel,
   stateLabel,
@@ -87,7 +88,6 @@ import {
   type LibraryKind,
   type LibraryRow,
   type MissingFilesAnswer,
-  type ScanOutcome,
 } from '@/lib/admin-library'
 import styles from './LibraryScreen.module.css'
 import { sessionFetch } from '@/lib/session-client'
@@ -95,8 +95,6 @@ import { sessionFetch } from '@/lib/session-client'
 export const DELETE_MEDIA_URL = '/api/admin/delete-media'
 export const MEDIA_INFO_URL = '/api/admin/update-media-info'
 export const TMDB_SEARCH_URL = '/api/admin/search-tmdb'
-export const SCAN_FILMS_URL = '/api/scan'
-export const SCAN_SERIES_URL = '/api/scan-series?background=true'
 /** GET simulates (nothing removed), POST removes the films whose file disappeared */
 export const MISSING_FILES_URL = '/api/admin/cleanup-missing'
 
@@ -161,9 +159,10 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
   const [addWay, setAddWay] = useState<AddWay>('device')
   const [importBusy, setImportBusy] = useState(false)
   const uploads = useUploads()
-  const [scanning, setScanning] = useState(false)
-  const [scanResult, setScanResult] = useState<string | null>(null)
-  const { seriesScanProgress, startPolling, stopPolling } = useSeriesScanProgress()
+  const catchUp = useCatchUp(() => {
+    onCatalogChange?.()
+    void list.reload()
+  })
 
   const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null)
   const [detailPreview, setDetailPreview] = useState<DeletePreviewReading | null>(null)
@@ -188,9 +187,8 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
     mounted.current = true
     return () => {
       mounted.current = false
-      stopPolling()
     }
-  }, [stopPolling])
+  }, [])
 
   // The confirmation takes the focus, on the button that changes nothing
   const confirmingId = pendingDelete?.row.id
@@ -254,55 +252,6 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
   const kindLabel = list.selectedKind === 'movie' ? 'films' : 'séries'
   // The count answers the kind of the rows shown; unknown while the other kind loads
   const missingPosters = list.kind === list.selectedKind ? list.missingPosters : null
-
-  // ─── Scan ─────────────────────────────────────────────────────────────────
-
-  async function scanFilms(): Promise<ScanOutcome['films']> {
-    try {
-      const response = await sessionFetch(SCAN_FILMS_URL, { method: 'POST', credentials: 'include' })
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      const data = (await response.json()) as { stats?: { new?: number } }
-      return { added: data.stats?.new ?? 0 }
-    } catch (error) {
-      console.warn('[ADMIN] Film scan failed:', error)
-      return null
-    }
-  }
-
-  async function scanSeries(): Promise<ScanOutcome['series']> {
-    try {
-      const response = await sessionFetch(SCAN_SERIES_URL, { method: 'POST', credentials: 'include' })
-      const data = (await response.json()) as { success?: boolean; error?: string }
-      if (!response.ok || !data.success) throw new Error(data.error || `HTTP ${response.status}`)
-      return await new Promise((resolve) => {
-        startPolling({
-          onScanEnd: () => {},
-          onComplete: (result, error) => {
-            if (error || !result) {
-              console.warn('[ADMIN] Series scan failed:', error)
-              resolve(null)
-            } else {
-              resolve({ addedSeries: result.stats?.newSeries ?? 0, addedEpisodes: result.stats?.newEpisodes ?? 0 })
-            }
-          },
-        })
-      })
-    } catch (error) {
-      console.warn('[ADMIN] Series scan failed:', error)
-      return null
-    }
-  }
-
-  async function handleScan() {
-    setScanning(true)
-    setScanResult(null)
-    const [films, series] = await Promise.all([scanFilms(), scanSeries()])
-    if (!mounted.current) return
-    setScanning(false)
-    setScanResult(scanSentence({ films, series }))
-    onCatalogChange?.()
-    await list.reload()
-  }
 
   function closeAddPanel() {
     setAdding(false)
@@ -517,7 +466,6 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
 
   // ─── Render ───────────────────────────────────────────────────────────────
 
-  const scanText = scanning ? scanProgressSentence(seriesScanProgress) : scanResult
   const firstLoad = list.status === 'loading' && rows.length === 0
   const switching = !rowsMatchSelection && list.status !== 'failed'
 
@@ -534,9 +482,18 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
           </span>
         </p>
         <div className={styles.topActions}>
-          <button type="button" className={styles.button} onClick={() => void handleScan()} disabled={scanning}>
-            Scanner les dossiers
-          </button>
+          <div className={styles.catchUp}>
+            <button
+              type="button"
+              className={styles.button}
+              aria-describedby="library-catch-up-hint"
+              onClick={() => void catchUp.start()}
+              disabled={catchUp.running}
+            >
+              {CATCH_UP_LABEL}
+            </button>
+            <p id="library-catch-up-hint" className={styles.catchUpHint}>{CATCH_UP_HINT}</p>
+          </div>
           <button
             ref={addButtonRef}
             type="button"
@@ -550,7 +507,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
         </div>
       </div>
 
-      {scanText && <p className={styles.note} role="status">{scanText}</p>}
+      {catchUp.text && <p className={styles.note} role="status">{catchUp.text}</p>}
 
       {adding && (
         <section

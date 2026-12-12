@@ -348,12 +348,6 @@ export function shortReason(reason: string): string {
 
 // ─── Action messages ────────────────────────────────────────────────────────
 
-/** "Aucun nouveau film à convertir", "1 film ajouté à la file", "3 films ajoutés à la file" */
-export function scanMessage(count: number): string {
-  if (count <= 0) return 'Aucun nouveau film à convertir'
-  return `${countLabel(count, 'film ajouté', 'films ajoutés')} à la file`
-}
-
 /** "Aucune conversion incomplète", "2 conversions incomplètes supprimées" */
 export function cleanupMessage(cleaned: number): string {
   if (cleaned <= 0) return 'Aucune conversion incomplète'

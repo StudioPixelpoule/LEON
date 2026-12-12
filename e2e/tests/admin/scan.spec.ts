@@ -1,11 +1,12 @@
 /**
  * Tests E2E : Scan des medias (admin)
  *
- * The former Scanner sub-tab is gone (ADMIN-4C): « Scanner les dossiers » sits
- * at the top of the Médiathèque, the clean-up of films whose file disappeared
- * in its « Rarement utile » line. Nothing is ever clicked that would scan or
- * remove: library.spec.ts and library-finish.spec.ts try those actions with
- * their requests answered by the test.
+ * The former Scanner sub-tab is gone (ADMIN-4C): « Rechercher les fichiers
+ * oubliés » sits at the top of the Médiathèque, the clean-up of films whose
+ * file disappeared in its « Rarement utile » line. Nothing is ever clicked
+ * that would look for files or remove: library.spec.ts and
+ * library-finish.spec.ts try those actions with their requests answered by
+ * the test.
  */
 
 import { test, expect, type Page } from '@playwright/test'
@@ -37,10 +38,15 @@ test.describe('Scan admin', () => {
     await expect(page).toHaveURL(/\/admin\?vue=mediatheque$/)
   })
 
-  test('bouton scanner les dossiers (films et series) present', async ({ page }) => {
-    const scan = main(page).getByRole('button', { name: 'Scanner les dossiers', exact: true })
-    await expect(scan).toBeVisible({ timeout: 10_000 })
-    await expect(scan).toBeEnabled()
+  test('bouton « Rechercher les fichiers oubliés » present, avec sa ligne d\'explication', async ({ page }) => {
+    const catchUp = main(page).getByRole('button', { name: 'Rechercher les fichiers oubliés', exact: true })
+    await expect(catchUp).toBeVisible({ timeout: 10_000 })
+    await expect(catchUp).toBeEnabled()
+    await expect(catchUp).toHaveAccessibleDescription(
+      'Ajoute les films et épisodes oubliés et les met en conversion. Ne retire jamais rien.'
+    )
+    // The former « Scanner les dossiers » is gone
+    await expect(main(page).getByRole('button', { name: 'Scanner les dossiers' })).toHaveCount(0)
   })
 
   test('le nettoyage des films disparus est dans « Rarement utile »', async ({ page }) => {

@@ -298,8 +298,7 @@ sudo docker compose up -d
 | Endpoint | Méthode | Description |
 |----------|---------|-------------|
 | `/api/health` | GET | Healthcheck |
-| `/api/scan` | POST | Scanner les films |
-| `/api/scan-series` | POST | Scanner les séries |
+| `/api/admin/catch-up` | GET, POST | Rechercher les fichiers oubliés (ajoute, ne retire jamais rien) |
 | `/api/hls` | GET | Streaming HLS |
 | `/api/transcode` | GET/POST | Gestion transcodage |
 | `/api/playback-position` | GET/POST/DELETE | Position de lecture |
@@ -444,8 +443,7 @@ OPENSUBTITLES_PASSWORD=your_pass
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/api/health` | GET | Healthcheck |
-| `/api/scan` | POST | Scan movies |
-| `/api/scan-series` | POST | Scan TV series |
+| `/api/admin/catch-up` | GET, POST | Look for forgotten files (adds, never removes) |
 | `/api/hls` | GET | HLS streaming |
 | `/api/transcode` | GET/POST | Transcoding management |
 | `/api/playback-position` | GET/POST/DELETE | Playback position |
