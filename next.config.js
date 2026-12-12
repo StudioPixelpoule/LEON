@@ -69,6 +69,12 @@ const nextConfig = {
     // build. « on » only where the build had it (the Docker image); any other
     // build is « off », and setting the variable when starting it changes nothing.
     NEXT_PUBLIC_LEON_SENTRY: process.env.NEXT_PUBLIC_LEON_SENTRY === 'on' ? 'on' : 'off',
+    // The DSN is written into the code only by a build with the switch « on »
+    // (the Docker image, which gets it from deploy.yml). Any other build gets
+    // an empty one, even when its .env holds the DSN: no DSN in its code.
+    NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_LEON_SENTRY === 'on'
+      ? (process.env.NEXT_PUBLIC_SENTRY_DSN || '')
+      : '',
   },
   
   // Public sign-up is closed: old links to /register land on the login page

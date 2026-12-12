@@ -12,6 +12,11 @@
  * value) into the browser, server and middleware code at build time, so this
  * one setting decides for the three of them, they can never disagree, and
  * setting the variable when starting a server built elsewhere changes nothing.
+ * It writes the DSN the same way, and only into a build with the switch « on »:
+ * the code of any other build holds no DSN, even when its .env has one.
+ *
+ * Errors only (DECISIONS.md, 2026-12-12): no performance measures, no session
+ * replay.
  *
  * Callers must pass `process.env.NEXT_PUBLIC_LEON_SENTRY` and
  * `process.env.NEXT_PUBLIC_SENTRY_DSN` written out in full: Next.js only

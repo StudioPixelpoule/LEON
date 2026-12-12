@@ -770,3 +770,15 @@
 - Écartée : A, retirer le bouton.
 - Prise par : Lionel (2026-12-11, 15 h 38), sur recommandation de l'orchestration.
 
+## 2026-12-12 : Sentry ne reçoit que le LEON de production (SENTRY-LOCAL)
+- Décision : un seul interrupteur, `NEXT_PUBLIC_LEON_SENTRY=on`, posé dans l'étape de construction du Dockerfile et figé par `next.config.js` dans le code du navigateur, du serveur et du middleware. Toute autre construction (tests de GitHub, Mac) n'envoie rien, même avec un DSN. La construction n'envoie plus de cartes de code source ni de « release ». La ligne de démarrage `[BOOT] Sentry error reporting …` dit ce qu'il en est, et le workflow des tests exige « inactive ».
+- Pourquoi : des erreurs de tests lancés sur le Mac arrivaient dans Sentry comme si c'était la production (alerte du 2026-12-09).
+- Écartée : décider côté navigateur par une réponse du serveur (plus fragile, même résultat).
+- Prise par : la session BW, acceptée par l'orchestration ; suit le principe de SÉCURITÉ-TESTS (un réglage propre à l'image du NAS).
+
+## 2026-12-12 : Sentry en production, les erreurs seulement (SENTRY-PROD)
+- Décision : option A. Le LEON de production envoie ses erreurs à Sentry, côté serveur et côté navigateur, sans mesures de performance (taux de traces à 0) ni enregistrement de sessions.
+- Pourquoi : la production n'envoyait rien (DSN absent de l'image) ; être prévenu des vraies erreurs suffit, sans consommer de quota.
+- Écartées : B, les réglages prévus dans le code (10 % des visites mesurées, 10 % des sessions avec erreur enregistrées) ; C, laisser éteint.
+- Prise par : Lionel (2026-12-12, 1 h 21), sur recommandation de l'orchestration.
+

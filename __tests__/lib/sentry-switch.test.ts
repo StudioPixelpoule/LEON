@@ -21,9 +21,10 @@ import { scrubSentryPayload } from '@/lib/sentry-scrub'
 
 const sdk = vi.hoisted(() => ({ inits: [] as Array<Record<string, unknown>> }))
 
+// Only init: a set-up calling any other part of the SDK (an integration such as
+// browserTracingIntegration or replayIntegration) fails to load
 vi.mock('@sentry/nextjs', () => ({
   init: (options: Record<string, unknown>) => { sdk.inits.push(options) },
-  browserTracingIntegration: () => ({ name: 'BrowserTracing' }),
 }))
 
 const DSN = 'https://public@o0.ingest.example.invalid/1'
@@ -122,6 +123,20 @@ describe.each(SETUPS)('the Sentry set-up of the %s', (name, modulePath) => {
     expect(JSON.stringify(event)).not.toContain('abcdef123456')
     expect(options.beforeSendTransaction).toBeTypeOf('function')
     expect(options.beforeBreadcrumb).toBeTypeOf('function')
+  })
+
+  it('sends errors only: no performance measures, no session replay', async () => {
+    vi.stubEnv('NEXT_PUBLIC_LEON_SENTRY', 'on')
+    const options = await loadSetup()
+    expect(options.enabled).toBe(true)
+    // Without a rate or a sampler, the SDK sends no performance measures
+    expect(options.tracesSampleRate ?? 0).toBe(0)
+    expect(options.tracesSampler).toBeUndefined()
+    // No session recording, not even on error
+    expect(options.replaysSessionSampleRate ?? 0).toBe(0)
+    expect(options.replaysOnErrorSampleRate ?? 0).toBe(0)
+    // No integration added by LEON (tracing or replay)
+    expect(options.integrations).toBeUndefined()
   })
 
   if (name === 'server') {

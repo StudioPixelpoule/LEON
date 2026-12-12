@@ -5,17 +5,16 @@ import { sentrySending } from "./lib/sentry-switch"
 
 // Only the production image sends (NEXT_PUBLIC_LEON_SENTRY=on at build, see
 // lib/sentry-switch.ts): elsewhere Sentry is off and gets no DSN at all.
-// Written out in full so that Next.js can fill them in at build: the switch
-// always (next.config.js), the DSN when the build has one (otherwise the
-// server reads it when it starts).
+// Written out in full so that Next.js fills both in at build (next.config.js):
+// the DSN is there only in a build with the switch « on ».
 const SENTRY = sentrySending(process.env.NEXT_PUBLIC_LEON_SENTRY, process.env.NEXT_PUBLIC_SENTRY_DSN)
 
 Sentry.init({
   dsn: SENTRY.dsn,
-  
-  // Performance Monitoring
-  tracesSampleRate: 0.1,
-  
+
+  // Errors only (DECISIONS.md, 2026-12-12): no tracesSampleRate, so no
+  // performance measures are sent
+
   // Environnement
   environment: process.env.NODE_ENV,
   
