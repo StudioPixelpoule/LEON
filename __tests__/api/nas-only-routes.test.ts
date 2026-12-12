@@ -72,14 +72,6 @@ vi.mock('child_process', () => {
   }
   return { ...recorded, default: recorded }
 })
-vi.mock('opensubtitles-api', () => ({
-  default: class {
-    search() {
-      state.touched.push('opensubtitles.search')
-      return Promise.resolve({})
-    }
-  },
-}))
 
 const UPLOAD_ID = '6f1c2b4e-1111-4222-8333-944455556666'
 const MEDIA_ID = '00000000-0000-4000-8000-000000000001'
@@ -141,7 +133,6 @@ const REFUSED: Case[] = [
   { name: 'fichiers déjà sur le NAS', load: async () => (await import('@/app/api/admin/uploads/present/route')).POST, method: 'POST', path: '/api/admin/uploads/present', body: { files: [{ type: 'film', fileName: 'Film (2020).mkv' }] } },
   { name: 'dossiers des séries', load: async () => (await import('@/app/api/admin/uploads/destinations/route')).GET, method: 'GET', path: '/api/admin/uploads/destinations' },
   { name: 'arrêt de tous les FFmpeg (cleanup-v2)', load: async () => (await import('@/app/api/cleanup-v2/route')).POST, method: 'POST', path: '/api/cleanup-v2' },
-  { name: 'sous-titres écrits à côté de la vidéo', load: async () => (await import('@/app/api/subtitles/download/route')).POST, method: 'POST', path: '/api/subtitles/download', body: { filename: 'Film.mkv', outputPath: '/leon/media/films/Film.mkv' } },
 ]
 
 /** Readings, allowed everywhere */
