@@ -8,6 +8,10 @@
 # answer, stops it, then checks its log: the line « Background jobs inactive »
 # must be there, « Background jobs active » must not. Exits 1 otherwise.
 #
+# Same for Sentry (lib/sentry-switch.ts): only the Docker image of production
+# sends errors to Sentry, so the log must say « Sentry error reporting
+# inactive », and must not say « Sentry error reporting active ».
+#
 # Needs `next build` first. Usage: scripts/check-no-background-jobs.sh [port]
 set -euo pipefail
 
@@ -15,6 +19,8 @@ PORT="${1:-3001}"
 LOG="$(mktemp -t leon-boot.XXXXXX)"
 INACTIVE='Background jobs inactive'
 ACTIVE='Background jobs active'
+SENTRY_INACTIVE='Sentry error reporting inactive'
+SENTRY_ACTIVE='Sentry error reporting active'
 
 # No npx wrapper: $! is the server itself, so stopping it stops everything
 PWNED_PASSWORD_CHECK=off node_modules/.bin/next start --port "$PORT" > "$LOG" 2>&1 &
@@ -57,4 +63,13 @@ if ! grep -qF "$INACTIVE" "$LOG"; then
   tail -n 40 "$LOG"
   exit 1
 fi
-echo "OK: the test server starts with its background work off"
+if grep -qF "$SENTRY_ACTIVE" "$LOG"; then
+  echo "::error::The test server sends its errors to Sentry: NEXT_PUBLIC_LEON_SENTRY must not be « on » outside the Docker image"
+  exit 1
+fi
+if ! grep -qF "$SENTRY_INACTIVE" "$LOG"; then
+  echo "::error::The test server log does not say « ${SENTRY_INACTIVE} »"
+  tail -n 40 "$LOG"
+  exit 1
+fi
+echo "OK: the test server starts with its background work off and sends nothing to Sentry"

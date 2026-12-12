@@ -23,6 +23,10 @@ ENV BUILD_SHA=$BUILD_SHA
 ENV BUILD_DATE=$BUILD_DATE
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_OPTIONS="--max-old-space-size=4096"
+# Error reporting to Sentry: only this image sends (lib/sentry-switch.ts).
+# Build stage on purpose: `next build` writes the value into the browser, server
+# and middleware code. Any other build (GitHub's tests, a computer) sends nothing.
+ENV NEXT_PUBLIC_LEON_SENTRY=on
 
 # Copie des fichiers de dépendances
 COPY package*.json ./
