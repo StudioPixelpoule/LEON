@@ -2,6 +2,13 @@
  * API: Télécharger des sous-titres depuis OpenSubtitles REST API
  * GET /api/subtitles/fetch?path=/chemin/vers/video.mp4&lang=fr&forced=false
  * Retourne les sous-titres en WebVTT pour affichage direct dans le lecteur
+ *
+ * Le sous-titre téléchargé est gardé à côté de la vidéo (cache). La route
+ * écrit sur le disque du NAS : elle est refusée hors du NAS, et n'écrit
+ * qu'à côté d'un film ou d'un épisode du catalogue, présent sur le disque,
+ * dans le dossier des films ou des séries. `path` ne sert qu'à retrouver la
+ * vidéo dans le catalogue ; le nom du fichier écrit est fabriqué par le
+ * serveur (lib/subtitles/catalogue-video.ts).
  * 
  * Stratégie de recherche (du plus précis au moins précis) :
  * 1. Hash du fichier (correspondance exacte, synchro garantie)
@@ -11,12 +18,17 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth, authErrorResponse } from '@/lib/api-auth'
+import { nasOnlyRefusal } from '@/lib/api-nas-only'
 
 export const dynamic = 'force-dynamic'
 import path from 'path'
 import { promises as fs, createReadStream } from 'fs'
-import { validateMediaPath } from '@/lib/path-validator'
 import { createSupabaseAdmin } from '@/lib/supabase'
+import {
+  findCatalogueVideo,
+  subtitleCachePath,
+  type CatalogueVideoClient,
+} from '@/lib/subtitles/catalogue-video'
 
 const OPENSUBTITLES_API_KEY = process.env.OPENSUBTITLES_API_KEY
 const OPENSUBTITLES_BASE = 'https://api.opensubtitles.com/api/v1'
@@ -217,6 +229,10 @@ export async function GET(request: NextRequest) {
     return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
   }
 
+  // Writes on the disk of the NAS: refused anywhere else
+  const offNas = nasOnlyRefusal('GET /api/subtitles/fetch')
+  if (offNas) return offNas
+
   try {
     const searchParams = request.nextUrl.searchParams
     const filepathRaw = searchParams.get('path')
@@ -228,24 +244,37 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Chemin du fichier manquant' }, { status: 400 })
     }
 
-    const validation = validateMediaPath(filepathRaw)
-    if (!validation.valid) {
-      console.error('[SUBTITLES] Chemin non autorisé:', validation.error)
-      return NextResponse.json({ error: 'Chemin non autorisé' }, { status: 403 })
-    }
-
     const osLang = VALID_LANGS[lang]
     if (!osLang) {
       return NextResponse.json({ error: `Langue non supportée: ${lang}` }, { status: 400 })
     }
 
-    const filepath = validation.normalized || filepathRaw.normalize('NFC')
-    const videoDir = path.dirname(filepath)
-    const videoBasename = path.basename(filepath, path.extname(filepath))
+    // The video must be a film or an episode of the catalogue, on disk, in
+    // the films or series folder. Every path below is the catalogue's.
+    const video = await findCatalogueVideo(
+      createSupabaseAdmin() as unknown as CatalogueVideoClient,
+      filepathRaw,
+    )
+    if (!video.ok) {
+      if (video.reason === 'forbidden') {
+        console.warn('[SUBTITLES] Chemin non autorisé:', filepathRaw.slice(0, 100))
+        return NextResponse.json({ error: 'Chemin non autorisé' }, { status: 403 })
+      }
+      console.warn(`[SUBTITLES] Vidéo refusée (${video.reason}):`, path.basename(filepathRaw).slice(0, 100))
+      return NextResponse.json({
+        success: false,
+        message: video.reason === 'missing' ? 'Fichier vidéo introuvable' : 'Vidéo inconnue du catalogue',
+        vtt: null
+      }, { status: 404 })
+    }
 
-    // Vérifier le cache SRT local
-    const suffix = forced ? `.${lang}.forced.srt` : `.${lang}.srt`
-    const cachedSrtPath = path.join(videoDir, `${videoBasename}${suffix}`)
+    const filepath = video.videoPath
+
+    // Vérifier le cache SRT local (nom fabriqué par le serveur)
+    const cachedSrtPath = subtitleCachePath(filepath, lang, forced)
+    if (!cachedSrtPath) {
+      return NextResponse.json({ error: `Langue non supportée: ${lang}` }, { status: 400 })
+    }
 
     try {
       await fs.access(cachedSrtPath)

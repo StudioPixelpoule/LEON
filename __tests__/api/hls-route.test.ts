@@ -95,7 +95,7 @@ vi.mock('@/lib/api-auth', () => ({
   authErrorResponse: (message: string, status = 401) => Response.json({ error: message }, { status }),
 }))
 
-import { mkdirSync, writeFileSync, rmSync, unlinkSync, renameSync } from 'fs'
+import { mkdirSync, writeFileSync, rmSync, unlinkSync, renameSync, readdirSync } from 'fs'
 import path from 'path'
 import * as hlsRoute from '@/app/api/hls/route'
 import { resetPreTranscodedCaches } from '@/lib/hls/pre-transcoded'
@@ -635,5 +635,28 @@ describe('GET /api/hls: playlists after LECTURE-1', () => {
   it('answers 404 for a variant that does not exist', async () => {
     const response = await GET(hlsRequest(MOVIE_PATH, { variant: 'audio_7.m3u8' }))
     expect(response.status).toBe(404)
+  })
+})
+
+describe('GET /api/hls: playback never writes the .done marker (SOUS-TITRES-SÛRS)', () => {
+  it('serves a finished conversion without .done, and writes nothing in its folder', async () => {
+    unlinkSync(path.join(MOVIE_DIR, '.done'))
+    const before = readdirSync(MOVIE_DIR).sort()
+
+    expect((await GET(hlsRequest(MOVIE_PATH))).status).toBe(200)
+    expect((await GET(hlsRequest(MOVIE_PATH, { variant: 'video.m3u8' }))).status).toBe(200)
+    const segment = await GET(hlsRequest(MOVIE_PATH, { segment: 'video_segment0.ts' }))
+    await bodyBytes(segment)
+
+    expect(readdirSync(MOVIE_DIR).sort()).toEqual(before)
+    expect(before).not.toContain('.done')
+  })
+
+  it('serves a partial conversion without .done, and writes no marker', async () => {
+    unlinkSync(path.join(MOVIE_DIR, '.done'))
+    writeFileSync(path.join(MOVIE_DIR, 'video.m3u8'), variantPlaylist('video_segment', 3).replace('#EXT-X-ENDLIST\n', ''))
+
+    expect((await GET(hlsRequest(MOVIE_PATH))).status).toBe(200)
+    expect(readdirSync(MOVIE_DIR)).not.toContain('.done')
   })
 })
