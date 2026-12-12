@@ -1,12 +1,17 @@
 // Configuration Sentry côté client
 import * as Sentry from "@sentry/nextjs"
 import { scrubSentryPayload } from "./lib/sentry-scrub"
+import { sentrySending } from "./lib/sentry-switch"
 
-// DSN Sentry depuis variable d'environnement (public car côté client)
-const SENTRY_DSN = process.env.NEXT_PUBLIC_SENTRY_DSN
+// Only the production image sends (NEXT_PUBLIC_LEON_SENTRY=on at build, see
+// lib/sentry-switch.ts): elsewhere Sentry is off and gets no DSN at all.
+// Written out in full so that Next.js can fill them in at build: the switch
+// always (next.config.js), the DSN when the build has one (otherwise the
+// server reads it when it starts).
+const SENTRY = sentrySending(process.env.NEXT_PUBLIC_LEON_SENTRY, process.env.NEXT_PUBLIC_SENTRY_DSN)
 
 Sentry.init({
-  dsn: SENTRY_DSN,
+  dsn: SENTRY.dsn,
   
   // Performance Monitoring
   tracesSampleRate: 0.1, // 10% des transactions (économise le quota)
@@ -32,8 +37,8 @@ Sentry.init({
     "manifestLoadTimeOut",
   ],
   
-  // Ne pas envoyer en développement local
-  enabled: process.env.NODE_ENV === "production",
+  // Production image only: never `next dev`, GitHub's test build or a computer
+  enabled: SENTRY.enabled,
   
   // The one-time token of the email links (token_hash) never leaves LEON:
   // it is removed from URLs, breadcrumbs, transactions and spans
@@ -46,15 +51,3 @@ Sentry.init({
     Sentry.browserTracingIntegration(),
   ],
 })
-
-
-
-
-
-
-
-
-
-
-
-

@@ -764,3 +764,9 @@
 - Règle pour la suite : toute nouvelle table est fermée par défaut ; l'accès se fait par une route du serveur qui contrôle qui demande.
 - Prise par : Lionel (ordre, génériques, accord pour la production à 2 h 09), sur recommandation de l'orchestration ; écart par rapport au prompt (seau rendu privé) proposé par la session BS.
 
+## 2026-12-11 : le bouton « Paramètres » ouvre une petite page de réglages du compte
+- Décision : option B. Le bouton « Paramètres » du menu du compte ouvre une page avec le nom affiché, le changement de mot de passe et l'abonnement au résumé du vendredi.
+- Pourquoi : le bouton ne faisait rien, et l'abonnement au résumé ne se gérait que par le lien du courriel.
+- Écartée : A, retirer le bouton.
+- Prise par : Lionel (2026-12-11, 15 h 38), sur recommandation de l'orchestration.
+

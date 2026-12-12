@@ -114,8 +114,10 @@ jobs:
       # database LEON-test since BASE-TEST-2), so it must start with its
       # background work off. The script starts the build with the same command
       # and settings as Playwright's server, and stops the run before any test
-      # if its log does not say « Background jobs inactive ».
-      - name: Check the test server starts without background jobs
+      # if its log does not say « Background jobs inactive ». It also checks that
+      # the server sends nothing to Sentry (« Sentry error reporting inactive »):
+      # only the Docker image of production does (lib/sentry-switch.ts).
+      - name: Check the test server starts without background jobs or Sentry
         run: bash scripts/check-no-background-jobs.sh 3001
 
       # The 'player' project needs real media files on the NAS: it does not run here.

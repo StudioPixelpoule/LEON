@@ -65,6 +65,10 @@ const nextConfig = {
   env: {
     NEXT_PUBLIC_BUILD_SHA: gitCommit,
     NEXT_PUBLIC_BUILD_DATE: buildDate,
+    // Error reporting to Sentry (lib/sentry-switch.ts): fixed for good by the
+    // build. « on » only where the build had it (the Docker image); any other
+    // build is « off », and setting the variable when starting it changes nothing.
+    NEXT_PUBLIC_LEON_SENTRY: process.env.NEXT_PUBLIC_LEON_SENTRY === 'on' ? 'on' : 'off',
   },
   
   // Public sign-up is closed: old links to /register land on the login page
@@ -93,19 +97,19 @@ const sentryWebpackPluginOptions = {
   org: 'pixel-poule',
   project: 'leon',
   
-  // Désactiver les source maps en production pour la sécurité
-  // (les erreurs seront quand même trackées)
-  hideSourceMaps: true,
-  
+  // The build sends nothing to Sentry, wherever it runs (the Docker image,
+  // GitHub's tests, a computer): no source maps are made or uploaded, and no
+  // release is created. The old options hideSourceMaps,
+  // disableServerWebpackPlugin and disableClientWebpackPlugin are ignored by
+  // @sentry/nextjs 10, which otherwise generates source maps on its own.
+  sourcemaps: { disable: true },
+  release: { create: false, finalize: false },
+
   // Désactiver le télémétrie
   telemetry: false,
-  
+
   // Ne pas échouer le build si Sentry n'est pas accessible
   silent: true,
-  
-  // Désactiver l'upload des source maps (optionnel, économise du temps de build)
-  disableServerWebpackPlugin: true,
-  disableClientWebpackPlugin: true,
 }
 
 module.exports = withSentryConfig(nextConfig, sentryWebpackPluginOptions)
