@@ -18,20 +18,37 @@
   pointer-events: none;
 }
 
+/* Back at once on a stop: YouTube's own buttons appear at once */
+.backdrop.atOnce,
+.player.atOnce {
+  transition: none;
+}
+
 .image {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
+/* The YouTube frame, larger than the visible area: TrailerPlayer sizes it
+   16/9 and centres it, its top and bottom bands (title, logo, bar) fall
+   outside and .container's overflow: hidden cuts them */
 .player {
   position: absolute;
   inset: 0;
   opacity: 0;
   transition: opacity 1s ease-in-out;
   z-index: 0;
-  /* Agrandir légèrement pour cacher les bords noirs YouTube */
-  transform: scale(1.15);
+  pointer-events: none;
+  /* Until it is measured: enlarged, as before */
+  transform: scale(1.3);
+}
+
+.player.sized {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
 }
 
 .player.visible {
@@ -41,14 +58,25 @@
 
 /* Le player YouTube génère un iframe */
 .player :global(iframe) {
+  display: block;
   width: 100%;
   height: 100%;
   border: none;
   pointer-events: none; /* Empêche les interactions */
 }
 
-/* 🚫 Cacher le branding YouTube (titre en haut) */
-.player::after {
+/* Transparent layer over the video: the pointer stops here, so YouTube never
+   sees a hover or a click (no pause button, no suggestions, no bar) */
+.shield {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: transparent;
+  pointer-events: auto;
+}
+
+/* Dark fade at the top of the video, as before */
+.shield::after {
   content: '';
   position: absolute;
   top: 0;
@@ -62,8 +90,13 @@
     rgba(10, 10, 10, 0.7) 60%,
     transparent 100%
   );
-  z-index: 5;
+  opacity: 0;
+  transition: opacity 1s ease-in-out;
   pointer-events: none;
+}
+
+.shield.visible::after {
+  opacity: 1;
 }
 
 /* Gradient overlay pour le contenu texte */

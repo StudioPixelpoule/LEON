@@ -2,7 +2,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, cleanup, act } from '@testing-library/react'
 import { createRef, type ImgHTMLAttributes } from 'react'
-import TrailerPlayer, { type TrailerPlayerRef } from '@/components/TrailerPlayer/TrailerPlayer'
+import { readFileSync } from 'fs'
+import path from 'path'
+import TrailerPlayer, {
+  type TrailerPlayerRef,
+  TRAILER_REVEAL_DELAY_MS,
+  TRAILER_STALL_GRACE_MS,
+  TRAILER_END_LEAD_S,
+} from '@/components/TrailerPlayer/TrailerPlayer'
 
 vi.mock('next/image', () => ({
   default: ({ alt }: ImgHTMLAttributes<HTMLImageElement>) => (
@@ -27,11 +34,17 @@ class FakePlayer {
   unMute?: () => void
   setVolume?: (volume: number) => void
   unloadModule?: (module: string) => void
+  getDuration?: () => number
+  getCurrentTime?: () => number
   // Set to false to stand for a YouTube API that dropped unloadModule
   static withUnloadModule = true
 
-  constructor(_elementId: string, private options: FakePlayerOptions) {
+  constructor(elementId: string, private options: FakePlayerOptions) {
     FakePlayer.last = this
+    // Like YouTube: the placeholder div is replaced by the player's iframe
+    const placeholder = document.getElementById(elementId)
+    const frame = document.createElement('iframe')
+    placeholder?.replaceWith(frame)
   }
 
   becomeReady() {
@@ -50,10 +63,13 @@ class FakePlayer {
 function renderTrailer() {
   const ref = createRef<TrailerPlayerRef>()
   const onMuteChange = vi.fn()
-  render(<TrailerPlayer ref={ref} youtubeKey="abc123" backdropUrl="/backdrop.jpg" onMuteChange={onMuteChange} />)
+  const onEnded = vi.fn()
+  const view = render(
+    <TrailerPlayer ref={ref} youtubeKey="abc123" backdropUrl="/backdrop.jpg" onMuteChange={onMuteChange} onEnded={onEnded} />
+  )
   const player = FakePlayer.last
   if (!player || !ref.current) throw new Error('The trailer player was not created')
-  return { ref, onMuteChange, player }
+  return { ref, onMuteChange, onEnded, player, view }
 }
 
 describe('TrailerPlayer before the YouTube player is ready', () => {
@@ -153,5 +169,131 @@ describe('TrailerPlayer captions', () => {
     act(() => player.becomeReady())
 
     expect(() => act(() => player.changeState(1))).not.toThrow()
+  })
+})
+
+// DECISIONS.md 2026-12-12: nothing of YouTube's own may show on a trailer
+describe('TrailerPlayer hides everything YouTube draws', () => {
+  beforeEach(() => {
+    FakePlayer.last = null
+    FakePlayer.withUnloadModule = true
+    vi.stubGlobal('YT', { Player: FakePlayer })
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  const PLAYING = 1
+  const ENDED = 0
+  const PAUSED = 2
+  const BUFFERING = 3
+
+  function backdropShown(view: ReturnType<typeof render>): boolean {
+    return view.getByTestId('trailer-backdrop').getAttribute('data-shown') === 'true'
+  }
+
+  it('lays a transparent layer over the video, after it in the page', () => {
+    const { view } = renderTrailer()
+    const player = view.getByTestId('trailer-player')
+    const shield = view.getByTestId('trailer-shield')
+    expect(shield.getAttribute('aria-hidden')).toBe('true')
+    expect(player.compareDocumentPosition(shield) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('keeps the YouTube frame out of the Tab order and away from the pointer', () => {
+    const { view, player } = renderTrailer()
+    act(() => player.becomeReady())
+    const frame = view.container.querySelector('iframe')
+    expect(frame).not.toBeNull()
+    expect(frame?.getAttribute('tabindex')).toBe('-1')
+    expect(frame?.getAttribute('aria-hidden')).toBe('true')
+    expect(view.getByTestId('trailer-player').hasAttribute('inert')).toBe(true)
+
+    // The styles: the frame takes no pointer event, the layer over it takes them all
+    const css = readFileSync(path.resolve(__dirname, '../../components/TrailerPlayer/TrailerPlayer.module.css'), 'utf8')
+    const block = (selector: string) => css.slice(css.indexOf(selector + ' {'), css.indexOf('}', css.indexOf(selector + ' {')))
+    expect(block('.player :global(iframe)')).toContain('pointer-events: none')
+    expect(block('.player')).toContain('pointer-events: none')
+    expect(block('.shield')).toContain('pointer-events: auto')
+    expect(block('.container')).toContain('overflow: hidden')
+  })
+
+  it('keeps the picture while the player is only ready, not playing', () => {
+    const { view, player } = renderTrailer()
+    act(() => player.becomeReady())
+    act(() => { vi.advanceTimersByTime(5000) })
+    expect(backdropShown(view)).toBe(true)
+  })
+
+  it('shows the video only a moment after it really starts', () => {
+    const { view, player } = renderTrailer()
+    act(() => player.becomeReady())
+    act(() => player.changeState(PLAYING))
+    expect(backdropShown(view)).toBe(true)
+
+    act(() => { vi.advanceTimersByTime(TRAILER_REVEAL_DELAY_MS) })
+    expect(backdropShown(view)).toBe(false)
+  })
+
+  it('brings the picture back at once when the video pauses', () => {
+    const { view, player } = renderTrailer()
+    act(() => player.becomeReady())
+    act(() => player.changeState(PLAYING))
+    act(() => { vi.advanceTimersByTime(TRAILER_REVEAL_DELAY_MS) })
+
+    act(() => player.changeState(PAUSED))
+    expect(backdropShown(view)).toBe(true)
+  })
+
+  it('lets a short stall through, and covers a longer one', () => {
+    const { view, player } = renderTrailer()
+    act(() => player.becomeReady())
+    act(() => player.changeState(PLAYING))
+    act(() => { vi.advanceTimersByTime(TRAILER_REVEAL_DELAY_MS) })
+
+    act(() => player.changeState(BUFFERING))
+    act(() => { vi.advanceTimersByTime(TRAILER_STALL_GRACE_MS - 100) })
+    act(() => player.changeState(PLAYING))
+    act(() => { vi.advanceTimersByTime(TRAILER_STALL_GRACE_MS) })
+    expect(backdropShown(view)).toBe(false)
+
+    act(() => player.changeState(BUFFERING))
+    act(() => { vi.advanceTimersByTime(TRAILER_STALL_GRACE_MS) })
+    expect(backdropShown(view)).toBe(true)
+  })
+
+  it('brings the picture back before the end, and still reports the end', () => {
+    const { view, player, onEnded } = renderTrailer()
+    act(() => player.becomeReady())
+    let now = 10
+    player.getDuration = () => 60
+    player.getCurrentTime = () => now
+    act(() => player.changeState(PLAYING))
+    act(() => { vi.advanceTimersByTime(TRAILER_REVEAL_DELAY_MS) })
+    expect(backdropShown(view)).toBe(false)
+
+    now = 60 - TRAILER_END_LEAD_S + 0.5
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(backdropShown(view)).toBe(true)
+    expect(onEnded).not.toHaveBeenCalled()
+
+    act(() => player.changeState(ENDED))
+    expect(backdropShown(view)).toBe(true)
+    expect(onEnded).toHaveBeenCalledTimes(1)
+  })
+
+  it('covers the video again at the end when the time could not be read', () => {
+    const { view, player, onEnded } = renderTrailer()
+    act(() => player.becomeReady())
+    act(() => player.changeState(PLAYING))
+    act(() => { vi.advanceTimersByTime(TRAILER_REVEAL_DELAY_MS) })
+
+    act(() => player.changeState(ENDED))
+    expect(backdropShown(view)).toBe(true)
+    expect(onEnded).toHaveBeenCalledTimes(1)
   })
 })
