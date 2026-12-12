@@ -8,7 +8,7 @@
  */
 
 import { NextResponse } from 'next/server'
-import { open, readFile, writeFile } from 'fs/promises'
+import { open, readFile } from 'fs/promises'
 import type { FileHandle } from 'fs/promises'
 import { existsSync } from 'fs'
 import path from 'path'
@@ -100,8 +100,12 @@ export function getPreTranscodedDir(filepath: string): string {
 
 /**
  * Vérifier si un fichier pré-transcodé est disponible.
- * Crée automatiquement .done si le transcodage est complet mais le marqueur manque.
  * Retourne aussi true pour les transcodages partiels (ils seront tronqués à la lecture).
+ *
+ * Read only: playback never writes in the transcoded folder. The `.done`
+ * marker is written by the conversion itself (ffmpeg-executor), or by the
+ * scan and the cleanup of incomplete conversions, which check the whole
+ * folder first (lib/transcoding/completeness.ts).
  */
 export async function hasPreTranscoded(filepath: string): Promise<boolean> {
   const preTranscodedDir = getPreTranscodedDir(filepath)
@@ -119,18 +123,14 @@ export async function hasPreTranscoded(filepath: string): Promise<boolean> {
     return true
   }
   
-  // Sinon, vérifier si video.m3u8 contient #EXT-X-ENDLIST (transcodage terminé)
-  // et créer automatiquement .done
+  // Sans .done : une conversion terminée (#EXT-X-ENDLIST) ou partielle mais
+  // avec des segments reste lisible (tronquée aux segments existants).
   if (existsSync(videoPlaylistPath)) {
     try {
       const videoContent = await readFile(videoPlaylistPath, 'utf-8')
       if (videoContent.includes('#EXT-X-ENDLIST')) {
-        await writeFile(donePath, new Date().toISOString())
-        console.log(`[HLS] 📝 .done créé automatiquement pour: ${preTranscodedDir}`)
         return true
       }
-      // Même sans #EXT-X-ENDLIST, si le playlist contient des segments,
-      // on le considère comme utilisable (sera tronqué aux segments existants)
       if (videoContent.includes('.ts')) {
         console.warn(`[HLS] ⚠️ Pré-transcodage partiel détecté: ${preTranscodedDir}`)
         return true

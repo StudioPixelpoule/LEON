@@ -3,6 +3,10 @@
  * GET /api/stream-audio?path=/chemin/vers/video.mp4&audioTrack=1
  * Remuxe rapidement (copy) le MP4 avec uniquement la piste audio sélectionnée
  * Crée un fichier temporaire optimisé pour la navigation
+ *
+ * Les copies sont bornées (lib/audio-remux.ts) : une seule en cours par
+ * membre, deux au plus pour tout LEON, et les anciennes copies de
+ * /tmp/leon-audio-remux sont supprimées.
  */
 
 import { NextRequest, NextResponse } from 'next/server'
@@ -11,42 +15,283 @@ import { getPlaybackActivityTracker } from '@/lib/playback-activity'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
-import { stat, access, readdir, unlink } from 'fs/promises'
+import { stat, access, rename } from 'fs/promises'
 import { spawn } from 'child_process'
 import path from 'path'
 import fs from 'fs'
-
-// Nettoyage des fichiers audio temporaires > 24h (exécuté au premier appel puis toutes les heures)
-const TEMP_DIR = '/tmp/leon-audio-remux'
-const CLEANUP_INTERVAL = 60 * 60 * 1000
-const MAX_AGE_MS = 24 * 60 * 60 * 1000
-let lastCleanup = 0
-
-async function cleanupTempFiles(): Promise<void> {
-  const now = Date.now()
-  if (now - lastCleanup < CLEANUP_INTERVAL) return
-  lastCleanup = now
-
-  try {
-    const entries = await readdir(TEMP_DIR).catch(() => [] as string[])
-    let cleaned = 0
-    for (const entry of entries) {
-      const fullPath = path.join(TEMP_DIR, entry)
-      const stats = await stat(fullPath).catch(() => null)
-      if (stats && now - stats.mtimeMs > MAX_AGE_MS) {
-        await unlink(fullPath).catch(() => {})
-        cleaned++
-      }
-    }
-    if (cleaned > 0) {
-      console.log(`[AUDIO] Nettoyage: ${cleaned} fichier(s) temporaire(s) supprimé(s)`)
-    }
-  } catch {
-    // Le dossier n'existe peut-être pas encore
-  }
-}
 import crypto from 'crypto'
 import { validateMediaPath } from '@/lib/path-validator'
+import {
+  AUDIO_REMUX_DIR,
+  PART_SUFFIX,
+  RemuxCancelledError,
+  getAudioRemuxRegistry,
+  pruneAudioRemuxCopies,
+} from '@/lib/audio-remux'
+
+const TEMP_DIR = AUDIO_REMUX_DIR
+
+/** `.part` files being written by this process (never removed by the cleanup). */
+const writingParts = new Set<string>()
+/** Last time each copy was served (in memory). */
+const copyLastUsed = new Map<string, number>()
+
+// Cleanup at the first call after start, then at most once an hour, and
+// before every new copy
+const CLEANUP_INTERVAL = 60 * 60 * 1000
+let lastCleanup = 0
+
+async function cleanupTempFiles(force = false): Promise<void> {
+  const now = Date.now()
+  if (!force && now - lastCleanup < CLEANUP_INTERVAL) return
+  lastCleanup = now
+
+  const registry = getAudioRemuxRegistry()
+  const removed = await pruneAudioRemuxCopies({
+    dir: TEMP_DIR,
+    inUse: name => writingParts.has(name) || registry.isActive(name),
+    lastUsed: name => copyLastUsed.get(name),
+    now,
+  })
+  for (const name of removed) copyLastUsed.delete(name)
+  if (removed.length > 0) {
+    console.log(`[AUDIO] Nettoyage: ${removed.length} fichier(s) temporaire(s) supprimé(s)`)
+  }
+}
+
+/**
+ * Make the copy of `filepath` with the audio track `audioTrackIndex` into
+ * `tempPath`. Written under a `.part` name, renamed on success, removed on
+ * failure. Stops (RemuxCancelledError) when `signal` aborts.
+ */
+async function makeAudioCopy(
+  filepath: string,
+  audioTrackIndex: number,
+  tempPath: string,
+  signal: AbortSignal
+): Promise<void> {
+  const tempFilename = path.basename(tempPath)
+  const partName = `${tempFilename}.${crypto.randomBytes(4).toString('hex')}${PART_SUFFIX}`
+  const partPath = path.join(path.dirname(tempPath), partName)
+  writingParts.add(partName)
+
+  try {
+    if (signal.aborted) throw new RemuxCancelledError()
+    console.log(`[AUDIO] Remuxage MP4 avec piste audio ${audioTrackIndex}: ${path.basename(filepath)}`)
+    console.log(`[AUDIO]   Fichier temporaire: ${partPath}`)
+    
+    // Détecter les pistes de sous-titres dans le fichier source avec leurs métadonnées (utilise spawn pour sécurité)
+    let subtitleStreams: Array<{ index: number; language: string; title: string }> = []
+    
+    try {
+      const probeOutput = await new Promise<string>((resolve, reject) => {
+        const ffprobe = spawn('ffprobe', [
+          '-v', 'quiet',
+          '-select_streams', 's',
+          '-show_entries', 'stream=index,tags=language,tags=title',
+          '-of', 'json',
+          filepath
+        ])
+        
+        let stdout = ''
+        let stderr = ''
+        
+        ffprobe.stdout.on('data', (data) => { stdout += data.toString() })
+        ffprobe.stderr.on('data', (data) => { stderr += data.toString() })
+        
+        ffprobe.on('close', (code) => {
+          if (code === 0) {
+            resolve(stdout)
+          } else {
+            reject(new Error(`ffprobe exited with code ${code}: ${stderr}`))
+          }
+        })
+        
+        ffprobe.on('error', reject)
+      })
+      
+      const probeData = JSON.parse(probeOutput)
+      if (probeData.streams && Array.isArray(probeData.streams)) {
+        subtitleStreams = probeData.streams.map((s: { index: number; tags?: { language?: string; title?: string } }, idx: number) => ({
+          index: s.index,
+          // Si pas de langue dans les tags, utiliser des valeurs par défaut basées sur l'index
+          // (généralement, la première piste est FR, la deuxième peut être EN ou autre)
+          language: s.tags?.language || (idx === 0 ? 'fr' : idx === 1 ? 'en' : 'und'),
+          title: s.tags?.title || (idx === 0 ? 'Français' : idx === 1 ? 'English' : `Subtitle ${idx + 1}`)
+        }))
+        console.log(`[AUDIO]   ${subtitleStreams.length} pistes de sous-titres détectées`)
+      }
+    } catch (err) {
+      console.warn('[STREAM-AUDIO] ⚠️ Erreur détection sous-titres (continuera sans):', err instanceof Error ? err.message : err)
+    }
+    
+    if (signal.aborted) throw new RemuxCancelledError()
+
+    // Construire la commande FFmpeg pour remuxer rapidement (copy, pas encode)
+    // audioTrackIndex est l'index ABSOLU du stream dans le fichier (ex: 0=vidéo, 1=audio1, 2=audio2)
+    const ffmpegArgs = [
+      '-i', filepath,
+      '-map', '0:v:0',              // Vidéo
+      '-map', `0:${audioTrackIndex}`, // Piste audio spécifiée (index absolu)
+    ]
+    
+    // Mapper chaque piste de sous-titre individuellement avec ses métadonnées
+    subtitleStreams.forEach((sub, idx) => {
+      ffmpegArgs.push('-map', `0:${sub.index}`) // Mapper avec l'index absolu du fichier source
+      ffmpegArgs.push(`-c:s:${idx}`, 'copy')    // Copier le sous-titre (pas d'encodage)
+      // ⚠️ CRITIQUE: Toujours ajouter les métadonnées (le navigateur en a besoin pour détecter les textTracks)
+      ffmpegArgs.push(`-metadata:s:s:${idx}`, `language=${sub.language}`)
+      if (sub.title) {
+        ffmpegArgs.push(`-metadata:s:s:${idx}`, `title=${sub.title}`)
+      }
+      console.log(`[AUDIO]   Mappage sous-titre ${idx}: index ${sub.index}, langue: ${sub.language}, titre: ${sub.title || 'N/A'}`)
+    })
+    
+    // Options finales
+    ffmpegArgs.push(
+      '-c:v', 'copy',               // Copier la vidéo (pas d'encodage)
+      '-c:a', 'copy',               // Copier l'audio (pas d'encodage)
+      '-f', 'mp4',                  // Format MP4
+      // ⚠️ Pas de faststart : trop lent pour gros fichiers (6+ min pour 3.6GB)
+      // Le navigateur pourra naviguer une fois les métadonnées chargées
+      '-y',                         // Overwrite si existe
+      partPath                      // Output vers fichier temporaire (.part)
+    )
+    
+    // Lancer FFmpeg et attendre la fin avec timeout
+    await new Promise<void>((resolve, reject) => {
+      const ffmpeg = spawn('ffmpeg', ffmpegArgs, {
+        stdio: ['ignore', 'pipe', 'pipe']
+      })
+      
+      let errorOutput = ''
+      let hasResolved = false
+
+      // Nobody waits for this copy any more: stop FFmpeg at once
+      const onAbort = () => {
+        if (hasResolved) return
+        hasResolved = true
+        clearTimeout(timeout)
+        ffmpeg.kill('SIGKILL')
+        console.log(`[AUDIO] Copie arrêtée (remplacée): ${tempFilename}`)
+        reject(new RemuxCancelledError())
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+      
+      // Timeout de 5 minutes pour le remuxage (copy sans faststart prend ~2-3 min pour 3.6GB)
+      // Pour les très gros fichiers, cela peut prendre jusqu'à 4-5 minutes
+      const timeout = setTimeout(() => {
+        if (!hasResolved) {
+          hasResolved = true
+          ffmpeg.kill('SIGTERM')
+          // Tuer le processus par son PID plutôt que pkill global (plus sûr)
+          if (ffmpeg.pid) {
+            try {
+              process.kill(ffmpeg.pid, 'SIGKILL')
+            } catch {
+              // Processus déjà terminé
+            }
+          }
+          console.error('[STREAM-AUDIO] ❌ Timeout FFmpeg (5 min)')
+          reject(new Error('TIMEOUT: Le remuxage prend trop de temps (plus de 5 minutes). Le fichier est peut-être trop volumineux.'))
+        }
+      }, 300000) // 5 minutes
+      
+      ffmpeg.stderr.on('data', (data) => {
+        const output = data.toString()
+        errorOutput += output
+        // Log les erreurs critiques immédiatement
+        if (output.includes('Error') || output.includes('error') || output.includes('Invalid')) {
+          console.error('⚠️ FFmpeg stderr:', output.trim())
+        }
+        // Log aussi les warnings sur les streams manquants
+        if (output.includes('Stream map') || output.includes('does not exist')) {
+          // Ignorer les warnings sur les sous-titres manquants (c'est normal si le fichier n'en a pas)
+          if (!output.includes('subtitle') && !output.includes('0:s')) {
+            console.warn('⚠️ FFmpeg mapping:', output.trim())
+          }
+        }
+        // Log les informations sur les sous-titres mappés
+        if (output.includes('Stream #0') && output.includes('subtitle')) {
+          console.log('[AUDIO] FFmpeg sous-titre:', output.trim())
+        }
+      })
+      
+      ffmpeg.on('error', (error) => {
+        if (!hasResolved) {
+          hasResolved = true
+          clearTimeout(timeout)
+          console.error('❌ Erreur FFmpeg:', error)
+          reject(error)
+        }
+      })
+      
+      ffmpeg.on('close', (code) => {
+        if (!hasResolved) {
+          hasResolved = true
+          clearTimeout(timeout)
+          
+          signal.removeEventListener('abort', onAbort)
+          // null: FFmpeg was killed by a signal, the copy is unfinished
+          if (code !== 0) {
+            console.error(`❌ FFmpeg terminé avec code ${code}`)
+            console.error('Commande:', ffmpegArgs.join(' '))
+            console.error('Erreur complète:', errorOutput)
+            
+            // Extraire un message d'erreur plus lisible
+            let errorMessage = `Erreur FFmpeg (code ${code})`
+            if (errorOutput.includes('Invalid') || errorOutput.includes('does not exist')) {
+              errorMessage = 'Piste audio non trouvée dans le fichier source.'
+            } else if (errorOutput.includes('Permission denied')) {
+              errorMessage = 'Erreur de permissions lors de l\'écriture du fichier temporaire.'
+            } else if (errorOutput.includes('No space left')) {
+              errorMessage = 'Espace disque insuffisant pour créer le fichier temporaire.'
+            } else if (errorOutput.length > 0) {
+              // Prendre les 200 premiers caractères de l'erreur
+              const shortError = errorOutput.substring(0, 200).replace(/\n/g, ' ').trim()
+              errorMessage = `Erreur FFmpeg: ${shortError}`
+            }
+            
+            reject(new Error(errorMessage))
+          } else {
+            // Vérifier que le fichier existe vraiment et a une taille raisonnable
+            stat(partPath).then(async (stats) => {
+              const sizeMB = stats.size / 1024 / 1024
+              const sourceStats = await stat(filepath)
+              const minExpectedSize = sourceStats.size * 0.5
+              
+              if (stats.size < 1000) {
+                // Fichier trop petit (probablement corrompu)
+                console.error(`❌ Fichier temporaire trop petit: ${sizeMB.toFixed(1)} MB`)
+                reject(new Error(`Fichier temporaire corrompu (${sizeMB.toFixed(1)} MB)`))
+              } else if (stats.size < minExpectedSize) {
+                // Probablement corrompu (moins de 50% de la taille originale)
+                console.error(`❌ Fichier temporaire suspect: ${sizeMB.toFixed(1)} MB (attendu: au moins ${(minExpectedSize / 1024 / 1024).toFixed(1)} MB)`)
+                await fs.promises.unlink(partPath).catch(() => {})
+                reject(new Error(`Fichier temporaire corrompu (${sizeMB.toFixed(1)} MB)`))
+              } else {
+                console.log(`[AUDIO] Remuxage terminé: ${tempFilename} (${sizeMB.toFixed(1)} MB)`)
+                await rename(partPath, tempPath)
+                resolve()
+              }
+            }).catch((err) => {
+              console.error('❌ Fichier temporaire non créé:', err)
+              console.error('   Commande FFmpeg:', ffmpegArgs.join(' '))
+              reject(new Error(`Fichier temporaire non créé après remuxage: ${err.message}`))
+            })
+          }
+        }
+      })
+    })
+
+  } catch (error) {
+    await fs.promises.unlink(partPath).catch(() => {})
+    throw error
+  } finally {
+    writingParts.delete(partName)
+  }
+}
+
 
 export async function GET(request: NextRequest) {
   // Signed-in users only. Media route: a verified session keeps playing
@@ -170,199 +415,29 @@ export async function GET(request: NextRequest) {
       // Fichier n'existe pas, on va le créer
       fileExists = false
     }
-    
+
     if (!fileExists) {
-      console.log(`[AUDIO] Remuxage MP4 avec piste audio ${audioTrackIndex}: ${path.basename(filepath)}`)
-      console.log(`[AUDIO]   Fichier temporaire: ${tempPath}`)
-      
-      // Détecter les pistes de sous-titres dans le fichier source avec leurs métadonnées (utilise spawn pour sécurité)
-      let subtitleStreams: Array<{ index: number; language: string; title: string }> = []
-      
-      try {
-        const probeOutput = await new Promise<string>((resolve, reject) => {
-          const ffprobe = spawn('ffprobe', [
-            '-v', 'quiet',
-            '-select_streams', 's',
-            '-show_entries', 'stream=index,tags=language,tags=title',
-            '-of', 'json',
-            filepath
-          ])
-          
-          let stdout = ''
-          let stderr = ''
-          
-          ffprobe.stdout.on('data', (data) => { stdout += data.toString() })
-          ffprobe.stderr.on('data', (data) => { stderr += data.toString() })
-          
-          ffprobe.on('close', (code) => {
-            if (code === 0) {
-              resolve(stdout)
-            } else {
-              reject(new Error(`ffprobe exited with code ${code}: ${stderr}`))
-            }
-          })
-          
-          ffprobe.on('error', reject)
-        })
-        
-        const probeData = JSON.parse(probeOutput)
-        if (probeData.streams && Array.isArray(probeData.streams)) {
-          subtitleStreams = probeData.streams.map((s: { index: number; tags?: { language?: string; title?: string } }, idx: number) => ({
-            index: s.index,
-            // Si pas de langue dans les tags, utiliser des valeurs par défaut basées sur l'index
-            // (généralement, la première piste est FR, la deuxième peut être EN ou autre)
-            language: s.tags?.language || (idx === 0 ? 'fr' : idx === 1 ? 'en' : 'und'),
-            title: s.tags?.title || (idx === 0 ? 'Français' : idx === 1 ? 'English' : `Subtitle ${idx + 1}`)
-          }))
-          console.log(`[AUDIO]   ${subtitleStreams.length} pistes de sous-titres détectées`)
-        }
-      } catch (err) {
-        console.warn('[STREAM-AUDIO] ⚠️ Erreur détection sous-titres (continuera sans):', err instanceof Error ? err.message : err)
-      }
-      
-      // Construire la commande FFmpeg pour remuxer rapidement (copy, pas encode)
-      // audioTrackIndex est l'index ABSOLU du stream dans le fichier (ex: 0=vidéo, 1=audio1, 2=audio2)
-      const ffmpegArgs = [
-        '-i', filepath,
-        '-map', '0:v:0',              // Vidéo
-        '-map', `0:${audioTrackIndex}`, // Piste audio spécifiée (index absolu)
-      ]
-      
-      // Mapper chaque piste de sous-titre individuellement avec ses métadonnées
-      subtitleStreams.forEach((sub, idx) => {
-        ffmpegArgs.push('-map', `0:${sub.index}`) // Mapper avec l'index absolu du fichier source
-        ffmpegArgs.push(`-c:s:${idx}`, 'copy')    // Copier le sous-titre (pas d'encodage)
-        // ⚠️ CRITIQUE: Toujours ajouter les métadonnées (le navigateur en a besoin pour détecter les textTracks)
-        ffmpegArgs.push(`-metadata:s:s:${idx}`, `language=${sub.language}`)
-        if (sub.title) {
-          ffmpegArgs.push(`-metadata:s:s:${idx}`, `title=${sub.title}`)
-        }
-        console.log(`[AUDIO]   Mappage sous-titre ${idx}: index ${sub.index}, langue: ${sub.language}, titre: ${sub.title || 'N/A'}`)
-      })
-      
-      // Options finales
-      ffmpegArgs.push(
-        '-c:v', 'copy',               // Copier la vidéo (pas d'encodage)
-        '-c:a', 'copy',               // Copier l'audio (pas d'encodage)
-        '-f', 'mp4',                  // Format MP4
-        // ⚠️ Pas de faststart : trop lent pour gros fichiers (6+ min pour 3.6GB)
-        // Le navigateur pourra naviguer une fois les métadonnées chargées
-        '-y',                         // Overwrite si existe
-        tempPath                      // Output vers fichier temporaire
+      // One copy in progress per member, a few for the whole of LEON, and
+      // the same copy asked twice is made once (lib/audio-remux.ts)
+      const registry = getAudioRemuxRegistry()
+      if (!registry.isActive(tempFilename)) await cleanupTempFiles(true)
+      const ticket = registry.request(authResult.user.id, tempFilename, signal =>
+        makeAudioCopy(filepath, audioTrackIndex, tempPath, signal)
       )
-      
-      // Lancer FFmpeg et attendre la fin avec timeout
-      await new Promise<void>((resolve, reject) => {
-        const ffmpeg = spawn('ffmpeg', ffmpegArgs, {
-          stdio: ['ignore', 'pipe', 'pipe']
-        })
-        
-        let errorOutput = ''
-        let hasResolved = false
-        
-        // Timeout de 5 minutes pour le remuxage (copy sans faststart prend ~2-3 min pour 3.6GB)
-        // Pour les très gros fichiers, cela peut prendre jusqu'à 4-5 minutes
-        const timeout = setTimeout(() => {
-          if (!hasResolved) {
-            hasResolved = true
-            ffmpeg.kill('SIGTERM')
-            // Tuer le processus par son PID plutôt que pkill global (plus sûr)
-            if (ffmpeg.pid) {
-              try {
-                process.kill(ffmpeg.pid, 'SIGKILL')
-              } catch {
-                // Processus déjà terminé
-              }
-            }
-            console.error('[STREAM-AUDIO] ❌ Timeout FFmpeg (5 min)')
-            reject(new Error('TIMEOUT: Le remuxage prend trop de temps (plus de 5 minutes). Le fichier est peut-être trop volumineux.'))
-          }
-        }, 300000) // 5 minutes
-        
-        ffmpeg.stderr.on('data', (data) => {
-          const output = data.toString()
-          errorOutput += output
-          // Log les erreurs critiques immédiatement
-          if (output.includes('Error') || output.includes('error') || output.includes('Invalid')) {
-            console.error('⚠️ FFmpeg stderr:', output.trim())
-          }
-          // Log aussi les warnings sur les streams manquants
-          if (output.includes('Stream map') || output.includes('does not exist')) {
-            // Ignorer les warnings sur les sous-titres manquants (c'est normal si le fichier n'en a pas)
-            if (!output.includes('subtitle') && !output.includes('0:s')) {
-              console.warn('⚠️ FFmpeg mapping:', output.trim())
-            }
-          }
-          // Log les informations sur les sous-titres mappés
-          if (output.includes('Stream #0') && output.includes('subtitle')) {
-            console.log('[AUDIO] FFmpeg sous-titre:', output.trim())
-          }
-        })
-        
-        ffmpeg.on('error', (error) => {
-          if (!hasResolved) {
-            hasResolved = true
-            clearTimeout(timeout)
-            console.error('❌ Erreur FFmpeg:', error)
-            reject(error)
-          }
-        })
-        
-        ffmpeg.on('close', (code) => {
-          if (!hasResolved) {
-            hasResolved = true
-            clearTimeout(timeout)
-            
-            if (code !== 0 && code !== null) {
-              console.error(`❌ FFmpeg terminé avec code ${code}`)
-              console.error('Commande:', ffmpegArgs.join(' '))
-              console.error('Erreur complète:', errorOutput)
-              
-              // Extraire un message d'erreur plus lisible
-              let errorMessage = `Erreur FFmpeg (code ${code})`
-              if (errorOutput.includes('Invalid') || errorOutput.includes('does not exist')) {
-                errorMessage = 'Piste audio non trouvée dans le fichier source.'
-              } else if (errorOutput.includes('Permission denied')) {
-                errorMessage = 'Erreur de permissions lors de l\'écriture du fichier temporaire.'
-              } else if (errorOutput.includes('No space left')) {
-                errorMessage = 'Espace disque insuffisant pour créer le fichier temporaire.'
-              } else if (errorOutput.length > 0) {
-                // Prendre les 200 premiers caractères de l'erreur
-                const shortError = errorOutput.substring(0, 200).replace(/\n/g, ' ').trim()
-                errorMessage = `Erreur FFmpeg: ${shortError}`
-              }
-              
-              reject(new Error(errorMessage))
-            } else {
-              // Vérifier que le fichier existe vraiment et a une taille raisonnable
-              stat(tempPath).then(async (stats) => {
-                const sizeMB = stats.size / 1024 / 1024
-                const sourceStats = await stat(filepath)
-                const minExpectedSize = sourceStats.size * 0.5
-                
-                if (stats.size < 1000) {
-                  // Fichier trop petit (probablement corrompu)
-                  console.error(`❌ Fichier temporaire trop petit: ${sizeMB.toFixed(1)} MB`)
-                  reject(new Error(`Fichier temporaire corrompu (${sizeMB.toFixed(1)} MB)`))
-                } else if (stats.size < minExpectedSize) {
-                  // Probablement corrompu (moins de 50% de la taille originale)
-                  console.error(`❌ Fichier temporaire suspect: ${sizeMB.toFixed(1)} MB (attendu: au moins ${(minExpectedSize / 1024 / 1024).toFixed(1)} MB)`)
-                  await fs.promises.unlink(tempPath).catch(() => {})
-                  reject(new Error(`Fichier temporaire corrompu (${sizeMB.toFixed(1)} MB)`))
-                } else {
-                  console.log(`[AUDIO] Remuxage terminé: ${tempFilename} (${sizeMB.toFixed(1)} MB)`)
-                  resolve()
-                }
-              }).catch((err) => {
-                console.error('❌ Fichier temporaire non créé:', err)
-                console.error('   Commande FFmpeg:', ffmpegArgs.join(' '))
-                reject(new Error(`Fichier temporaire non créé après remuxage: ${err.message}`))
-              })
-            }
-          }
-        })
-      })
+      if (ticket.kind === 'busy') {
+        console.warn(`[AUDIO] Copie refusée: ${registry.activeCount} copie(s) déjà en cours`)
+        return NextResponse.json(
+          { error: 'Trop de changements de langue en cours. Réessayez dans un instant.' },
+          { status: 503, headers: { 'Retry-After': '30' } }
+        )
+      }
+      if (ticket.kind === 'joined') {
+        console.log(`[AUDIO] Copie déjà en cours, attente: ${tempFilename}`)
+      }
+      await ticket.done
     }
+    copyLastUsed.set(tempFilename, Date.now())
+    
     
     // Servir le fichier temporaire avec support des range requests (comme /api/stream)
     const fileStats = await stat(tempPath)
@@ -411,7 +486,11 @@ export async function GET(request: NextRequest) {
     let status = 500
     let errorMessage = 'Erreur lors du remuxage de la vidéo.'
     
-    if (error?.message) {
+    if (error instanceof RemuxCancelledError) {
+      // The member asked for another track meanwhile; nobody reads this answer
+      status = 409
+      errorMessage = 'Changement de langue remplacé par un autre.'
+    } else if (error?.message) {
       const msg = error.message as string
       
       if (msg.includes('TIMEOUT')) {

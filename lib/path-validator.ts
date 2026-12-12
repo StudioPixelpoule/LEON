@@ -24,13 +24,13 @@ const ALLOWED_ROOTS = (() => {
   
   // Chemins par défaut pour LEON
   roots.push('/leon/media', '/leon/transcoded')
-  
-  // Chemins temporaires
-  roots.push('/tmp/leon-hls', '/tmp/leon-audio-remux')
-  
-  // macOS : Volume NAS Synology
-  roots.push('/Volumes')
-  
+
+  // No temporary folder and no /Volumes (SOUS-TITRES-SÛRS): every route that
+  // checks a path here receives the path of a film or an episode, which lies
+  // in the media folder. /tmp/leon-hls served the retired live conversion,
+  // /tmp/leon-audio-remux is written by /api/stream-audio under a name it
+  // builds itself, /Volumes was the NAS mounted on a Mac during development.
+
   return roots
 })()
 

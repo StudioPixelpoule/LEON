@@ -19,14 +19,15 @@ describe('validateMediaPath', () => {
     expect(result.valid).toBe(true)
   })
 
-  it('accepte un chemin temporaire /tmp/leon-hls', () => {
-    const result = validateMediaPath('/tmp/leon-hls/segment.ts')
-    expect(result.valid).toBe(true)
-  })
-
-  it('accepte un chemin temporaire /tmp/leon-audio-remux', () => {
-    const result = validateMediaPath('/tmp/leon-audio-remux/remuxed.mp4')
-    expect(result.valid).toBe(true)
+  // Retired roots (SOUS-TITRES-SÛRS): no route receives such a path
+  it.each([
+    '/tmp/leon-hls/segment.ts',
+    '/tmp/leon-audio-remux/remuxed.mp4',
+    '/Volumes/NAS/films/film.mkv',
+  ])('refuse %s (racine retirée)', (target) => {
+    const result = validateMediaPath(target)
+    expect(result.valid).toBe(false)
+    expect(result.error).toContain('non autorisé')
   })
 
   // Path traversal
