@@ -22,7 +22,6 @@ export const TRANSCODE_QUEUE_URL = '/api/admin/transcode-queue'
 export interface ActionAnswer {
   success?: boolean
   message?: string
-  count?: number
   cleaned?: string[]
   error?: string
 }

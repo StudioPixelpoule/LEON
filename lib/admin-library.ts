@@ -18,6 +18,7 @@
  */
 
 import { countLabel, formatCount } from '@/lib/admin-overview-text'
+import type { CatchUpResult, CatchUpStep } from '@/lib/catch-up/catch-up'
 import type { CatalogReading } from '@/lib/admin-overview'
 
 const FRENCH = 'fr-FR'
@@ -314,32 +315,42 @@ export function sourceFilesLabel(preview: DeletePreviewReading): string {
   return `Supprimer aussi ${files} du NAS (irréversible)`
 }
 
-// ─── Scan ───────────────────────────────────────────────────────────────────
+// ─── Catch-up ("Rechercher les fichiers oubliés") ───────────────────────────
 
-export interface ScanOutcome {
-  /** null when that scan failed */
-  films: { added: number } | null
-  series: { addedSeries: number; addedEpisodes: number } | null
+export const CATCH_UP_LABEL = 'Rechercher les fichiers oubliés'
+export const CATCH_UP_HINT = 'Ajoute les films et épisodes oubliés et les met en conversion. Ne retire jamais rien.'
+
+const STEP_WORDS: Record<CatchUpStep, string> = {
+  import: 'ajout des fichiers oubliés',
+  posters: 'recherche des affiches',
+  series: 'complément des séries',
+  conversion: 'mise en conversion',
 }
 
-/** "Scan terminé : 2 nouveaux films, 1 nouvelle série, 5 nouveaux épisodes." */
-export function scanSentence(outcome: ScanOutcome): string {
-  const { films, series } = outcome
-  if (!films && !series) return 'Le scan a échoué.'
-  const found: string[] = []
-  if (films && films.added > 0) found.push(countLabel(films.added, 'nouveau film', 'nouveaux films'))
-  if (series && series.addedSeries > 0) found.push(countLabel(series.addedSeries, 'nouvelle série', 'nouvelles séries'))
-  if (series && series.addedEpisodes > 0) found.push(countLabel(series.addedEpisodes, 'nouvel épisode', 'nouveaux épisodes'))
-  const result = found.length > 0 ? `Scan terminé : ${found.join(', ')}.` : 'Scan terminé : rien de nouveau.'
-  if (!films) return `${result} Le scan des films a échoué.`
-  if (!series) return `${result} Le scan des séries a échoué.`
-  return result
+/** "Recherche en cours : recherche des affiches…" */
+export function catchUpProgressSentence(step: CatchUpStep | null): string {
+  return step ? `Recherche en cours : ${STEP_WORDS[step]}…` : 'Recherche en cours…'
 }
 
-/** "Scan en cours, séries : 12 sur 42." */
-export function scanProgressSentence(progress: { processedSeries: number; totalSeries: number } | null): string {
-  if (!progress || progress.totalSeries <= 0) return 'Scan en cours…'
-  return `Scan en cours, séries : ${formatCount(progress.processedSeries)} sur ${formatCount(progress.totalSeries)}.`
+function addedLabel(count: number | null, singular: string, pluralForm: string): string {
+  return count === null ? `${pluralForm} : nombre inconnu` : countLabel(count, singular, pluralForm)
+}
+
+/**
+ * "Recherche terminée : 2 films ajoutés, 5 épisodes ajoutés, 1 affiche
+ * trouvée, 7 fichiers mis en conversion." and the steps that failed.
+ */
+export function catchUpSentence(figures: CatchUpResult): string {
+  const parts = [
+    addedLabel(figures.addedFilms, 'film ajouté', 'films ajoutés'),
+    addedLabel(figures.addedEpisodes, 'épisode ajouté', 'épisodes ajoutés'),
+    countLabel(figures.postersFound, 'affiche trouvée', 'affiches trouvées'),
+    countLabel(figures.queued, 'fichier mis en conversion', 'fichiers mis en conversion'),
+  ]
+  const sentence = `Recherche terminée : ${parts.join(', ')}.`
+  if (figures.failedSteps.length === 0) return sentence
+  const failed = joinList(figures.failedSteps.map(step => STEP_WORDS[step]))
+  return `${sentence} ${figures.failedSteps.length === 1 ? 'Étape en échec' : 'Étapes en échec'} : ${failed}.`
 }
 
 // ─── Films whose file disappeared ("Rarement utile", ADMIN-4C) ──────────────

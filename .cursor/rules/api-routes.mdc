@@ -12,7 +12,7 @@ LEON dispose de **63 endpoints API** répartis en 8 domaines.
 | Domaine | Routes | Description |
 |---------|--------|-------------|
 | `/api/hls/*` | 4 | Streaming HLS principal |
-| `/api/scan*` | 2 | Indexation médias |
+| `/api/admin/catch-up` | 1 | Rattrapage des fichiers oubliés (n'en retire aucun) |
 | `/api/transcode*` | 2 | Gestion transcodage |
 | `/api/media/*` | 6 | CRUD médias |
 | `/api/series/*` | 2 | CRUD séries |

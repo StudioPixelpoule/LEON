@@ -7,7 +7,7 @@
  * dashboard (OverviewView), on the tokens of the admin shell.
  *
  * State: GET /api/transcode?quick=true (useTranscodeScreen). Actions: the
- * existing routes, POST /api/transcode (start, pause, resume, stop, scan,
+ * existing routes, POST /api/transcode (start, pause, resume, stop,
  * cleanup-incomplete, start-watcher, stop-watcher) and POST
  * /api/admin/transcode-queue (move-to-top, remove, retry-failed,
  * dismiss-failed).
@@ -20,7 +20,6 @@ import {
   TRANSCODE_URL,
   postAction,
   useTranscodeScreen,
-  type ActionAnswer,
 } from '@/components/admin/hooks/useTranscodeScreen'
 import {
   QUEUE_PREVIEW_SIZE,
@@ -30,7 +29,6 @@ import {
   isLongReason,
   queuePreview,
   recentDetail,
-  scanMessage,
   shortReason,
   transcodeHeadline,
   transcodeSummary,
@@ -395,17 +393,6 @@ export function TranscodeScreen({ onQueueSizeChange }: TranscodeScreenProps) {
       {/* Rarely useful */}
       <section className={styles.rarely} aria-labelledby="transcode-rarely">
         <h2 id="transcode-rarely" className={styles.rarelyLabel}>Rarement utile</h2>
-        <button
-          type="button"
-          className={styles.textButton}
-          disabled={busy.has('scan')}
-          onClick={() => run('scan', async () => {
-            const answer: ActionAnswer = await postAction(TRANSCODE_URL, { action: 'scan' })
-            return { type: 'success', title: 'Recherche terminée', message: scanMessage(answer.count ?? 0) }
-          }, 'La recherche de nouveaux fichiers a échoué')}
-        >
-          {busy.has('scan') ? 'Recherche en cours…' : 'Rechercher de nouveaux fichiers'}
-        </button>
         <button
           ref={cleanupRef}
           type="button"

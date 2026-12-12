@@ -18,7 +18,6 @@ import {
   queuePreview,
   recentDetail,
   refreshDelay,
-  scanMessage,
   shortReason,
   toTranscodeScreen,
   transcodeHeadline,
@@ -292,10 +291,7 @@ describe('refresh and messages', () => {
     expect(refreshDelay(null)).toBe(REFRESH_IDLE_MS)
   })
 
-  it('scan and cleanup results', () => {
-    expect(scanMessage(0)).toBe('Aucun nouveau film à convertir')
-    expect(scanMessage(1)).toBe('1 film ajouté à la file')
-    expect(scanMessage(3)).toBe('3 films ajoutés à la file')
+  it('cleanup results', () => {
     expect(cleanupMessage(0)).toBe('Aucune conversion incomplète')
     expect(cleanupMessage(2)).toBe('2 conversions incomplètes supprimées')
   })

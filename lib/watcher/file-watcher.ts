@@ -179,14 +179,12 @@ export class FileWatcher {
   }
 
   /**
-   * Forcer un re-scan complet
+   * Admin catch-up (lib/catch-up): import a file the catalogue lacks by the
+   * path of a newly detected file (TMDB record, conversion queue).
+   * Returns true when the file went to the conversion queue.
    */
-  async rescan(): Promise<number> {
-    const previousCount = this.knownFiles.size
-    await this.initialScan()
-    const newCount = this.knownFiles.size - previousCount
-
-    return newCount
+  async importForgottenFile(filepath: string): Promise<boolean> {
+    return this.processNewFile(filepath)
   }
 
   // ─── State Management ────────────────────────────────────────────────────────
@@ -229,10 +227,11 @@ export class FileWatcher {
   /**
    * Traiter un nouveau fichier détecté.
    * Garantit que le fichier est TOUJOURS ajouté à knownFiles, même en cas d'erreur.
+   * Returns true when the file went to the conversion queue.
    */
   private static readonly MAX_WRITE_RETRIES = 10
 
-  private async processNewFile(filepath: string, retryCount = 0): Promise<void> {
+  private async processNewFile(filepath: string, retryCount = 0): Promise<boolean> {
     const filename = path.basename(filepath)
 
     try {
@@ -240,13 +239,13 @@ export class FileWatcher {
       const stats = await stat(filepath).catch(() => null)
       if (!stats) {
         this.knownFiles.add(filepath)
-        return
+        return false
       }
 
       // Ignorer les fichiers trop petits (probablement incomplets)
       if (stats.size < MIN_FILE_SIZE) {
         this.knownFiles.add(filepath)
-        return
+        return false
       }
 
       // Attendre un peu et vérifier que la taille n'a pas changé (copie en cours)
@@ -254,18 +253,18 @@ export class FileWatcher {
       const stats2 = await stat(filepath).catch(() => null)
       if (!stats2) {
         this.knownFiles.add(filepath)
-        return
+        return false
       }
 
       if (stats2.size !== stats.size) {
         if (retryCount >= FileWatcher.MAX_WRITE_RETRIES) {
           console.warn(`[WATCHER] Fichier instable après ${FileWatcher.MAX_WRITE_RETRIES} tentatives, abandon: ${filename}`)
           this.knownFiles.add(filepath)
-          return
+          return false
         }
         console.log(`[WATCHER] Fichier en cours d'écriture: ${filename} (retry ${retryCount + 1}/${FileWatcher.MAX_WRITE_RETRIES})`)
         this.handleFileEvent('change', filepath, retryCount + 1)
-        return
+        return false
       }
 
       // Marquer comme connu AVANT le traitement (évite les boucles infinies)
@@ -299,6 +298,7 @@ export class FileWatcher {
             console.log(`[WATCHER] Démarrage automatique du transcodage`)
             transcodingService.start()
           }
+          return true
         } else {
           // addToQueue retourne null = déjà transcodé sur disque
           console.log(`[WATCHER] Fichier déjà transcodé, mise à jour BDD: ${filename}`)
@@ -307,10 +307,12 @@ export class FileWatcher {
       } catch (transcodeError) {
         console.error(`[WATCHER] Erreur ajout queue transcodage ${filename}:`, transcodeError instanceof Error ? transcodeError.message : transcodeError)
       }
+      return false
     } catch (error) {
       // Marquer comme connu même en cas d'erreur pour éviter les boucles
       this.knownFiles.add(filepath)
       console.error(`[WATCHER] Erreur traitement ${filename}:`, error instanceof Error ? error.message : error)
+      return false
     }
   }
 

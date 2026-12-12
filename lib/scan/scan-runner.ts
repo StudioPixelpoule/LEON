@@ -1,5 +1,5 @@
 /**
- * Starting a series scan, shared by the admin route (/api/scan-series) and
+ * Starting a series scan, shared by the admin catch-up (lib/catch-up) and
  * by server-side triggers (file watcher enrichment).
  *
  * The scan state is a process-wide singleton: the "already running" check and

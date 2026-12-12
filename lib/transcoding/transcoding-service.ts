@@ -43,12 +43,7 @@ import { createDiskUsageTracker } from './disk-usage'
 import {
   addToQueue as addToQueueService,
   cancelJob as cancelJobService,
-  removeDuplicates as removeDuplicatesService,
-  moveJobUp as moveJobUpService,
-  moveJobDown as moveJobDownService,
   moveJobToTop as moveJobToTopService,
-  reorderQueue as reorderQueueService,
-  removeJobs as removeJobsService,
   type QueueContext
 } from './queue-manager'
 
@@ -66,7 +61,7 @@ interface TranscodeRun {
 class TranscodingService {
   private queue: TranscodeJob[] = []
   private completedJobs: TranscodeJob[] = []
-  // Definitive failures, see failed-jobs.ts. Never read when a file is queued.
+  // Definitive failures, see failed-jobs.ts. Read when a file is queued only by the admin catch-up.
   private failedJobs: FailedJob[] = []
   private activeJobs: Map<string, TranscodeJob> = new Map()
   private activeProcesses: Map<string, ReturnType<typeof spawn>> = new Map()
@@ -74,7 +69,7 @@ class TranscodingService {
   private isPaused: boolean = false
   private autoSaveInterval: NodeJS.Timeout | null = null
   private syncInterval: NodeJS.Timeout | null = null
-  private autoStartEnabled: boolean = true
+  private readonly autoStartEnabled: boolean = true
   private initialized: boolean = false
 
   // Transcoded directory size: single-flight, low priority, see disk-usage.ts
@@ -277,18 +272,27 @@ class TranscodingService {
 
   // ─── Scan et queue ──────────────────────────────────────────────────────
 
-  async scanAndQueue(): Promise<number> {
+  /**
+   * Queue every media file on disk that has no finished conversion and is
+   * neither queued nor converting. `skip` leaves out more files: the admin
+   * catch-up (lib/catch-up) leaves out the failures and the files outside the
+   * catalogue. Returns how many files were queued.
+   */
+  async scanAndQueue(skip: (filepath: string) => boolean = () => false): Promise<number> {
     console.log('[TRANSCODE] Scan des films (priorité: alternance films/séries)...')
 
     const files = await scanMediaDirectory()
     let addedCount = 0
     const maxPriority = Date.now()
+    const converting = Array.from(this.activeJobs.values())
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i]
+      if (skip(file.filepath)) continue
       // Finished under any Unicode form of its name: not queued again
       if (await findCompletedTranscodedDir(file.filepath)) continue
       if (this.queue.some(j => j.filepath === file.filepath)) continue
+      if (converting.some(j => j.filepath === file.filepath)) continue
 
       // A new transcode always writes where getOutputDir says
       const outputDir = getOutputDir(file.filepath)
@@ -569,28 +573,8 @@ class TranscodingService {
     return cancelJobService(this.queueContext, jobId, this.activeProcesses)
   }
 
-  async removeDuplicates(): Promise<number> {
-    return removeDuplicatesService(this.queueContext)
-  }
-
-  async moveJobUp(jobId: string): Promise<boolean> {
-    return moveJobUpService(this.queueContext, jobId)
-  }
-
-  async moveJobDown(jobId: string): Promise<boolean> {
-    return moveJobDownService(this.queueContext, jobId)
-  }
-
   async moveJobToTop(jobId: string): Promise<boolean> {
     return moveJobToTopService(this.queueContext, jobId)
-  }
-
-  async reorderQueue(jobIds: string[]): Promise<boolean> {
-    return reorderQueueService(this.queueContext, jobIds)
-  }
-
-  async removeJobs(jobIds: string[]): Promise<number> {
-    return removeJobsService(this.queueContext, jobIds)
   }
 
   /**
@@ -725,11 +709,6 @@ class TranscodingService {
       console.error(`[TRANSCODE] Erreur suppression ${outputDir}:`, error)
       return false
     }
-  }
-
-  setAutoStart(enabled: boolean): void {
-    this.autoStartEnabled = enabled
-    console.log(`[TRANSCODE] Auto-start: ${enabled ? 'activé' : 'désactivé'}`)
   }
 }
 

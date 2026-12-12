@@ -76,6 +76,8 @@ async function expectTranscodeScreen(page: Page) {
   await expect(main(page).getByRole('region', { name: 'Conversion en cours' })).toBeVisible()
   await expect(main(page).getByRole('region', { name: "File d'attente" })).toBeVisible()
   await expect(main(page).getByRole('region', { name: 'Rarement utile' })).toBeVisible()
+  // The search for new files moved to the Médiathèque (« Rechercher les fichiers oubliés »)
+  await expect(main(page).getByRole('button', { name: 'Rechercher de nouveaux fichiers' })).toHaveCount(0)
 }
 
 test.describe('Transcodage', () => {

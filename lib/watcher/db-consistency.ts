@@ -95,6 +95,76 @@ export async function cleanupDuplicateSeries(): Promise<void> {
   }
 }
 
+/** A film of the catalogue, as the consistency check reads it */
+export interface CatalogueMovie {
+  title: string | null
+  pcloud_fileid: string | null
+}
+
+/** An episode of the catalogue, as the consistency check reads it */
+export interface CatalogueEpisode {
+  filepath: string | null
+  season_number: number | null
+  episode_number: number | null
+  series: { title?: string | null } | Array<{ title?: string | null }> | null
+}
+
+/** What the catalogue holds, to tell whether a file on disk is in it */
+export interface CatalogueIndex {
+  movieFilepaths: Set<string>
+  movieTitles: Set<string>
+  episodeFilepaths: Set<string>
+  episodeKeys: Set<string>
+}
+
+/**
+ * Index of the catalogue. `pathForms` gives the forms under which a stored
+ * path is recorded: the path alone by default; the admin catch-up adds its
+ * other Unicode forms (lib/unicode-forms.ts).
+ */
+export function catalogueIndex(
+  movies: CatalogueMovie[],
+  episodes: CatalogueEpisode[],
+  pathForms: (filepath: string) => string[] = (filepath) => [filepath]
+): CatalogueIndex {
+  const formsOf = (filepath: string | null) => (filepath ? pathForms(filepath) : [])
+  return {
+    movieFilepaths: new Set(movies.flatMap(m => formsOf(m.pcloud_fileid))),
+    movieTitles: new Set(movies.map(m => m.title?.toLowerCase()).filter((title): title is string => Boolean(title))),
+    episodeFilepaths: new Set(episodes.flatMap(e => formsOf(e.filepath))),
+    episodeKeys: new Set(episodes.map(e => {
+      const series = Array.isArray(e.series) ? e.series[0] : e.series
+      const seriesTitle = series?.title?.toLowerCase() || ''
+      return `${seriesTitle}|s${e.season_number}e${e.episode_number}`
+    })),
+  }
+}
+
+/**
+ * Files on disk that are not in the catalogue, neither by their path nor by
+ * their title (film) or series and number (episode). Episodes first, then
+ * films, each in the order received.
+ */
+export function filesMissingFromCatalogue(files: Iterable<string>, index: CatalogueIndex): string[] {
+  const missingSeries: string[] = []
+  const missingMovies: string[] = []
+
+  for (const filepath of files) {
+    if (filepath.startsWith(SERIES_DIR)) {
+      if (index.episodeFilepaths.has(filepath)) continue
+      const info = extractEpisodeInfo(filepath)
+      if (info && index.episodeKeys.has(`${info.seriesName}|s${info.season}e${info.episode}`)) continue
+      missingSeries.push(filepath)
+    } else if (filepath.startsWith(MEDIA_DIR)) {
+      if (index.movieFilepaths.has(filepath)) continue
+      if (index.movieTitles.has(extractMovieTitle(path.basename(filepath)))) continue
+      missingMovies.push(filepath)
+    }
+  }
+
+  return [...missingSeries, ...missingMovies]
+}
+
 /**
  * Vérifier si des fichiers connus manquent en base de données
  * et les ajouter automatiquement (version optimisée).
@@ -106,7 +176,7 @@ export async function cleanupDuplicateSeries(): Promise<void> {
  */
 export async function checkMissingInDatabase(
   knownFiles: Set<string>,
-  processNewFile: (filepath: string) => Promise<void>,
+  processNewFile: (filepath: string) => Promise<unknown>,
   saveState: () => Promise<void>,
   scheduleEnrichmentScan: () => void
 ): Promise<void> {
@@ -118,65 +188,23 @@ export async function checkMissingInDatabase(
       .from('media')
       .select('title, pcloud_fileid')
 
-    // Créer des sets pour recherche rapide (par filepath ET par titre normalisé)
-    const movieFilepaths = new Set((movies || []).map(m => m.pcloud_fileid).filter(Boolean))
-    const movieTitles = new Set((movies || []).map(m => m.title?.toLowerCase()).filter(Boolean))
-
     // Récupérer tous les épisodes avec série, saison, numéro
     const { data: episodes } = await supabase
       .from('episodes')
       .select('filepath, series_id, season_number, episode_number, series:series_id(title)')
 
-    // Créer un set d'épisodes par clé unique (série+saison+episode)
-    const episodeFilepaths = new Set((episodes || []).map(e => e.filepath).filter(Boolean))
-    const episodeKeys = new Set((episodes || []).map(e => {
-      const seriesTitle = (e.series as { title?: string })?.title?.toLowerCase() || ''
-      return `${seriesTitle}|s${e.season_number}e${e.episode_number}`
-    }))
+    // Trouver les VRAIS fichiers manquants (ni par filepath, ni par titre/clé), séries d'abord
+    const index = catalogueIndex(movies || [], (episodes || []) as CatalogueEpisode[])
+    const sortedMissing = filesMissingFromCatalogue(knownFiles, index)
 
-    // Trouver les VRAIS fichiers manquants (ni par filepath, ni par titre/clé)
-    const missingFiles: string[] = []
-
-    for (const filepath of knownFiles) {
-      const filename = path.basename(filepath)
-
-      if (filepath.startsWith(SERIES_DIR)) {
-        // C'est un épisode
-        if (episodeFilepaths.has(filepath)) continue
-
-        // Vérifier par clé série+saison+episode
-        const info = extractEpisodeInfo(filepath)
-        if (info) {
-          const key = `${info.seriesName}|s${info.season}e${info.episode}`
-          if (episodeKeys.has(key)) continue
-        }
-
-        missingFiles.push(filepath)
-
-      } else if (filepath.startsWith(MEDIA_DIR)) {
-        // C'est un film
-        if (movieFilepaths.has(filepath)) continue
-
-        // Vérifier par titre normalisé
-        const title = extractMovieTitle(filename)
-        if (movieTitles.has(title)) continue
-
-        missingFiles.push(filepath)
-      }
-    }
-
-    if (missingFiles.length === 0) {
+    if (sortedMissing.length === 0) {
       return
     }
 
-    // Séparer séries et films pour affichage
-    const missingSeries = missingFiles.filter(f => f.startsWith(SERIES_DIR))
-    const missingMovies = missingFiles.filter(f => f.startsWith(MEDIA_DIR))
+    const missingSeriesCount = sortedMissing.filter(f => f.startsWith(SERIES_DIR)).length
+    const missingMoviesCount = sortedMissing.length - missingSeriesCount
 
-    // Traiter les fichiers manquants (séries d'abord, puis films)
-    const sortedMissing = [...missingSeries, ...missingMovies]
-
-    console.log(`[WATCHER] Cohérence: ${missingFiles.length} fichier(s) manquant(s) en BDD (${missingMovies.length} films, ${missingSeries.length} épisodes)`)
+    console.log(`[WATCHER] Cohérence: ${sortedMissing.length} fichier(s) manquant(s) en BDD (${missingMoviesCount} films, ${missingSeriesCount} épisodes)`)
 
     let processed = 0
     for (const filepath of sortedMissing) {
@@ -197,7 +225,7 @@ export async function checkMissingInDatabase(
 
     await saveState()
 
-    console.log(`[WATCHER] Cohérence terminée: ${processed}/${missingFiles.length} fichiers traités`)
+    console.log(`[WATCHER] Cohérence terminée: ${processed}/${sortedMissing.length} fichiers traités`)
 
     if (processed > 0) {
       scheduleEnrichmentScan()

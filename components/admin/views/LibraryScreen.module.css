@@ -51,7 +51,24 @@
 .topActions {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: 8px;
+}
+
+/* "Rechercher les fichiers oubliés" and its line of explanation below */
+.catchUp {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 280px;
+}
+
+.catchUpHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--admin-grey);
 }
 
 .button {

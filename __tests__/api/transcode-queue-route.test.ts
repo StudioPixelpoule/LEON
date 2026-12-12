@@ -1,6 +1,6 @@
 /**
  * /api/admin/transcode-queue (ADMIN-3A): dismissing and retrying failures, the reason
- * of a pause in the state, and "start" / "resume" answering at once. The
+ * of a pause in the state, and the actions no screen sends refused. The
  * service is simulated: its own behaviour is covered by
  * transcoding-manual-pause.test.ts.
  */
@@ -38,8 +38,6 @@ vi.mock('@/lib/transcoding-service', () => ({
       return { found: true, job: { id: 'new-job' } }
     },
     getFailedJobs: () => state.failed.map(id => ({ id })),
-    start: async () => { state.calls.push('start') },
-    resume: async () => { state.calls.push('resume') },
     getQueue: () => [],
     getStats: async () => ({
       isRunning: true,
@@ -130,16 +128,18 @@ describe('POST /api/admin/transcode-queue', () => {
   })
 
   it('gives the reason of the pause in the state', async () => {
-    const { json } = await call({ action: 'start' })
-    expect(state.calls).toEqual(['start'])
+    const { json } = await call({ action: 'dismiss-failed', jobId: 'f1' })
     expect(json.stats.isPaused).toBe(true)
     expect(json.stats.pauseReason).toBe('manual')
   })
 
-  it('answers "resume" once the service has taken the order', async () => {
-    const { status, json } = await call({ action: 'resume' })
-    expect(status).toBe(200)
-    expect(state.calls).toEqual(['resume'])
-    expect(json.success).toBe(true)
+  it('refuses the actions no screen sends, without touching the queue', async () => {
+    for (const action of ['start', 'pause', 'resume', 'stop', 'move-up', 'move-down', 'reorder', 'remove-duplicates']) {
+      const { status } = await call({ action, jobId: 'f1', jobIds: ['f1'] })
+      expect(status).toBe(400)
+    }
+    expect((await call({ action: 'remove', jobIds: ['f1'] })).status).toBe(400)
+    expect(state.calls).toEqual([])
+    expect(state.dismissCalls).toEqual([])
   })
 })

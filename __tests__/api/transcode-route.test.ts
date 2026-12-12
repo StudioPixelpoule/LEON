@@ -1,7 +1,8 @@
 /**
  * GET /api/transcode (ADMIN-6D): each finished conversion carries its
  * catalogue title, read-only; the answer is otherwise unchanged, and the
- * file names stay when the database cannot be read.
+ * file names stay when the database cannot be read. POST refuses the
+ * actions no screen sends.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -76,5 +77,20 @@ describe('GET /api/transcode, finished conversions', () => {
     const { status, json } = await read()
     expect(status).toBe(200)
     expect(json.completed.map((job: { title?: string }) => job.title)).toEqual([undefined, undefined])
+  })
+})
+
+describe('POST /api/transcode, actions no screen sends', () => {
+  it('refuses them with a 400', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const { POST } = await import('@/app/api/transcode/route')
+    for (const action of ['scan', 'add', 'rescan-watcher', 'set-autostart', 'save-state', 'sync-transcoded']) {
+      const response = await POST(new NextRequest('http://localhost/api/transcode', {
+        method: 'POST',
+        body: JSON.stringify({ action, filepath: '/leon/media/films/Dune.mkv' }),
+        headers: { 'content-type': 'application/json' },
+      }))
+      expect(response.status).toBe(400)
+    }
   })
 })

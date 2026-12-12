@@ -194,6 +194,8 @@ describe('confirmations inside the page', () => {
     const { addToast } = renderScreen()
 
     const rarely = await screen.findByRole('region', { name: 'Rarement utile' })
+    // The search for new files moved to the Médiathèque ("Rechercher les fichiers oubliés")
+    expect(within(rarely).queryByRole('button', { name: /Rechercher de nouveaux fichiers/ })).toBeNull()
     fireEvent.click(within(rarely).getByRole('button', { name: 'Nettoyer les conversions incomplètes' }))
     expect(posts()).toHaveLength(0)
     const question = within(rarely).getByRole('group', { name: /Supprimer les conversions restées inachevées/ })

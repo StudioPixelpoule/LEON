@@ -60,11 +60,11 @@ test.describe('Acces admin - administrateur', () => {
     // The statistics screen was removed from the menu
     await expect(menu.getByText('Statistiques', { exact: false })).toHaveCount(0)
 
-    // Mediatheque opens its screen directly (no sub-tabs since ADMIN-4C), scan included
+    // Mediatheque opens its screen directly (no sub-tabs since ADMIN-4C), catch-up included
     await menu.getByRole('link', { name: 'Médiathèque', exact: true }).click()
     await expect(page).toHaveURL(/\/admin\?vue=mediatheque$/)
     await expect(page.getByRole('navigation', { name: 'Sections de Médiathèque' })).toHaveCount(0)
-    await expect(page.getByRole('main').getByRole('button', { name: 'Scanner les dossiers' })).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByRole('main').getByRole('button', { name: 'Rechercher les fichiers oubliés' })).toBeVisible({ timeout: 10_000 })
     await expect(page.getByRole('main').getByRole('region', { name: 'Liste des films' })).toBeVisible({ timeout: 10_000 })
   })
 

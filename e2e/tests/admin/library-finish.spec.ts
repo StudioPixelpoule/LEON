@@ -23,8 +23,7 @@ const WRITE_PATHS = [
   '/api/admin/credits-settings',
   '/api/admin/update-media-info',
   '/api/admin/delete-media',
-  '/api/scan',
-  '/api/scan-series',
+  '/api/admin/catch-up',
   '/api/import',
   '/api/media-requests',
 ]

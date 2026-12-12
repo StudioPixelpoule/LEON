@@ -1,16 +1,20 @@
 /**
  * Admin Médiathèque list (ADMIN-4A): conversion state shown, plurals,
- * slices, deletion wording, scan wording, search by person and the database
+ * slices, deletion wording, catch-up wording, search by person and the database
  * filter. Pure functions: no database, no clock.
  */
 
 import { describe, it, expect } from 'vitest'
 import {
+  CATCH_UP_HINT,
+  CATCH_UP_LABEL,
   LIBRARY_MAX_PAGE_SIZE,
   LIBRARY_PAGE_SIZE,
   PEOPLE_MATCH_LIMIT,
   appendRows,
   catalogSentence,
+  catchUpProgressSentence,
+  catchUpSentence,
   deleteConsequences,
   deleteQuestion,
   directorName,
@@ -22,8 +26,6 @@ import {
   movieConversion,
   normalizeName,
   parseSlice,
-  scanProgressSentence,
-  scanSentence,
   searchFilter,
   seriesConversion,
   shownSentence,
@@ -202,28 +204,34 @@ describe('deletion', () => {
   })
 })
 
-describe('scan', () => {
-  it('sums up what was found', () => {
-    expect(scanSentence({ films: { added: 2 }, series: { addedSeries: 1, addedEpisodes: 5 } }))
-      .toBe('Scan terminé : 2 nouveaux films, 1 nouvelle série, 5 nouveaux épisodes.')
-    expect(scanSentence({ films: { added: 1 }, series: { addedSeries: 0, addedEpisodes: 1 } }))
-      .toBe('Scan terminé : 1 nouveau film, 1 nouvel épisode.')
-    expect(scanSentence({ films: { added: 0 }, series: { addedSeries: 0, addedEpisodes: 0 } }))
-      .toBe('Scan terminé : rien de nouveau.')
+describe('catch-up', () => {
+  const figures = { addedFilms: 2, addedEpisodes: 5, postersFound: 1, queued: 7, failedSteps: [] }
+
+  it('names the button and says it never removes anything', () => {
+    expect(CATCH_UP_LABEL).toBe('Rechercher les fichiers oubliés')
+    expect(CATCH_UP_HINT).toBe('Ajoute les films et épisodes oubliés et les met en conversion. Ne retire jamais rien.')
   })
 
-  it('says which scan failed', () => {
-    expect(scanSentence({ films: null, series: { addedSeries: 0, addedEpisodes: 3 } }))
-      .toBe('Scan terminé : 3 nouveaux épisodes. Le scan des films a échoué.')
-    expect(scanSentence({ films: { added: 0 }, series: null }))
-      .toBe('Scan terminé : rien de nouveau. Le scan des séries a échoué.')
-    expect(scanSentence({ films: null, series: null })).toBe('Le scan a échoué.')
+  it('gives the figures, with their plurals', () => {
+    expect(catchUpSentence(figures))
+      .toBe('Recherche terminée : 2 films ajoutés, 5 épisodes ajoutés, 1 affiche trouvée, 7 fichiers mis en conversion.')
+    expect(catchUpSentence({ addedFilms: 0, addedEpisodes: 1, postersFound: 0, queued: 1, failedSteps: [] }))
+      .toBe('Recherche terminée : 0 film ajouté, 1 épisode ajouté, 0 affiche trouvée, 1 fichier mis en conversion.')
   })
 
-  it('follows the series scan', () => {
-    expect(scanProgressSentence(null)).toBe('Scan en cours…')
-    expect(scanProgressSentence({ processedSeries: 0, totalSeries: 0 })).toBe('Scan en cours…')
-    expect(scanProgressSentence({ processedSeries: 12, totalSeries: 42 })).toBe('Scan en cours, séries : 12 sur 42.')
+  it('says when the additions could not be counted, and which steps failed', () => {
+    expect(catchUpSentence({ ...figures, addedFilms: null, addedEpisodes: null, failedSteps: ['posters'] }))
+      .toBe('Recherche terminée : films ajoutés : nombre inconnu, épisodes ajoutés : nombre inconnu, 1 affiche trouvée, ' +
+        '7 fichiers mis en conversion. Étape en échec : recherche des affiches.')
+    expect(catchUpSentence({ ...figures, failedSteps: ['import', 'series'] }))
+      .toBe('Recherche terminée : 2 films ajoutés, 5 épisodes ajoutés, 1 affiche trouvée, 7 fichiers mis en conversion. ' +
+        'Étapes en échec : ajout des fichiers oubliés et complément des séries.')
+  })
+
+  it('follows the steps', () => {
+    expect(catchUpProgressSentence(null)).toBe('Recherche en cours…')
+    expect(catchUpProgressSentence('import')).toBe('Recherche en cours : ajout des fichiers oubliés…')
+    expect(catchUpProgressSentence('conversion')).toBe('Recherche en cours : mise en conversion…')
   })
 })
 
