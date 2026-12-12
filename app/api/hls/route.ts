@@ -8,14 +8,11 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
-import { requireAdmin, requireAuth, authErrorResponse } from '@/lib/api-auth'
+import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 import { getPlaybackActivityTracker } from '@/lib/playback-activity'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
-import { rm } from 'fs/promises'
-import { existsSync } from 'fs'
-import path from 'path'
 import { validateMediaPath } from '@/lib/path-validator'
 import {
   getPreTranscodedDir,
@@ -93,36 +90,4 @@ export async function GET(request: NextRequest) {
     return servePreTranscodedVariant(filepath, preTranscodedDir, variant, timestamp)
   }
   return servePreTranscodedPlaylist(filepath, preTranscodedDir, timestamp)
-}
-
-// Nettoyer les anciens fichiers HLS temporaires
-export async function DELETE(request: NextRequest) {
-  // Admins only
-  const authResult = await requireAdmin(request)
-  if (!authResult.user) {
-    return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
-  }
-
-  const searchParams = request.nextUrl.searchParams
-  const filepath = searchParams.get('path')
-
-  if (!filepath) {
-    return NextResponse.json({ error: 'Chemin manquant' }, { status: 400 })
-  }
-
-  // Nettoyage des fichiers temporaires (legacy, conservé pour compatibilité)
-  const HLS_TEMP_DIR = '/tmp/leon-hls'
-  const crypto = await import('crypto')
-  const fileHash = crypto.createHash('md5').update(filepath).digest('hex')
-  const sessionDir = path.join(HLS_TEMP_DIR, fileHash)
-
-  try {
-    if (existsSync(sessionDir)) {
-      await rm(sessionDir, { recursive: true, force: true })
-    }
-    return NextResponse.json({ success: true })
-  } catch (error) {
-    console.error('Erreur nettoyage HLS:', error)
-    return NextResponse.json({ error: 'Erreur nettoyage' }, { status: 500 })
-  }
 }

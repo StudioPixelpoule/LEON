@@ -97,8 +97,10 @@ vi.mock('@/lib/api-auth', () => ({
 
 import { mkdirSync, writeFileSync, rmSync, unlinkSync, renameSync } from 'fs'
 import path from 'path'
-import { GET } from '@/app/api/hls/route'
+import * as hlsRoute from '@/app/api/hls/route'
 import { resetPreTranscodedCaches } from '@/lib/hls/pre-transcoded'
+
+const { GET } = hlsRoute
 
 const MOVIE_PATH = path.join(env.mediaDir, 'films', 'Big Movie (2020).mkv')
 const MOVIE_DIR = path.join(env.transcodedDir, 'Big Movie (2020)')
@@ -221,6 +223,13 @@ describe('GET /api/hls: authentication', () => {
     const response = await GET(hlsRequest(MOVIE_PATH, { segment: 'video_segment0.ts' }))
     expect(response.status).toBe(401)
     expect(env.diskCalls).toEqual([])
+  })
+})
+
+describe('/api/hls: methods', () => {
+  // DELETE (old live-transcoding cache in /tmp/leon-hls) was retired
+  it('only answers GET', () => {
+    expect(Object.keys(hlsRoute).filter((name) => /^[A-Z]+$/.test(name))).toEqual(['GET'])
   })
 })
 

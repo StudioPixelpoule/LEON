@@ -44,7 +44,6 @@ const REFUSED: Call[] = [
   { method: 'POST', url: `/api/admin/uploads/${NOWHERE}/complete` },
   { method: 'POST', url: '/api/admin/uploads/present', data: { files: [] } },
   { method: 'GET', url: '/api/admin/uploads/destinations' },
-  { method: 'POST', url: '/api/subtitles/download', data: {} },
 ]
 
 /** Readings, allowed everywhere */

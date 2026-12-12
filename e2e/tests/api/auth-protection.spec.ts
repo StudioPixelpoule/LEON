@@ -30,7 +30,6 @@ const USER_ROUTES: ProtectedRoute[] = [
   { method: 'GET', url: '/api/series/list' },
   { method: 'GET', url: `/api/stream-audio?path=${SAMPLE_PATH}&audio=1` },
   { method: 'GET', url: `/api/stream?path=${SAMPLE_PATH}` },
-  { method: 'POST', url: '/api/subtitles/download' },
   { method: 'GET', url: `/api/subtitles/external?path=${SAMPLE_PATH}&lang=fr` },
   { method: 'GET', url: `/api/subtitles/fetch?path=${SAMPLE_PATH}` },
   { method: 'GET', url: `/api/subtitles?path=${SAMPLE_PATH}&track=0` },
@@ -41,7 +40,6 @@ const USER_ROUTES: ProtectedRoute[] = [
 const ADMIN_ROUTES: ProtectedRoute[] = [
   { method: 'GET', url: '/api/transcode?quick=true' },
   { method: 'GET', url: '/api/media/list' },
-  { method: 'DELETE', url: `/api/hls?path=${SAMPLE_PATH}` },
   // Under /api/admin the middleware answers first: a refusal, never a redirect to /login
   { method: 'GET', url: '/api/admin/invitations' },
   { method: 'GET', url: '/api/admin/overview' },
@@ -131,6 +129,19 @@ test.describe('API with the test admin', () => {
       await page.goto('/films')
       const response = await page.request.get(`${BASE_URL}${url}`)
       expect(response.status()).toBe(200)
+    })
+  }
+
+  // Retired routes (ROUTES-MORTES): gone even for an admin
+  const RETIRED: Array<{ route: ProtectedRoute; status: number }> = [
+    { route: { method: 'POST', url: '/api/subtitles/download' }, status: 404 },
+    { route: { method: 'POST', url: '/api/reveal-file' }, status: 404 },
+    { route: { method: 'DELETE', url: `/api/hls?path=${SAMPLE_PATH}` }, status: 405 },
+  ]
+  for (const { route, status } of RETIRED) {
+    test(`${route.method} ${route.url.split('?')[0]} no longer exists (${status})`, async ({ page }) => {
+      const response = await send(page.request, route)
+      expect(response.status()).toBe(status)
     })
   }
 })
