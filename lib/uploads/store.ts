@@ -58,6 +58,9 @@
  * CLEANUP: an upload with no activity (modification of either file) for
  * more than 48 hours is erased, when an upload is opened or listed.
  *
+ * OUTSIDE THE NAS every upload route, readings included, answers 503
+ * nas-only before any work (lib/nas-only.ts): the folders are not there.
+ *
  * The locks (one chunk at a time, one open or completion at a time) live in
  * memory: LEON runs as a single Node process.
  */

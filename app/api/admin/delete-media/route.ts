@@ -10,12 +10,17 @@
  * - Les fichiers transcodés (optionnel)
  * - Les fichiers sources sur le NAS (optionnel, avec deleteSource=true)
  * 
+ *
+ * Outside the NAS: 503 nas-only before any work (lib/nas-only.ts),
+ *   the preview (GET) included: it looks for the files on the NAS.
+ *
  * ⚠️ Route admin - Authentification requise
  * ⚠️ La suppression des fichiers sources est IRRÉVERSIBLE
  */
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
+import { nasOnlyRefusal } from '@/lib/api-nas-only'
 import { createSupabaseAdmin } from '@/lib/supabase'
 import { invalidateMediaCaches } from '@/lib/cache-invalidation'
 import { rm, unlink } from 'fs/promises'
@@ -43,6 +48,8 @@ export async function DELETE(request: NextRequest) {
   if (authError || !user) {
     return authErrorResponse(authError || 'Accès refusé', authStatus ?? 403)
   }
+  const offNas = nasOnlyRefusal('DELETE /api/admin/delete-media')
+  if (offNas) return offNas
 
   try {
     const { searchParams } = new URL(request.url)
@@ -282,6 +289,9 @@ export async function GET(request: NextRequest) {
   if (authError || !user) {
     return authErrorResponse(authError || 'Accès refusé', authStatus ?? 403)
   }
+  // The preview too: it looks for the source and converted files on the NAS
+  const offNas = nasOnlyRefusal('GET /api/admin/delete-media')
+  if (offNas) return offNas
 
   try {
     const { searchParams } = new URL(request.url)

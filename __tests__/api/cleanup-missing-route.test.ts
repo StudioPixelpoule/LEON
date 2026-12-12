@@ -5,7 +5,7 @@
  * when too many films look missing. The disk and the database are simulated.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -84,6 +84,14 @@ function catalogue(count: number) {
 function lose(...numbers: number[]) {
   for (const n of numbers) state.files.delete(`/leon/media/films/Film ${n}.mkv`)
 }
+
+// These routes act only on LEON of the NAS (lib/nas-only.ts): these tests stand on it
+beforeEach(() => {
+  vi.stubEnv('LEON_BACKGROUND_JOBS', 'on')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 describe('/api/admin/cleanup-missing', () => {
   beforeEach(() => {

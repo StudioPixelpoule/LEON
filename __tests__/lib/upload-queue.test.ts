@@ -322,6 +322,20 @@ describe('refusals, shown as the server wrote them', () => {
     expect(items().map((entry) => [entry.status, entry.message])).toEqual([['refused', message], ['done', ARRIVED_MESSAGE]])
   })
 
+  it('stops outside the NAS (503 nas-only) instead of trying again, for every file', async () => {
+    const { queue, server, items } = setup()
+    const message = 'Cette action ne fonctionne que sur le LEON du NAS.'
+    server.override(() => Response.json({ success: false, error: message, code: 'nas-only' }, { status: 503 }))
+    queue.add([
+      { file: file('A.mkv', 5), fileName: 'A.mkv', target: FILM, destination: 'Films' },
+      { file: file('B.mkv', 5), fileName: 'B.mkv', target: FILM, destination: 'Films' },
+    ])
+    await settle()
+    expect(items().map((entry) => [entry.status, entry.message, entry.retryAt])).toEqual([['refused', message, null], ['refused', message, null]])
+    // One opening each, never tried again
+    expect(server.sent.map((entry) => entry.method)).toEqual(['POST', 'POST'])
+  })
+
   it('stops on 413, and on a file already on the NAS', async () => {
     const { queue, server, items } = setup()
     server.override((sent) => {

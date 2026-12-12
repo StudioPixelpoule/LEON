@@ -8,6 +8,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { nasOnlyMessage } from '@/lib/nas-only'
 import { sessionFetch } from '@/lib/session-client'
 import { catchUpProgressSentence, catchUpSentence } from '@/lib/admin-library'
 import type { CatchUpState } from '@/lib/catch-up/catch-up'
@@ -91,6 +92,13 @@ export function useCatchUp(onFinished: () => void): UseCatchUpReturn {
       const response = await sessionFetch(CATCH_UP_URL, { method: 'POST', credentials: 'include' })
       const answer = (await response.json()) as CatchUpAnswer
       if (!mounted.current) return
+      // Outside the NAS nothing started: the refusal is said where the progress would be
+      const offNas = nasOnlyMessage(answer)
+      if (offNas) {
+        setRunning(false)
+        setText(offNas)
+        return
+      }
       if (!answer.catchUp || (!response.ok && response.status !== 409)) throw new Error(answer.error || `HTTP ${response.status}`)
       refusal.current = response.status === 409 ? answer.error ?? null : null
       follow(answer.catchUp)

@@ -26,6 +26,7 @@
  * when another entry of the admin is shown.
  */
 
+import { nasOnlyMessage } from '@/lib/nas-only'
 import type { UploadFileLike, UploadTarget, UploadView } from './prepare'
 
 export type QueueStatus =
@@ -176,6 +177,9 @@ function judge(answer: Answer): Verdict {
   const { status } = answer
   const code = answer.body.code
   const received = receivedOf(answer)
+  // Outside the NAS no upload is possible: trying again would change nothing
+  const offNas = nasOnlyMessage(answer.body)
+  if (offNas) return { kind: 'refused', message: offNas }
   if (status === 409 && received !== null) {
     // One chunk at a time on the server: the previous one, cut, is still being written
     if (code === 'busy') return { kind: 'retry', reason: retryReason(answer), received }

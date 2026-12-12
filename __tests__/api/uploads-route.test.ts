@@ -9,7 +9,7 @@
  * upload-rules.test.ts and upload-store.test.ts.
  */
 
-import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest'
 import { mkdtemp, mkdir, readFile, readdir, rm, utimes, writeFile } from 'fs/promises'
 import { existsSync } from 'fs'
 import os from 'os'
@@ -175,6 +175,14 @@ async function tree(dir: string): Promise<string[]> {
     .map((entry) => path.relative(dir, path.join(entry.parentPath ?? (entry as unknown as { path: string }).path, entry.name)))
     .sort()
 }
+
+// These routes act only on LEON of the NAS (lib/nas-only.ts): these tests stand on it
+beforeEach(() => {
+  vi.stubEnv('LEON_BACKGROUND_JOBS', 'on')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 beforeAll(async () => {
   base = await mkdtemp(path.join(os.tmpdir(), 'leon-uploads-'))

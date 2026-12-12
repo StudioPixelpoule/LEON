@@ -3,8 +3,9 @@
  *
  * No test ever deletes, corrects, imports or looks for files for real: every request
  * that is not a GET to the routes of those actions is answered here, recorded
- * and never reaches the server. The list, the search and the previews are
- * read from the real catalogue.
+ * and never reaches the server. The list and the search are read from the
+ * real catalogue; the deletion preview, which looks for files on the NAS and
+ * is refused on a test server (ADMIN-NAS-SEUL), is answered here.
  */
 
 import { test, expect, type APIResponse, type Page, type Request } from '@playwright/test'
@@ -275,6 +276,13 @@ test.describe('Bibliotheque admin', () => {
 
   test('« Supprimer » demande confirmation dans la page et n\'envoie rien sans accord', async ({ page }) => {
     const actions = await blockActions(page)
+    // The real preview looks for the files on the NAS: refused on a test server
+    // (ADMIN-NAS-SEUL, nas-only.spec.ts), it is answered here
+    await page.route((url) => url.pathname === '/api/admin/delete-media', (route) => (
+      route.request().method() === 'GET'
+        ? route.fulfill({ json: { success: true, preview: { favorites: 0, playbackPositions: 0, hasTranscoded: true, hasSourceFiles: false, sourceFilesCount: 0 } } })
+        : route.fallback()
+    ))
     const dialogs = forbidDialogs(page)
     const expected = await readFilms(page)
     test.skip(expected.total === 0, 'Aucun film dans le catalogue')
@@ -287,7 +295,7 @@ test.describe('Bibliotheque admin', () => {
 
     const question = films(page).getByRole('group', { name: `Confirmer la suppression de ${title}` })
     await expect(question).toContainText(`Supprimer « ${title} » ?`)
-    // The preview of the existing route says what would go
+    // The preview says what would go
     await expect(question.getByText(/^LEON retire le film/)).toBeVisible({ timeout: 15_000 })
     await expect(question.getByRole('button', { name: 'Annuler' })).toBeFocused()
 

@@ -871,3 +871,55 @@ describe('windows and panels at the keyboard (ADMIN-6D)', () => {
     expect(routes.writes()).toHaveLength(0)
   })
 })
+
+describe('outside the NAS (ADMIN-NAS-SEUL)', () => {
+  const NAS_ONLY_MESSAGE = 'Cette action ne fonctionne que sur le LEON du NAS.'
+  const refused = () => Response.json({ success: false, error: NAS_ONLY_MESSAGE, code: 'nas-only' }, { status: 503 })
+
+  it('« Rechercher les fichiers oubliés » says why nothing started, under the button', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    stubRoutes(() => answer([DUNE], 522), { 'POST /api/admin/catch-up': refused })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rechercher les fichiers oubliés' }))
+    expect(await screen.findByText(NAS_ONLY_MESSAGE)).toBeTruthy()
+    expect(screen.queryByText('La recherche n’a pas pu démarrer.')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Rechercher les fichiers oubliés' }).hasAttribute('disabled')).toBe(false)
+  })
+
+  it('« Supprimer » shows the refusal of its preview, and nothing can be deleted', async () => {
+    const routes = stubRoutes(() => answer([DUNE], 522), { 'GET /api/admin/delete-media': refused })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(within(rowOf('Dune : Deuxième partie')).getByRole('button', { name: 'Supprimer' }))
+    const confirmation = screen.getByRole('group', { name: /Confirmer la suppression/ })
+    expect(await within(confirmation).findByText(NAS_ONLY_MESSAGE)).toBeTruthy()
+    expect(within(confirmation).getByRole('button', { name: 'Supprimer' }).hasAttribute('disabled')).toBe(true)
+    expect(routes.to('DELETE', '/api/admin/delete-media')).toHaveLength(0)
+  })
+
+  it('« Retirer les films disparus » shows the refusal of its preview, and offers nothing to remove', async () => {
+    const routes = stubRoutes(() => answer([DUNE], 522), { 'GET /api/admin/cleanup-missing': refused })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    const rarely = screen.getByRole('region', { name: 'Rarement utile' })
+    fireEvent.click(within(rarely).getByRole('button', { name: 'Retirer les films disparus' }))
+    expect(await within(rarely).findByRole('alert')).toHaveProperty('textContent', NAS_ONLY_MESSAGE)
+    expect(within(rarely).queryByRole('button', { name: /^Retirer \d/ })).toBeNull()
+    expect(routes.to('POST', '/api/admin/cleanup-missing')).toHaveLength(0)
+  })
+
+  it('« Rattacher un fichier déjà sur le NAS » says so as soon as it opens', async () => {
+    stubRoutes(() => answer([DUNE], 522), { 'POST /api/import': refused })
+    renderScreen()
+    await screen.findByText('1 film affiché sur 522.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter' }))
+    const panel = screen.getByRole('region', { name: 'Ajouter' })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Rattacher un fichier déjà sur le NAS' }))
+    expect(await within(panel).findByRole('alert')).toHaveProperty('textContent', NAS_ONLY_MESSAGE)
+  })
+})

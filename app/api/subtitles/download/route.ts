@@ -6,6 +6,7 @@
 
 import { NextResponse } from 'next/server'
 import { requireAuth, authErrorResponse } from '@/lib/api-auth'
+import { nasOnlyRefusal } from '@/lib/api-nas-only'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
@@ -29,6 +30,9 @@ export async function POST(request: Request) {
   if (!authResult.user) {
     return authErrorResponse(authResult.error || 'Non authentifié', authResult.status ?? 401)
   }
+  // Writes subtitle files next to the video, on the NAS
+  const offNas = nasOnlyRefusal('POST /api/subtitles/download')
+  if (offNas) return offNas
 
   try {
     const { filename, outputPath } = await request.json()

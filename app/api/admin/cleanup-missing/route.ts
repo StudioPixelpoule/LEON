@@ -18,11 +18,15 @@
  * POST ?dryRun=true reste une simulation, comme GET.
  * Un fichier est cherché sous les deux écritures possibles de ses accents.
  *
+ * Outside the NAS: 503 nas-only before any work (lib/nas-only.ts),
+ *   the preview (GET) included: it reads the films folder.
+ *
  * ⚠️ Route admin - Authentification requise
  */
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
+import { nasOnlyRefusal } from '@/lib/api-nas-only'
 import { createSupabaseAdmin } from '@/lib/supabase'
 import { invalidateMediaCaches } from '@/lib/cache-invalidation'
 import {
@@ -107,6 +111,9 @@ async function cleanup(request: NextRequest, dryRun: boolean) {
     console.warn('[CLEANUP] Tentative non autorisée')
     return authErrorResponse(authError || 'Accès refusé', authStatus ?? 403)
   }
+  // The preview too: it reads the films folder of the NAS
+  const offNas = nasOnlyRefusal(`${request.method} /api/admin/cleanup-missing`)
+  if (offNas) return offNas
 
   try {
     let ids: Set<string> | null = null
