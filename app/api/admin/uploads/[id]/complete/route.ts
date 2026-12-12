@@ -11,6 +11,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { nasOnlyRefusal } from '@/lib/api-nas-only'
 import { adminRefusal, uploadErrorResponse } from '@/lib/uploads/http'
 import { getUploadStore } from '@/lib/uploads/store'
 
@@ -20,6 +21,8 @@ export const runtime = 'nodejs'
 export async function POST(request: NextRequest, { params }: { params: { id: string } }): Promise<NextResponse> {
   const refusal = await adminRefusal(request)
   if (refusal) return refusal
+  const offNas = nasOnlyRefusal('POST /api/admin/uploads/<id>/complete')
+  if (offNas) return offNas
 
   try {
     return NextResponse.json(await getUploadStore().complete(params.id))

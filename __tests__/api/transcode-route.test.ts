@@ -5,7 +5,7 @@
  * actions no screen sends.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
 const state = vi.hoisted(() => ({
@@ -56,6 +56,14 @@ async function read() {
   const response = await GET(new NextRequest('http://localhost/api/transcode?quick=true'))
   return { status: response.status, json: await response.json() }
 }
+
+// These routes act only on LEON of the NAS (lib/nas-only.ts): these tests stand on it
+beforeEach(() => {
+  vi.stubEnv('LEON_BACKGROUND_JOBS', 'on')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 describe('GET /api/transcode, finished conversions', () => {
   beforeEach(() => {

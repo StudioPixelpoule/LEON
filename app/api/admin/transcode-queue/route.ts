@@ -6,10 +6,13 @@
  *   - action: 'move-to-top' | 'remove' | 'dismiss-failed' | 'retry-failed'
  *   - jobId: string (pour move-to-top, remove, retry-failed ;
  *            facultatif pour dismiss-failed : sans jobId, tous les échecs sont effacés)
+ * Outside the NAS: 503 nas-only before any work (lib/nas-only.ts),
+ *   for POST; GET stays readable everywhere.
  */
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
+import { nasOnlyRefusal } from '@/lib/api-nas-only'
 
 export const dynamic = 'force-dynamic'
 
@@ -73,6 +76,8 @@ export async function POST(request: NextRequest) {
   if (authError || !user) {
     return authErrorResponse(authError || 'Accès refusé', authStatus ?? 403)
   }
+  const offNas = nasOnlyRefusal('POST /api/admin/transcode-queue')
+  if (offNas) return offNas
 
   try {
     const body = await request.json()

@@ -13,8 +13,9 @@
  * (GitHub's end-to-end tests, `next dev` or `next start` on a computer) reads
  * the same production database and only answers requests.
  *
- * Only what starts by itself is switched: an action an administrator asks for
- * through a route (scan, conversion, clean-up) is not.
+ * Only what starts by itself is switched here. An action an administrator asks
+ * for through a route (catch-up, conversion, clean-up, upload, removal) is
+ * refused outside the NAS by lib/nas-only.ts, which reads this same switch.
  */
 
 export const BACKGROUND_JOBS_ENV = 'LEON_BACKGROUND_JOBS'

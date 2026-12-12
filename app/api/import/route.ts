@@ -2,10 +2,14 @@
  * API Route: Import manuel d'un film
  * Permet d'ajouter un film spécifique par chemin de fichier
  * ou de rechercher sur TMDB et associer à un fichier existant
+ *
+ * Outside the NAS: 503 nas-only before any work (lib/nas-only.ts),
+ *   for POST (every mode reads the films folder); GET, the TMDB search, stays.
  */
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
+import { nasOnlyRefusal } from '@/lib/api-nas-only'
 
 export const dynamic = 'force-dynamic'
 
@@ -62,6 +66,9 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const { error: authError, status: authStatus } = await requireAdmin(request)
   if (authError) return authErrorResponse(authError, authStatus ?? 403)
+  // Every mode reads the films folder of the NAS, list-unimported included
+  const offNas = nasOnlyRefusal('POST /api/import')
+  if (offNas) return offNas
   
   try {
     const body = await request.json()

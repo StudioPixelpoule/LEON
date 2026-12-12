@@ -14,6 +14,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { nasOnlyRefusal } from '@/lib/api-nas-only'
 import { adminRefusal, uploadErrorResponse } from '@/lib/uploads/http'
 import { getUploadStore, UploadError } from '@/lib/uploads/store'
 
@@ -27,6 +28,8 @@ interface Context {
 export async function GET(request: NextRequest, { params }: Context): Promise<NextResponse> {
   const refusal = await adminRefusal(request)
   if (refusal) return refusal
+  const offNas = nasOnlyRefusal('GET /api/admin/uploads/<id>')
+  if (offNas) return offNas
 
   try {
     return NextResponse.json({ upload: await getUploadStore().get(params.id) })
@@ -45,6 +48,8 @@ function wholeNumber(value: string | null): number | null {
 export async function PUT(request: NextRequest, { params }: Context): Promise<NextResponse> {
   const refusal = await adminRefusal(request)
   if (refusal) return refusal
+  const offNas = nasOnlyRefusal('PUT /api/admin/uploads/<id>')
+  if (offNas) return offNas
 
   try {
     const offset = wholeNumber(request.nextUrl.searchParams.get('offset'))
@@ -59,6 +64,8 @@ export async function PUT(request: NextRequest, { params }: Context): Promise<Ne
 export async function DELETE(request: NextRequest, { params }: Context): Promise<NextResponse> {
   const refusal = await adminRefusal(request)
   if (refusal) return refusal
+  const offNas = nasOnlyRefusal('DELETE /api/admin/uploads/<id>')
+  if (offNas) return offNas
 
   try {
     await getUploadStore().abort(params.id)

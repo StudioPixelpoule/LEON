@@ -10,11 +10,14 @@
  *   'start' and 'resume' answer as soon as the service has taken the order:
  *   the queue keeps being processed in the background.
  * DELETE /api/transcode?jobId=xxx - Annuler un job
+ * Outside the NAS: 503 nas-only before any work (lib/nas-only.ts),
+ *   for POST and DELETE; GET stays readable everywhere.
  * ⚠️ Route admin - Authentification requise pour POST et DELETE
  */
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
+import { nasOnlyRefusal } from '@/lib/api-nas-only'
 import transcodingService from '@/lib/transcoding-service'
 import fileWatcher from '@/lib/file-watcher'
 import { createSupabaseAdmin } from '@/lib/supabase'
@@ -86,6 +89,8 @@ export async function POST(request: NextRequest) {
     console.warn('[TRANSCODE] Tentative POST non autorisée')
     return authErrorResponse(authError || 'Accès refusé', authStatus ?? 403)
   }
+  const offNas = nasOnlyRefusal('POST /api/transcode')
+  if (offNas) return offNas
   
   try {
     const body = await request.json()
@@ -149,6 +154,8 @@ export async function DELETE(request: NextRequest) {
     console.warn('[TRANSCODE] Tentative DELETE non autorisée')
     return authErrorResponse(authError || 'Accès refusé', authStatus ?? 403)
   }
+  const offNas = nasOnlyRefusal('DELETE /api/transcode')
+  if (offNas) return offNas
   
   try {
     const searchParams = request.nextUrl.searchParams

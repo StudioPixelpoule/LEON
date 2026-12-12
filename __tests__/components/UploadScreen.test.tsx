@@ -427,6 +427,28 @@ describe('the queue', () => {
     expect(within(group(queue, 'Heat.mkv')).getByRole('button', { name: 'Retirer' })).toBeTruthy()
   })
 
+  it('outside the NAS, the refusal is said once at the top, and a file sent is refused with it', async () => {
+    const server = stubServer()
+    const message = 'Cette action ne fonctionne que sur le LEON du NAS.'
+    server.override((sent) => (sent.path.startsWith('/api/admin/uploads')
+      ? Response.json({ success: false, error: message, code: 'nas-only' }, { status: 503 }) : undefined))
+    renderAdmin()
+    const panel = await openUploadWay()
+
+    expect(await within(panel).findByRole('alert')).toHaveProperty('textContent', message)
+    // The usual notes of a failed reading are not added to it
+    expect(within(panel).queryByText(/Liste des séries indisponible/)).toBeNull()
+    expect(within(panel).queryByText(/Les envois interrompus n'ont pas pu être lus/)).toBeNull()
+
+    choose(panel, [file('Heat.mkv')])
+    expect(within(panel).queryByText(/Impossible de vérifier ce qui est déjà sur le NAS/)).toBeNull()
+    await clickSend(panel)
+    const queue = within(panel).getByRole('region', { name: 'File d\'envoi' })
+    await waitFor(() => expect(within(group(queue, 'Heat.mkv')).getByText('Refusé')).toBeTruthy())
+    expect(within(group(queue, 'Heat.mkv')).getByText(message)).toBeTruthy()
+    expect(server.writes().filter((entry) => entry.method === 'POST')).toHaveLength(1)
+  })
+
   it('« Annuler » asks inside the page; « Continuer l\'envoi » keeps it, « Annuler l\'envoi » erases it on the server', async () => {
     const server = stubServer()
     const dialogs = vi.spyOn(window, 'confirm')

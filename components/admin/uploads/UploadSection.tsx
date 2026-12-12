@@ -47,6 +47,7 @@ import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type RefObject } from 'react'
 import { useAdminDialog, type AdminDialogProps } from '@/components/admin/hooks/useAdminDialog'
 import { ADMIN_SECTIONS, adminHref, sectionLocation } from '@/lib/admin-navigation'
+import { nasOnlyMessage } from '@/lib/nas-only'
 import { sessionFetch } from '@/lib/session-client'
 import {
   EPISODES_SETTING_FROM,
@@ -154,12 +155,16 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
   const [interrupted, setInterrupted] = useState<Interrupted[]>([])
   const [chunkSize, setChunkSize] = useState<number | null>(null)
   const [interruptedState, setInterruptedState] = useState<Loading>('loading')
+  /** Outside the NAS the upload routes refuse everything: what they say, shown once */
+  const [nasOnly, setNasOnly] = useState<string | null>(null)
 
   useEffect(() => {
     async function loadDestinations() {
       try {
         const response = await sessionFetch(DESTINATIONS_URL, { credentials: 'include' })
         const data = (await response.json()) as { series?: SeriesDestination[] }
+        const offNas = nasOnlyMessage(data)
+        if (offNas && mounted.current) setNasOnly(offNas)
         if (!response.ok || !Array.isArray(data.series)) throw new Error(`HTTP ${response.status}`)
         if (!mounted.current) return
         setDestinations(data.series)
@@ -173,6 +178,8 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
       try {
         const response = await sessionFetch(UPLOADS_URL, { credentials: 'include' })
         const data = (await response.json()) as { uploads?: UploadView[]; chunkSize?: number }
+        const offNas = nasOnlyMessage(data)
+        if (offNas && mounted.current) setNasOnly(offNas)
         if (!response.ok || !Array.isArray(data.uploads)) throw new Error(`HTTP ${response.status}`)
         if (!mounted.current) return
         setInterrupted(data.uploads.map((view) => ({ view, problem: null, confirming: false, busy: false })))
@@ -607,18 +614,19 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
           onChange={onResumeChosen}
         />
       </div>
+      {nasOnly && <p className={styles.refusal} role="alert">{nasOnly}</p>}
       {(reading || folderNote) && (
         <p className={styles.note} role="status">{reading ? 'Lecture du dossier…' : folderNote}</p>
       )}
       {triageNotes(outcome).map((note) => (
         <p key={note} className={styles.note} role="status">{note}</p>
       ))}
-      {presence === 'failed' && (
+      {presence === 'failed' && !nasOnly && (
         <p className={styles.note} role="status">
           Impossible de vérifier ce qui est déjà sur le NAS : un fichier déjà présent sera refusé à l&apos;envoi, sans rien écraser.
         </p>
       )}
-      {destinationsState === 'failed' && (
+      {destinationsState === 'failed' && !nasOnly && (
         <p className={styles.note} role="status">
           Liste des séries indisponible : un épisode ira dans la série du nom donné, créée si elle n&apos;existe pas.
         </p>
@@ -713,7 +721,7 @@ function UploadLane({ uploads }: { uploads: UploadsContextValue }) {
           </ul>
         </section>
       )}
-      {interruptedState === 'failed' && (
+      {interruptedState === 'failed' && !nasOnly && (
         <p className={styles.note} role="status">Les envois interrompus n&apos;ont pas pu être lus. Rouvrez le panneau pour réessayer.</p>
       )}
 

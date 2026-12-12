@@ -12,6 +12,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { refreshDelay, toTranscodeScreen, type TranscodeReading, type TranscodeScreenState } from '@/lib/admin-transcode'
+import { NasOnlyError, nasOnlyMessage } from '@/lib/nas-only'
 import { sessionFetch } from '@/lib/session-client'
 
 export const TRANSCODE_STATE_URL = '/api/transcode?quick=true'
@@ -36,6 +37,8 @@ export async function postAction(url: string, body: Record<string, unknown>): Pr
     cache: 'no-store',
   })
   const answer = (await response.json().catch(() => ({}))) as ActionAnswer
+  const offNas = nasOnlyMessage(answer)
+  if (offNas) throw new NasOnlyError(offNas)
   if (!response.ok || answer.success === false) {
     throw new Error(answer.error || answer.message || `HTTP ${response.status}`)
   }

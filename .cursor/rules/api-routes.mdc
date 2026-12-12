@@ -276,6 +276,7 @@ export async function GET(request: NextRequest) {
 | 404 | Ressource non trouvée |
 | 409 | Conflit (doublon) |
 | 500 | Erreur serveur |
+| 503 | Action réservée au LEON du NAS, demandée ailleurs (`code: 'nas-only'`) |
 
 ## Format Réponse Standard
 
@@ -337,6 +338,12 @@ export async function GET(request: NextRequest) {
 - Retourner des messages d'erreur explicites
 - Logger les erreurs avec préfixe `[API]`
 - Vérifier auth avant opérations sensibles
+- Route qui lance un travail lourd ou lit, écrit ou efface des fichiers du NAS
+  (conversion, recherche de fichiers, envoi, suppression) : juste après le
+  contrôle d'accès, `const offNas = nasOnlyRefusal('POST /api/...')` puis
+  `if (offNas) return offNas` (`lib/api-nas-only.ts`). Hors du NAS
+  (`LEON_BACKGROUND_JOBS` différent de « on »), elle répond 503 sans rien
+  lancer ; l'écran affiche le message avec `nasOnlyMessage` (`lib/nas-only.ts`)
 
 ### ❌ À éviter
 

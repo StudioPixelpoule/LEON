@@ -7,7 +7,7 @@
  * "sorcie_re"), so these tests mean the same on a Mac and on Linux.
  */
 
-import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterAll, afterEach } from 'vitest'
 
 const env = vi.hoisted(() => {
   const root = `${process.env.TMPDIR || '/tmp'}/leon-transcoded-dir-${process.pid}-${Date.now()}`.replace(/\/+/g, '/')
@@ -195,6 +195,14 @@ function storeInDatabase(testCase: Case): void {
     db.episodes = [{ id: 'episode-1', title: 'S01E02', filepath: testCase.requested }]
   }
 }
+
+// These routes act only on LEON of the NAS (lib/nas-only.ts): these tests stand on it
+beforeEach(() => {
+  vi.stubEnv('LEON_BACKGROUND_JOBS', 'on')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 beforeEach(() => {
   rmSync(env.root, { recursive: true, force: true })

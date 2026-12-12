@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
+import { nasOnlyRefusal } from '@/lib/api-nas-only'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
@@ -19,6 +20,9 @@ export async function POST(request: NextRequest) {
   if (authError || !user) {
     return authErrorResponse(authError || 'Non autorisé', 403)
   }
+  // Kills every FFmpeg of the machine: never anywhere but on the NAS
+  const offNas = nasOnlyRefusal('POST /api/cleanup-v2')
+  if (offNas) return offNas
   
   console.log('[CLEANUP] Nettoyage complet demandé')
   

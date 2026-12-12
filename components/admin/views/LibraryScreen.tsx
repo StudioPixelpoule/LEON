@@ -91,6 +91,7 @@ import {
 } from '@/lib/admin-library'
 import styles from './LibraryScreen.module.css'
 import { sessionFetch } from '@/lib/session-client'
+import { nasOnlyMessage } from '@/lib/nas-only'
 
 export const DELETE_MEDIA_URL = '/api/admin/delete-media'
 export const MEDIA_INFO_URL = '/api/admin/update-media-info'
@@ -112,6 +113,8 @@ interface PendingDelete {
   /** null while the preview loads */
   preview: DeletePreviewReading | null
   previewFailed: boolean
+  /** The route refused to look (outside the NAS) */
+  refusal: string | null
   deleteSource: boolean
   busy: boolean
 }
@@ -316,20 +319,22 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
   // ─── Supprimer ────────────────────────────────────────────────────────────
 
   function askDelete(row: LibraryRow, knownPreview: DeletePreviewReading | null = null, deleteSource = false) {
-    setPendingDelete({ row, preview: knownPreview, previewFailed: false, deleteSource, busy: false })
+    setPendingDelete({ row, preview: knownPreview, previewFailed: false, refusal: null, deleteSource, busy: false })
     if (knownPreview) return
 
     void (async () => {
       let preview: DeletePreviewReading | null = null
+      let refusal: string | null = null
       try {
         const response = await sessionFetch(`${DELETE_MEDIA_URL}?${mediaQuery(row)}`)
         const data = await response.json()
+        refusal = nasOnlyMessage(data)
         if (data.success && data.preview) preview = data.preview as DeletePreviewReading
       } catch (error) {
         console.warn('[ADMIN] Delete preview unavailable:', error)
       }
       setPendingDelete((previous) => previous && previous.row.id === row.id
-        ? { ...previous, preview, previewFailed: preview === null }
+        ? { ...previous, preview, refusal, previewFailed: preview === null && refusal === null }
         : previous)
     })()
   }
@@ -420,7 +425,7 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
         // GET is the route's simulation: it removes nothing
         const response = await sessionFetch(MISSING_FILES_URL, { credentials: 'include', cache: 'no-store' })
         const data = (await response.json()) as MissingFilesAnswer
-        refusal = missingFilesRefusal(data)
+        refusal = missingFilesRefusal(data) ?? nasOnlyMessage(data)
         // Usable only when it names every film it counts: the removal sends their ids
         if (!refusal && response.ok && missingFilesIds(data) !== null) preview = data
       } catch (error) {
@@ -450,14 +455,14 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
         credentials: 'include',
       })
       const data = (await response.json().catch(() => null)) as MissingFilesAnswer | null
-      answer = response.ok || missingFilesRefusal(data) ? data : null
+      answer = response.ok || missingFilesRefusal(data) || nasOnlyMessage(data) ? data : null
     } catch (error) {
       console.error('[ADMIN] Missing files clean-up failed:', error)
     }
     if (!mounted.current) return
     cleanupReturnFocus.current = true
     setCleanup(null)
-    setCleanupNote(missingFilesOutcome(answer))
+    setCleanupNote(nasOnlyMessage(answer) ?? missingFilesOutcome(answer))
     if ((answer?.result?.deleted ?? 0) > 0) {
       onCatalogChange?.()
       void list.reload()
@@ -636,7 +641,9 @@ export function LibraryScreen({ catalog, onCatalogChange, onRequestsChange }: Li
                           <p className={styles.confirmDetail} role="status">
                             {confirming.preview
                               ? deleteConsequences(row.type, confirming.preview)
-                              : confirming.previewFailed
+                              : confirming.refusal
+                                ? confirming.refusal
+                                : confirming.previewFailed
                                 ? "L'aperçu de la suppression est indisponible : rien ne sera supprimé. Réessayez dans un instant."
                                 : "Lecture de ce qui sera supprimé…"}
                           </p>

@@ -35,6 +35,7 @@ import {
   type FailureLine,
   type TranscodeStatus,
 } from '@/lib/admin-transcode'
+import { NasOnlyError } from '@/lib/nas-only'
 import type { ToastType } from '@/types/admin'
 import styles from './TranscodeScreen.module.css'
 
@@ -92,7 +93,8 @@ export function TranscodeScreen({ onQueueSizeChange }: TranscodeScreenProps) {
       addToast(feedback.type, feedback.title, feedback.message)
     } catch (error) {
       console.warn(`[ADMIN] Transcode action "${key}" failed:`, error)
-      addToast('error', failure, 'Réessayez dans un instant.')
+      // Outside the NAS, trying again changes nothing: the refusal says why
+      addToast('error', failure, error instanceof NasOnlyError ? error.message : 'Réessayez dans un instant.')
     } finally {
       setBusy((previous) => {
         const next = new Set(previous)

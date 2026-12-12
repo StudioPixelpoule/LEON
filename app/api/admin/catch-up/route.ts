@@ -11,11 +11,14 @@
  * Adds films and episodes, finds posters, queues conversions; never removes
  * anything.
  *
+ * Outside the NAS: 503 nas-only before any work (lib/nas-only.ts).
+ *
  * ⚠️ Route admin - Authentification requise
  */
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin, authErrorResponse } from '@/lib/api-auth'
+import { nasOnlyRefusal } from '@/lib/api-nas-only'
 import { getCatchUpState, startCatchUp } from '@/lib/catch-up/catch-up'
 import { realCatchUpSteps } from '@/lib/catch-up/steps'
 
@@ -31,6 +34,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const { user, error: authError, status: authStatus } = await requireAdmin(request)
   if (authError || !user) return authErrorResponse(authError || 'Accès refusé', authStatus ?? 403)
+  const offNas = nasOnlyRefusal('POST /api/admin/catch-up')
+  if (offNas) return offNas
 
   if (getCatchUpState().isRunning || !startCatchUp(realCatchUpSteps())) {
     return NextResponse.json({

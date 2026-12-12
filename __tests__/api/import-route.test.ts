@@ -79,6 +79,14 @@ async function importFilm() {
   return { status: response.status, body: await response.json() }
 }
 
+// These routes act only on LEON of the NAS (lib/nas-only.ts): these tests stand on it
+beforeEach(() => {
+  vi.stubEnv('LEON_BACKGROUND_JOBS', 'on')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
 describe('manual import → transcoding queue', () => {
   const fetchSpy = vi.fn()
 

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import styles from './ImportSection.module.css'
 import { sessionFetch } from '@/lib/session-client'
+import { nasOnlyMessage } from '@/lib/nas-only'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -80,6 +81,9 @@ export function ImportSection({ defaultOpen = false, onImported, onBusyChange }:
         credentials: 'include'
       })
       const data = await response.json()
+      // Outside the NAS the list is refused: said at once, where an import's error would be
+      const offNas = nasOnlyMessage(data)
+      if (offNas) setImportResult({ success: false, error: offNas })
       if (data.files) {
         setUnimportedFiles(data.files)
       }

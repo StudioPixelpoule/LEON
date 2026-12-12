@@ -270,6 +270,21 @@ describe('failures', () => {
     fireEvent.click(within(within(failures).getAllByRole('listitem')[0]).getByRole('button', { name: 'Réessayer' }))
     await waitFor(() => expect(addToast).toHaveBeenCalledWith('error', 'Impossible de remettre ce film en file', 'Réessayez dans un instant.'))
   })
+
+  it('outside the NAS, every action says why instead of « Réessayez »', async () => {
+    const NAS_ONLY = { success: false, error: 'Cette action ne fonctionne que sur le LEON du NAS.', code: 'nas-only' }
+    stubRoutes(() => ({ ...FAILED, stats: { ...FAILED.stats, pendingFiles: 2 }, queue: waiting(2) }), () => Response.json(NAS_ONLY, { status: 503 }))
+    const { addToast } = renderScreen()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    // Démarrer (/api/transcode), and Réessayer of a failure (/api/admin/transcode-queue)
+    fireEvent.click(await screen.findByRole('button', { name: 'Démarrer' }))
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith('error', expect.any(String), NAS_ONLY.error))
+    const failures = screen.getByRole('region', { name: 'Échecs' })
+    fireEvent.click(within(within(failures).getAllByRole('listitem')[0]).getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith('error', 'Impossible de remettre ce film en file', NAS_ONLY.error))
+    expect(addToast).not.toHaveBeenCalledWith('error', expect.any(String), 'Réessayez dans un instant.')
+  })
 })
 
 describe('feedback while acting', () => {
