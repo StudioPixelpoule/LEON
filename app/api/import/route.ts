@@ -26,6 +26,20 @@ import {
 } from '@/lib/localScanner'
 import * as fs from 'fs/promises'
 import * as path from 'path'
+import { importIgnoreReason, IMPORT_IGNORE_MESSAGES } from '@/lib/watcher/import-rule'
+
+/**
+ * A file the import ignores (lib/watcher/import-rule.ts) is not imported by
+ * hand either: it would be a record never converted, so never watchable.
+ */
+function ignoredFileRefusal(fullPath: string): NextResponse | null {
+  const reason = importIgnoreReason(fullPath)
+  if (!reason) return null
+  return NextResponse.json({
+    success: false,
+    error: `Fichier ignoré par l'import (${IMPORT_IGNORE_MESSAGES[reason]}) : rangez-le dans le dossier de sa série.`,
+  }, { status: 400 })
+}
 
 // GET: Recherche TMDB pour prévisualisation
 export async function GET(request: NextRequest) {
@@ -108,6 +122,8 @@ async function importByFilepath(filepath: string) {
   // Valider que le fichier existe
   const filmsPath = process.env.PCLOUD_LOCAL_PATH || '/leon/media/films'
   const fullPath = filepath.startsWith('/') ? filepath : path.join(filmsPath, filepath)
+  const ignored = ignoredFileRefusal(fullPath)
+  if (ignored) return ignored
   
   try {
     const stats = await fs.stat(fullPath)
@@ -168,6 +184,8 @@ async function importWithTMDB(filepath: string, tmdbId: number, fileSize?: numbe
   const supabase = createSupabaseAdmin()
   const filmsPath = process.env.PCLOUD_LOCAL_PATH || '/leon/media/films'
   const fullPath = filepath.startsWith('/') ? filepath : path.join(filmsPath, filepath)
+  const ignored = ignoredFileRefusal(fullPath)
+  if (ignored) return ignored
   
   // Récupérer les stats du fichier si pas fournies
   let size = fileSize

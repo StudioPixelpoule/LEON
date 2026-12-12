@@ -9,6 +9,9 @@
 import path from 'path'
 import { MEDIA_DIR, SERIES_DIR } from './types'
 import { extractMovieTitle, extractEpisodeInfo } from './filename-parser'
+import { importIgnoreReason } from './import-rule'
+import { unicodeForms } from '../unicode-forms'
+import type { createSupabaseAdmin } from '../supabase'
 import { invalidateMediaCaches } from '../cache-invalidation'
 import { recordSeriesSafetyReport } from '../series-safety'
 import { nasDisk, runGhostSeriesCleanup, supabaseGhostCleanupStore } from './ghost-series-cleanup'
@@ -140,16 +143,49 @@ export function catalogueIndex(
   }
 }
 
+/** Read page by page: the database answers at most 1000 rows at once */
+export const CATALOGUE_PAGE_SIZE = 1000
+
+type CatalogueClient = ReturnType<typeof createSupabaseAdmin>
+
+type PageReader = (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
+
+/** Every row a query gives, page after page. A refusal of the database throws. */
+export async function readAllPages<T>(page: PageReader): Promise<T[]> {
+  const rows: T[] = []
+  for (let from = 0; ; from += CATALOGUE_PAGE_SIZE) {
+    const { data, error } = await page(from, from + CATALOGUE_PAGE_SIZE - 1)
+    if (error) throw new Error(error.message)
+    rows.push(...((data ?? []) as T[]))
+    if (!data || data.length < CATALOGUE_PAGE_SIZE) return rows
+  }
+}
+
+/**
+ * Every film and episode of the catalogue, with what tells whether a file is
+ * in it. Shared by the start-up consistency check and the admin catch-up.
+ */
+export async function readCatalogue(client: CatalogueClient): Promise<{ movies: CatalogueMovie[]; episodes: CatalogueEpisode[] }> {
+  const [movies, episodes] = await Promise.all([
+    readAllPages<CatalogueMovie>((from, to) => client.from('media').select('title, pcloud_fileid').order('id').range(from, to)),
+    readAllPages<CatalogueEpisode>((from, to) => client.from('episodes')
+      .select('filepath, season_number, episode_number, series:series_id(title)').order('id').range(from, to)),
+  ])
+  return { movies, episodes }
+}
+
 /**
  * Files on disk that are not in the catalogue, neither by their path nor by
  * their title (film) or series and number (episode). Episodes first, then
- * films, each in the order received.
+ * films, each in the order received. A file the import ignores
+ * (lib/watcher/import-rule.ts) is never missing: it is not to be imported.
  */
 export function filesMissingFromCatalogue(files: Iterable<string>, index: CatalogueIndex): string[] {
   const missingSeries: string[] = []
   const missingMovies: string[] = []
 
   for (const filepath of files) {
+    if (importIgnoreReason(filepath)) continue
     if (filepath.startsWith(SERIES_DIR)) {
       if (index.episodeFilepaths.has(filepath)) continue
       const info = extractEpisodeInfo(filepath)
@@ -183,18 +219,13 @@ export async function checkMissingInDatabase(
   try {
     const supabase = (await import('../supabase')).createSupabaseAdmin()
 
-    // Récupérer tous les films en BDD avec titre ET chemin fichier
-    const { data: movies } = await supabase
-      .from('media')
-      .select('title, pcloud_fileid')
-
-    // Récupérer tous les épisodes avec série, saison, numéro
-    const { data: episodes } = await supabase
-      .from('episodes')
-      .select('filepath, series_id, season_number, episode_number, series:series_id(title)')
+    // Every film and episode, page by page, and under both forms of the
+    // accents, as the admin catch-up reads them. A refusal of the database
+    // stops the check here (caught below): nothing is taken for missing.
+    const { movies, episodes } = await readCatalogue(supabase)
 
     // Trouver les VRAIS fichiers manquants (ni par filepath, ni par titre/clé), séries d'abord
-    const index = catalogueIndex(movies || [], (episodes || []) as CatalogueEpisode[])
+    const index = catalogueIndex(movies, episodes, unicodeForms)
     const sortedMissing = filesMissingFromCatalogue(knownFiles, index)
 
     if (sortedMissing.length === 0) {

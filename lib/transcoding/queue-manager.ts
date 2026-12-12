@@ -8,6 +8,7 @@ import path from 'path'
 import crypto from 'crypto'
 import type { TranscodeJob } from './types'
 import { getOutputDir, findCompletedTranscodedDir } from './media-scanner'
+import { importIgnoreReason, IMPORT_IGNORE_MESSAGES } from '@/lib/watcher/import-rule'
 
 /** Contexte partagé de la queue (état mutable du service) */
 export interface QueueContext {
@@ -28,6 +29,13 @@ export async function addToQueue(
   const normalizedPath = path.normalize(filepath)
   const filename = path.basename(filepath)
   const normalizedFilename = filename.toLowerCase().trim()
+
+  // A file the import ignores is never converted, whoever asks (lib/watcher/import-rule.ts)
+  const ignored = importIgnoreReason(filepath)
+  if (ignored) {
+    console.warn(`[TRANSCODE] Not queued, ignored by the import (${IMPORT_IGNORE_MESSAGES[ignored]}): ${filename}`)
+    return null
+  }
 
   // Vérification par filename (insensible à la casse)
   const existingByFilename = ctx.queue.find(j => j.filename.toLowerCase().trim() === normalizedFilename)
