@@ -788,3 +788,8 @@
 - Ensuite : ADMIN-LÉGER, refus net hors du NAS des actions qui restent.
 - Prise par : Lionel (2026-12-12, 3 h 22), sur recommandation de la session BY et de l'orchestration.
 
+## 2026-12-12 : bandes-annonces sans les éléments de YouTube (BANDES-ANNONCES)
+- Décision : les bandes-annonces restent (grand bandeau de l'accueil, fiches, cartes), mais rien de ce que YouTube affiche par-dessus ne doit se voir : nom de la chaîne, bouton lecture/pause, logo, suggestions, barre au survol. Elles tournent comme un fond animé ; le bouton son de LEON reste.
+- Écartée : retirer les bandes-annonces.
+- Prise par : Lionel (2026-12-12, 13 h 30 et 13 h 32).
+
