@@ -782,3 +782,9 @@
 - Écartées : B, les réglages prévus dans le code (10 % des visites mesurées, 10 % des sessions avec erreur enregistrées) ; C, laisser éteint.
 - Prise par : Lionel (2026-12-12, 1 h 21), sur recommandation de l'orchestration.
 
+## 2026-12-12 : un seul bouton de rattrapage, qui ne retire jamais de film (ADMIN-RATTRAPAGE)
+- Décision : « Scanner les dossiers » (Médiathèque) et « Rechercher de nouveaux fichiers » (Transcodage) deviennent un seul bouton de rattrapage dans la Médiathèque : il ajoute les fichiers oubliés au catalogue, les met en conversion, relance TMDB pour les films sans affiche et complète les séries. Il ne retire JAMAIS de film : le retrait reste le rôle du seul bouton protégé « Retirer les films disparus » (aperçu, seuils). Sont retirés : `/api/admin/enrich-series`, `/api/admin/cleanup-duplicate`, et les actions sans bouton ni appelant des routes de conversion et de file.
+- Pourquoi : inventaire de la session BY (2026-12-12) : le scan retirait des films sans aperçu ni limite ni gestion des accents, et les films qu'il ajoutait n'étaient pas mis en conversion (invisibles) ; les deux outils sans bouton faisaient double emploi avec l'automatique.
+- Ensuite : ADMIN-LÉGER, refus net hors du NAS des actions qui restent.
+- Prise par : Lionel (2026-12-12, 3 h 22), sur recommandation de la session BY et de l'orchestration.
+
