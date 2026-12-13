@@ -1,5 +1,7 @@
 /**
- * FavoritesRow - "Ma liste": the signed-in user's favourite films, as a row.
+ * FavoritesRow - "Ma liste": the signed-in user's favourite films, as a row of
+ * the Films page. Films only (?type=movie): a click opens the film sheet, and
+ * the series of « Ma liste » belong to the Ma liste page, not to this row.
  */
 
 'use client'

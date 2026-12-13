@@ -154,7 +154,7 @@ test.describe('Ma liste', () => {
     await answerMyList(page, [], [])
     await page.goto('/ma-liste')
 
-    await expect(page.getByText('Aucun film dans votre liste.', { exact: false })).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('Aucun film ni aucune série dans votre liste.', { exact: false })).toBeVisible({ timeout: 15_000 })
     await expect(page.locator('main li')).toHaveCount(0)
     const pill = page.getByRole('link', { name: 'Voir les films' })
     await expect(pill).toHaveAttribute('href', '/films')

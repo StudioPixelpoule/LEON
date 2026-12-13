@@ -1,7 +1,7 @@
 /**
  * Top of the series sheet: trailer or picture, « Fermer », the title and the
- * actions (« Reprendre » or « Commencer » with the episode, sound). Same
- * blocks as the film sheet (components/Sheet).
+ * actions (« Reprendre » or « Commencer » with the episode, « Ma liste »,
+ * sound). Same blocks, in the same order, as the film sheet (components/Sheet).
  */
 
 'use client'
@@ -9,6 +9,7 @@
 import type { RefObject } from 'react'
 import type { TrailerPlayerRef } from '@/components/TrailerPlayer/TrailerPlayer'
 import { SheetHero, SheetHeroMedia, SheetPlayButton, SheetSoundButton } from '@/components/Sheet/Sheet'
+import FavoriteButton from '@/components/FavoriteButton/FavoriteButton'
 import type { NextEpisodeAction } from '@/lib/series-next-episode'
 import type { SeriesDetails, Episode } from './hooks/useSeriesDetails'
 
@@ -68,6 +69,7 @@ export function SeriesHero({
               onClick={() => onPlayEpisode(nextToWatch)}
             />
           )}
+          <FavoriteButton mediaId={seriesDetails.id} mediaType="series" />
           {trailerKey && !trailerEnded && (
             <SheetSoundButton muted={trailerMuted} onToggle={() => trailerRef.current?.toggleMute()} />
           )}

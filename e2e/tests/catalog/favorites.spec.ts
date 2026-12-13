@@ -8,9 +8,14 @@
  * page after each toggle, so the test account ends as it started, whether the
  * movie was a favorite or not. It never uses TEST_MEDIA_ID, which the API
  * favorites test adds and removes.
+ *
+ * A series goes in « Ma liste » the same way, from its sheet: the test adds
+ * it, finds its card in Ma liste, opens its sheet from there, removes it, and
+ * puts the test account back as it found it.
  */
 
 import { test, expect, type Page, type Response } from '@playwright/test'
+import { aSeries } from '../../helpers/linked-sheet'
 
 const RESERVED_MEDIA_ID = process.env.TEST_MEDIA_ID || ''
 
@@ -86,6 +91,67 @@ test.describe('Favoris', () => {
           await page.request.post('/api/favorites', { data: { mediaId, mediaType: 'movie' } })
         } else {
           await page.request.delete(`/api/favorites?mediaId=${encodeURIComponent(mediaId!)}&mediaType=movie`)
+        }
+      }
+    }
+  })
+
+  test('ajouter une série depuis sa fiche, la voir dans Ma liste, la retirer', async ({ page }) => {
+    const series = await aSeries(page.request)
+    const checkUrl = `/api/favorites/check?mediaId=${encodeURIComponent(series.id)}&mediaType=series`
+    const isInList = async (): Promise<boolean> => {
+      const response = await page.request.get(checkUrl)
+      expect(response.ok()).toBe(true)
+      return ((await response.json()) as { isFavorite: boolean }).isFavorite
+    }
+
+    // Start from a series that is not in the list; put it back at the end if it was
+    const wasFavorite = await isInList()
+    if (wasFavorite) {
+      const removed = await page.request.delete(`/api/favorites?mediaId=${encodeURIComponent(series.id)}&mediaType=series`)
+      expect(removed.ok()).toBe(true)
+    }
+
+    try {
+      // The series sheet: « Ma liste », not pressed, then pressed once clicked
+      await page.goto(`/series?fiche=${encodeURIComponent(series.id)}`)
+      const sheet = page.getByRole('dialog')
+      await expect(sheet.getByRole('heading', { level: 1 })).toHaveText(series.title, { timeout: 30_000 })
+      const sheetButton = sheet.getByRole('button', { name: 'Ma liste', exact: true })
+      await expect(sheetButton).toHaveAttribute('aria-disabled', 'false', { timeout: 10_000 })
+      await expect(sheetButton).toHaveAttribute('aria-pressed', 'false')
+      await sheetButton.click()
+      await expect(sheetButton).toHaveAttribute('aria-pressed', 'true', { timeout: 10_000 })
+      await expect(sheetButton).toHaveAttribute('aria-disabled', 'false')
+      expect(await isInList()).toBe(true)
+
+      // Ma liste, « Favoris »: the series card, which opens the series sheet
+      await expectInMyList(page, series.title, true)
+      await page.getByRole('button', { name: `Lire ${series.title}`, exact: true }).click()
+      const listSheet = page.getByRole('dialog')
+      await expect(listSheet.getByRole('heading', { level: 1 })).toHaveText(series.title, { timeout: 30_000 })
+      // A series sheet: its episodes, not a film's « Lire »
+      await expect(listSheet.getByRole('button', { name: /^(Commencer|Reprendre)/ })).toBeVisible({ timeout: 10_000 })
+
+      // Removed from the sheet: once the sheet is closed, the card is gone
+      const listButton = listSheet.getByRole('button', { name: 'Ma liste', exact: true })
+      await expect(listButton).toHaveAttribute('aria-pressed', 'true', { timeout: 10_000 })
+      await expect(listButton).toHaveAttribute('aria-disabled', 'false')
+      await listButton.click()
+      await expect(listButton).toHaveAttribute('aria-pressed', 'false', { timeout: 10_000 })
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 10_000 })
+      await expect(page.getByRole('heading', { level: 3, name: series.title, exact: true })).toHaveCount(0, { timeout: 10_000 })
+      expect(await isInList()).toBe(false)
+    } finally {
+      // The test account as it was: the series in the list or not
+      const now = await page.request.get(checkUrl)
+      const isFavorite = now.ok() && ((await now.json()) as { isFavorite: boolean }).isFavorite
+      if (now.ok() && isFavorite !== wasFavorite) {
+        if (wasFavorite) {
+          await page.request.post('/api/favorites', { data: { mediaId: series.id, mediaType: 'series' } })
+        } else {
+          await page.request.delete(`/api/favorites?mediaId=${encodeURIComponent(series.id)}&mediaType=series`)
         }
       }
     }

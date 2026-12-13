@@ -1,8 +1,10 @@
 /**
- * Page Ma liste - the user's favourite films and the films in progress.
- * Same poster cards as the rows (PosterCard, FRONT-3), in a grid with the
- * page margin of Films and Séries (FRONT-6). Films only (decision of Lionel).
- * The films in progress come from the shared hook useContinueWatching.
+ * Page Ma liste - the user's favourite films and series, and the films in
+ * progress. Same poster cards as the rows (PosterCard, FRONT-3), in a grid
+ * with the page margin of Films and Séries (FRONT-6). « Favoris » mixes films
+ * and series, most recently added first; a series card reads like one of the
+ * Séries page and opens the series sheet. « En cours » holds films only, from
+ * the shared hook useContinueWatching.
  */
 
 'use client'
@@ -13,14 +15,22 @@ import { X } from 'lucide-react'
 import Header from '@/components/Header/Header'
 import PosterCard from '@/components/PosterCard/PosterCard'
 import MovieModal from '@/components/MovieModal/MovieModalWithTV'
+import SeriesModal from '@/components/SeriesModal/SeriesModal'
 import { useAuth } from '@/contexts/AuthContext'
 import { useContinueWatching } from '@/lib/hooks/useContinueWatching'
 import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
+import type { FavoriteItem, FavoriteSeriesItem, FavoriteType } from '@/lib/favorites'
 import styles from './ma-liste.module.css'
 import { sessionFetch } from '@/lib/session-client'
 
 type Tab = 'favorites' | 'in-progress'
+
+/** A card of the page: a film (both tabs) or a series (« Favoris » only) */
+type ListItem = GroupedMedia & { media_type?: FavoriteType | string | null }
+
+/** Films and series share no id, but a key per kind keeps React safe */
+const keyOf = (item: ListItem): string => `${item.media_type === 'series' ? 'series' : 'movie'}-${item.id}`
 
 /** Progress of a film in progress, when the list item carries it */
 function progressOf(movie: GroupedMedia): number | null {
@@ -30,9 +40,10 @@ function progressOf(movie: GroupedMedia): number | null {
 
 export default function MaListePage() {
   const { user } = useAuth()
-  const [favorites, setFavorites] = useState<GroupedMedia[]>([])
+  const [favorites, setFavorites] = useState<ListItem[]>([])
   const [favLoading, setFavLoading] = useState(true)
   const [selectedMovie, setSelectedMovie] = useState<GroupedMedia | null>(null)
+  const [selectedSeries, setSelectedSeries] = useState<FavoriteSeriesItem | null>(null)
   const [activeTab, setActiveTab] = useState<Tab>('favorites')
 
   // Hook partagé pour les médias en cours
@@ -55,10 +66,10 @@ export default function MaListePage() {
     if (!user?.id) return
     setFavLoading(true)
     try {
-      const favResponse = await sessionFetch(`/api/favorites?type=movie&userId=${encodeURIComponent(user.id)}`)
+      const favResponse = await sessionFetch('/api/favorites?type=all')
       if (favResponse.ok) {
-        const favData = await favResponse.json()
-        setFavorites(favData.favorites || [])
+        const favData = (await favResponse.json()) as { favorites?: FavoriteItem[] }
+        setFavorites((favData.favorites || []) as unknown as ListItem[])
       }
     } catch (error) {
       console.error('[API] Erreur chargement favoris:', error)
@@ -67,12 +78,13 @@ export default function MaListePage() {
     }
   }
 
-  async function handleRemoveFavorite(mediaId: string) {
+  async function handleRemoveFavorite(item: ListItem) {
+    const mediaType: FavoriteType = item.media_type === 'series' ? 'series' : 'movie'
     // Optimistic update
-    setFavorites(prev => prev.filter(m => m.id !== mediaId))
+    setFavorites(prev => prev.filter(m => keyOf(m) !== keyOf(item)))
 
     try {
-      await sessionFetch(`/api/favorites?mediaId=${mediaId}&mediaType=movie&userId=${user?.id}`, {
+      await sessionFetch(`/api/favorites?mediaId=${encodeURIComponent(item.id)}&mediaType=${mediaType}`, {
         method: 'DELETE'
       })
     } catch (error) {
@@ -82,10 +94,19 @@ export default function MaListePage() {
   }
 
   const loading = activeTab === 'favorites' ? favLoading : progressLoading
-  const currentList = activeTab === 'favorites' ? favorites : inProgress
+  const currentList: ListItem[] = activeTab === 'favorites' ? favorites : inProgress
   const emptyMessage = activeTab === 'favorites'
-    ? 'Aucun film dans votre liste. Ajoutez-en depuis la fiche d’un film, avec « Ma liste ».'
+    ? 'Aucun film ni aucune série dans votre liste. Ajoutez-en depuis la fiche d’un film ou d’une série, avec « Ma liste ».'
     : 'Aucun film en cours.'
+
+  /** A series opens its sheet, a film the film sheet */
+  function openItem(item: ListItem) {
+    if (activeTab === 'favorites' && item.media_type === 'series') {
+      setSelectedSeries(item as unknown as FavoriteSeriesItem)
+    } else {
+      setSelectedMovie(item)
+    }
+  }
 
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: 'favorites', label: 'Favoris', count: favorites.length },
@@ -129,10 +150,10 @@ export default function MaListePage() {
             {currentList.map((movie) => {
               const progress = activeTab === 'in-progress' ? progressOf(movie) : null
               return (
-                <li key={movie.id} className={styles.cell}>
+                <li key={keyOf(movie)} className={styles.cell}>
                   <PosterCard
                     item={movie}
-                    onSelect={setSelectedMovie}
+                    onSelect={openItem}
                     sizes={IMAGE_SIZES.myListPoster}
                     layout="grid"
                   />
@@ -147,7 +168,7 @@ export default function MaListePage() {
                     type="button"
                     className={styles.removeBtn}
                     onClick={() => activeTab === 'favorites'
-                      ? handleRemoveFavorite(movie.id)
+                      ? handleRemoveFavorite(movie)
                       : removeProgress(movie.id)
                     }
                     title="Retirer de la liste"
@@ -170,6 +191,16 @@ export default function MaListePage() {
               refreshProgress(true)
             }}
             onPlayClick={() => {}}
+          />
+        )}
+
+        {selectedSeries && (
+          <SeriesModal
+            series={selectedSeries}
+            onClose={() => {
+              setSelectedSeries(null)
+              loadFavorites()
+            }}
           />
         )}
       </main>
