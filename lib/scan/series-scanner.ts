@@ -7,10 +7,12 @@ import fs from 'fs/promises'
 import path from 'path'
 import { createSupabaseAdmin } from '@/lib/supabase'
 import { invalidateMediaCaches } from '@/lib/cache-invalidation'
-import type { TmdbEpisodeData, TmdbSeriesDetails, TmdbGenre, Episode } from './types'
+import type { TmdbSeriesDetails, TmdbGenre, Episode } from './types'
 import { getScanStateRef, completeScan } from './scan-state'
 import { scanSeriesFolder } from './series-parser'
 import { cleanEpisodeTitle } from './title-cleaner'
+import { fetchEpisodeWithTitle } from '@/lib/episode-titles/tmdb'
+import { insertEpisode } from '@/lib/episode-titles/insert'
 
 const TMDB_API_KEY = process.env.TMDB_API_KEY
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3'
@@ -18,46 +20,6 @@ const TMDB_BASE_URL = 'https://api.themoviedb.org/3'
 // ─────────────────────────────────────────────
 // TMDB API
 // ─────────────────────────────────────────────
-
-/**
- * Récupérer les métadonnées d'un épisode depuis TMDB
- */
-async function fetchTmdbEpisode(
-  tmdbSeriesId: number,
-  seasonNumber: number,
-  episodeNumber: number
-): Promise<TmdbEpisodeData | null> {
-  if (!TMDB_API_KEY) return null
-
-  try {
-    const baseUrl = `${TMDB_BASE_URL}/tv/${tmdbSeriesId}/season/${seasonNumber}/episode/${episodeNumber}?api_key=${TMDB_API_KEY}`
-
-    const response = await fetch(`${baseUrl}&language=fr-FR`)
-    let dataFr: TmdbEpisodeData | null = null
-
-    if (response.ok) {
-      dataFr = await response.json()
-      if (dataFr && (dataFr.overview || dataFr.still_path)) {
-        return dataFr
-      }
-    }
-
-    // Fallback anglais si FR echoue ou si les donnees FR sont incompletes
-    const responseEn = await fetch(`${baseUrl}&language=en-US`)
-    if (!responseEn.ok) return dataFr
-
-    const dataEn: TmdbEpisodeData = await responseEn.json()
-
-    // Merger : titre FR prioritaire, donnees EN pour le reste
-    if (dataFr?.name) {
-      return { ...dataEn, name: dataFr.name }
-    }
-
-    return dataEn
-  } catch {
-    return null
-  }
-}
 
 /**
  * Rechercher une série sur TMDB et récupérer les détails complets
@@ -463,19 +425,22 @@ async function saveEpisodesWithTmdb(
 
     if (!existingEp) {
       // Récupérer les métadonnées TMDB de l'épisode
-      const tmdbEpisode = tmdbData?.id
-        ? await fetchTmdbEpisode(tmdbData.id, ep.season, ep.episode)
+      // Titre : français, sinon anglais, sinon langue originale, sinon « Épisode N » (lib/episode-titles)
+      const fetched = tmdbData?.id
+        ? await fetchEpisodeWithTitle(tmdbData.id, ep.season, ep.episode)
         : null
+      const tmdbEpisode = fetched?.data ?? null
 
       const episodeData: Record<string, unknown> = {
         series_id: seriesId,
         tmdb_series_id: tmdbData?.id || null,
         season_number: ep.season,
         episode_number: ep.episode,
-        title: tmdbEpisode?.name || cleanEpisodeTitle(ep.filename, seriesName),
+        title: fetched?.title.title || cleanEpisodeTitle(ep.filename, seriesName),
         filepath: ep.filepath,
         is_transcoded: false // Masqué jusqu'à la fin du transcodage
       }
+      if (fetched) episodeData.title_provisional = fetched.title.provisional
 
       // Ajouter les données TMDB si disponibles
       if (tmdbEpisode) {
@@ -486,7 +451,7 @@ async function saveEpisodesWithTmdb(
         if (tmdbEpisode.runtime) episodeData.runtime = tmdbEpisode.runtime
       }
 
-      const { error: epError } = await supabase.from('episodes').insert(episodeData)
+      const { error: epError } = await insertEpisode(supabase, episodeData)
 
       if (epError) {
         console.error(`[SCAN] Erreur épisode S${ep.season}E${ep.episode}:`, epError.message)
@@ -502,9 +467,10 @@ async function saveEpisodesWithTmdb(
       if (tmdbData?.id) await new Promise(r => setTimeout(r, 50))
     } else if (tmdbData?.id && (!existingEp.still_url || !existingEp.overview)) {
       // Enrichir les episodes existants sans metadonnees TMDB
-      const tmdbEpisode = await fetchTmdbEpisode(tmdbData.id, ep.season, ep.episode)
+      const fetched = await fetchEpisodeWithTitle(tmdbData.id, ep.season, ep.episode)
+      const tmdbEpisode = fetched?.data ?? null
 
-      if (tmdbEpisode) {
+      if (fetched && tmdbEpisode) {
         const updateData: Record<string, unknown> = {}
 
         if (!existingEp.still_url && tmdbEpisode.still_path) {
@@ -514,8 +480,9 @@ async function saveEpisodesWithTmdb(
           updateData.overview = tmdbEpisode.overview
         }
         // Mettre a jour le titre si c'est un nom de fichier brut
-        if (tmdbEpisode.name && existingEp.title?.includes('.')) {
-          updateData.title = tmdbEpisode.name
+        if (existingEp.title?.includes('.')) {
+          updateData.title = fetched.title.title
+          updateData.title_provisional = fetched.title.provisional
         }
         if (tmdbEpisode.air_date) updateData.air_date = tmdbEpisode.air_date
         if (tmdbEpisode.vote_average) updateData.rating = tmdbEpisode.vote_average

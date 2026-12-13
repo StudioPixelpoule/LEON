@@ -793,3 +793,15 @@
 - Écartée : retirer les bandes-annonces.
 - Prise par : Lionel (2026-12-12, 13 h 30 et 13 h 32).
 
+## 2026-12-13 : bandes-annonces rapides, bouton pause de YouTube accepté au démarrage (BANDES-ANNONCES-2)
+- Décision : la vidéo remplace l'affiche après 1 s de lecture réelle, sur tous les appareils, sans détection du type d'appareil. Le bouton pause rond de YouTube reste visible quelques secondes au démarrage : exception acceptée à la décision du 2026-12-12 (« rien de YouTube visible »). Nom de la chaîne, barre et suggestions restent cachés.
+- Pourquoi : la mesure de la session CF montre que YouTube affiche ce bouton environ 4 s sur tous les appareils, sans réglage pour l'éviter ; attendre 4 s rendait la bande-annonce trop lente sur ordinateur (environ 4,7 s après l'ouverture d'une fiche, 1,6 s désormais).
+- Écartées : A, attendre 4,3 s partout pour ne rien montrer ; une attente différente selon l'appareil.
+- Prise par : Lionel (2026-12-13, 2 h 24).
+
+## 2026-12-13 : titres d'épisodes, anglais en attendant le français (ÉPISODES-TITRES)
+- Décision : option A. Quand TMDB n'a pas de titre français pour un épisode (il renvoie « Épisode N »), LEON affiche le titre anglais, ou à défaut le titre dans la langue originale de la série ; s'il n'y en a aucun, « Épisode N » reste. LEON revérifie régulièrement ces épisodes et prend le titre français dès qu'il existe.
+- Pourquoi : 239 épisodes (20 séries, 30 saisons) portaient un titre générique, jamais rafraîchi après l'import.
+- Écartées : B, garder « Épisode N » en attendant le français ; C, n'afficher que le numéro.
+- Prise par : Lionel (2026-12-13, 4 h 05), sur recommandation de l'orchestration.
+
