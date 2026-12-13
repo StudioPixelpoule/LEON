@@ -40,6 +40,14 @@ export async function register() {
     } catch (error) {
       console.error('[EMAIL] request-arrived timer not started:', error instanceof Error ? error.name : 'unknown')
     }
+
+    // Provisional episode titles (TITRES-ÉPISODES): looked at again shortly after start-up, then once a day
+    try {
+      const { startEpisodeTitleRefresh } = await import('./lib/episode-titles/scheduler')
+      startEpisodeTitleRefresh()
+    } catch (error) {
+      console.error('[TMDB] episode titles refresh not started:', error instanceof Error ? error.name : 'unknown')
+    }
   }
 
   if (process.env.NEXT_RUNTIME === 'edge') {

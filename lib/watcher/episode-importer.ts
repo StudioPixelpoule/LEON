@@ -1,57 +1,19 @@
 /**
  * Import d'épisodes de séries dans la base de données.
  * - Détection du dossier série parent
- * - Récupération métadonnées TMDB par épisode
+ * - Récupération métadonnées TMDB par épisode (titre : lib/episode-titles,
+ *   français, sinon anglais, sinon langue originale, sinon « Épisode N »)
  * - Création automatique de la série si absente
  */
 
 import path from 'path'
-import { TMDB_API_KEY, TMDB_BASE_URL, SERIES_DIR } from './types'
+import { SERIES_DIR } from './types'
 import { cleanEpisodeTitle } from './filename-parser'
 import { invalidateMediaCaches } from '@/lib/cache-invalidation'
 import { recordBecameAvailable } from '@/lib/availability-store'
 import { seriesRootOf } from '@/lib/series-safety'
-import type { TmdbEpisodeMetadata } from './types'
-
-/**
- * Récupérer les métadonnées TMDB d'un épisode.
- * Essaie en français d'abord, puis fallback en anglais.
- */
-export async function fetchTmdbEpisodeMetadata(
-  tmdbSeriesId: number,
-  seasonNumber: number,
-  episodeNumber: number
-): Promise<TmdbEpisodeMetadata | null> {
-  if (!TMDB_API_KEY) return null
-
-  try {
-    const baseUrl = `${TMDB_BASE_URL}/tv/${tmdbSeriesId}/season/${seasonNumber}/episode/${episodeNumber}?api_key=${TMDB_API_KEY}`
-
-    const response = await fetch(`${baseUrl}&language=fr-FR`)
-    let dataFr: TmdbEpisodeMetadata | null = null
-
-    if (response.ok) {
-      dataFr = await response.json()
-      if (dataFr && (dataFr.overview || dataFr.still_path)) {
-        return dataFr
-      }
-    }
-
-    // Fallback anglais si FR echoue ou donnees FR incompletes
-    const responseEn = await fetch(`${baseUrl}&language=en-US`)
-    if (!responseEn.ok) return dataFr
-
-    const dataEn: TmdbEpisodeMetadata = await responseEn.json()
-
-    if (dataFr?.name) {
-      return { ...dataEn, name: dataFr.name }
-    }
-
-    return dataEn
-  } catch {
-    return null
-  }
-}
+import { fetchEpisodeWithTitle } from '@/lib/episode-titles/tmdb'
+import { insertEpisode } from '@/lib/episode-titles/insert'
 
 /**
  * Importer un épisode de série dans la base de données.
@@ -195,14 +157,16 @@ async function addEpisodeToExistingSeries(
 
   // Récupérer les métadonnées TMDB si la série a un tmdb_id
   if (existingSeries.tmdb_id) {
-    const tmdbEpisode = await fetchTmdbEpisodeMetadata(
+    const fetched = await fetchEpisodeWithTitle(
       existingSeries.tmdb_id,
       seasonNumber,
       episodeNumber
     )
 
-    if (tmdbEpisode) {
-      if (tmdbEpisode.name) episodeData.title = tmdbEpisode.name
+    if (fetched) {
+      const tmdbEpisode = fetched.data
+      episodeData.title = fetched.title.title
+      episodeData.title_provisional = fetched.title.provisional
       if (tmdbEpisode.overview) episodeData.overview = tmdbEpisode.overview
       if (tmdbEpisode.still_path) episodeData.still_url = `https://image.tmdb.org/t/p/w500${tmdbEpisode.still_path}`
       if (tmdbEpisode.air_date) episodeData.air_date = tmdbEpisode.air_date
@@ -212,7 +176,7 @@ async function addEpisodeToExistingSeries(
   }
 
   // Ajouter l'épisode
-  const { error: epError } = await supabase.from('episodes').insert(episodeData)
+  const { error: epError } = await insertEpisode(supabase, episodeData)
 
   if (epError) {
     console.error(`[WATCHER] Erreur ajout épisode:`, epError.message)

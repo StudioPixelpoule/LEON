@@ -85,6 +85,7 @@ export type Database = {
           series_id: string | null
           still_url: string | null
           title: string
+          title_provisional: boolean
           tmdb_episode_id: number | null
           tmdb_series_id: number | null
           updated_at: string | null
@@ -106,6 +107,7 @@ export type Database = {
           series_id?: string | null
           still_url?: string | null
           title: string
+          title_provisional?: boolean
           tmdb_episode_id?: number | null
           tmdb_series_id?: number | null
           updated_at?: string | null
@@ -127,6 +129,7 @@ export type Database = {
           series_id?: string | null
           still_url?: string | null
           title?: string
+          title_provisional?: boolean
           tmdb_episode_id?: number | null
           tmdb_series_id?: number | null
           updated_at?: string | null
