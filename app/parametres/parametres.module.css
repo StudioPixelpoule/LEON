@@ -1,0 +1,267 @@
+/*
+ * Page Paramètres: the page margin and title of Ma liste, then three sober
+ * cards in the language of the sign-in pages (FRONT-6): surface colour, 10px
+ * radius, 0.5px rule at 12 %, fields at least 44px tall with the label always
+ * shown, errors after a small rust square, the shared light pill.
+ *
+ * Values that matter on screen are declared twice, a literal first, for TV
+ * browsers that do not read CSS variables (same rule as styles/globals.css).
+ */
+
+.main {
+  min-height: 100vh;
+  padding: 104px 64px 96px;
+  padding: calc(var(--leon-header-height) + 32px) var(--leon-page-margin) 96px;
+  background: #08090a;
+  background: var(--leon-bg);
+}
+
+/* Set like the title of Ma liste */
+.title {
+  margin: 0 0 32px;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 32px;
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
+  letter-spacing: -0.022em;
+  line-height: 1.05;
+}
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 560px;
+}
+
+.section {
+  padding: 32px;
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  border: var(--leon-hairline) solid var(--leon-rule-strong);
+  border-radius: 10px;
+  border-radius: var(--leon-radius);
+  background: #0f1011;
+  background: var(--leon-surface);
+}
+
+.sectionTitle {
+  margin: 0 0 8px;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 20px;
+  font-weight: 510;
+  font-weight: var(--leon-weight-medium);
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+}
+
+.text {
+  margin: 0;
+  color: #8a8f98;
+  color: var(--leon-text);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.form {
+  composes: form from '../login/login.module.css';
+}
+
+.field {
+  composes: field from '../login/login.module.css';
+}
+
+.label {
+  composes: label from '../login/login.module.css';
+}
+
+.input {
+  composes: input from '../login/login.module.css';
+}
+
+.hint {
+  composes: text from '../login/login.module.css';
+}
+
+.error {
+  composes: error from '../login/login.module.css';
+}
+
+.toggle {
+  composes: toggle from '../login/login.module.css';
+}
+
+/* The button and its discreet confirmation, side by side when there is room */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+/* The shared light pill, as wide as its words (full width on phones) */
+.button {
+  composes: pillLight from '../../styles/actions.module.css';
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.secondaryButton {
+  composes: pillOutline from '../../styles/actions.module.css';
+  align-self: flex-start;
+}
+
+/* A short confirmation, no frame: nothing shows while it is empty */
+.notice {
+  margin: 0;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.notice:empty {
+  display: none;
+}
+
+/* The address, read only, under the name */
+.readOnly {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 24px 0 0;
+  padding-top: 20px;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.08);
+  border-top: var(--leon-hairline) solid var(--leon-rule);
+}
+
+.value {
+  margin: 0;
+  color: #8a8f98;
+  color: var(--leon-text);
+  font-size: 15px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The digest switch: one button (role="switch") holding its words and the
+ * track, so that the whole row answers a click, a tap, Enter or the OK of the
+ * remote. :focus first, for browsers without :focus-visible (older TVs).
+ */
+.switchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 56px;
+  margin-top: 20px;
+  padding: 8px 0;
+  border: none;
+  background: none;
+  color: #f7f8f8;
+  color: var(--leon-text-strong);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.switchRow:focus {
+  outline: 2px solid #f7f8f8;
+  outline: 2px solid var(--leon-text-strong);
+  outline-offset: 4px;
+  border-radius: 10px;
+  border-radius: var(--leon-radius);
+}
+
+.switchRow:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.switchRow:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.switchLabel {
+  font-size: 15px;
+  line-height: 22px;
+}
+
+/* Off: an outlined track, the knob on the left. On: white, the knob on the right */
+.switchTrack {
+  position: relative;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 26px;
+  border: 0.5px solid rgba(255, 255, 255, 0.26);
+  border: var(--leon-hairline) solid var(--leon-stroke);
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
+  background: #08090a;
+  background: var(--leon-bg);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.switchThumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 19px;
+  height: 19px;
+  border-radius: 9999px;
+  border-radius: var(--leon-radius-pill);
+  background: #8a8f98;
+  background: var(--leon-text);
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+
+.switchRow[aria-checked='true'] .switchTrack {
+  border-color: #f7f8f8;
+  border-color: var(--leon-text-strong);
+  background: #f7f8f8;
+  background: var(--leon-text-strong);
+}
+
+.switchRow[aria-checked='true'] .switchThumb {
+  transform: translateX(18px);
+  background: #08090a;
+  background: var(--leon-bg);
+}
+
+.switchRow:hover:not(:disabled) .switchTrack {
+  border-color: #f7f8f8;
+  border-color: var(--leon-text-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switchTrack,
+  .switchThumb {
+    transition: none;
+  }
+}
+
+@media (max-width: 599px) {
+  .title {
+    font-size: 26px;
+    margin-bottom: 24px;
+  }
+
+  .section {
+    padding: 24px 20px;
+  }
+
+  .actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .button {
+    width: 100%;
+  }
+}

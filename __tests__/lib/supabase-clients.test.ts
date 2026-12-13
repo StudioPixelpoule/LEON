@@ -19,6 +19,7 @@ const ROOT = path.resolve(__dirname, '../..')
 
 /** The files allowed to use the public key: Supabase Auth only */
 const AUTH_ONLY_FILES = [
+  'app/api/auth/change-password/route.ts',
   'app/api/auth/forgot-password/route.ts',
   'app/api/auth/set-password/route.ts',
   'contexts/AuthContext.tsx',

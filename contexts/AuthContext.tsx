@@ -14,6 +14,8 @@ type AuthContextType = {
   loading: boolean
   signIn: (email: string, password: string) => Promise<{ error: string | null }>
   signOut: () => Promise<void>
+  /** Reads the account again (after a change of name on the "Paramètres" page) */
+  refreshUser: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -127,9 +129,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     router.refresh()
   }, [supabase, router])
 
+  const refreshUser = useCallback(async () => {
+    if (!supabase) return
+    // A renewed session carries the account as it is now; onAuthStateChange
+    // then hands it to every screen (the header shows the new name)
+    const { error } = await supabase.auth.refreshSession()
+    if (error) console.warn('[AUTH] account not read again:', authErrorForLog(error, { withText: false }))
+  }, [supabase])
+
   const value = useMemo(() => ({
-    user, session, loading, signIn, signOut
-  }), [user, session, loading, signIn, signOut])
+    user, session, loading, signIn, signOut, refreshUser
+  }), [user, session, loading, signIn, signOut, refreshUser])
 
   return (
     <AuthContext.Provider value={value}>
