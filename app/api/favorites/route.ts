@@ -1,208 +1,258 @@
 /**
- * API Route: Gestion des favoris (Ma liste)
- * GET - Récupérer les favoris
- * POST - Ajouter un favori
- * DELETE - Supprimer un favori
- * 
- * Supporte le tracking multi-utilisateurs via user_id
+ * API Route: « Ma liste » (table favorites)
+ * GET    - the signed-in user's list: ?type=movie (default), series, or all
+ *          (films and series mixed), most recently added first
+ * POST   - add a film or a series: { mediaId, mediaType: 'movie' | 'series' }
+ * DELETE - remove one: ?mediaId=…&mediaType=movie|series
+ *
+ * The user always comes from the verified session (a userId sent by the client
+ * is ignored), and every query is filtered on that user. Any other kind than
+ * a film or a series is refused (400).
+ *
+ * The list only gives titles that still exist and that can be watched, by the
+ * rule of lib/availability.ts: a film once converted, a series once at least
+ * one of its episodes is converted (as on the Séries page).
  */
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 import { createSupabaseAdmin } from '@/lib/supabase'
+import { isPlayable, PLAYABLE_COLUMN, PLAYABLE_VALUE } from '@/lib/availability'
+import {
+  compareFavoritedLatestFirst,
+  parseFavoriteListFilter,
+  parseFavoriteType,
+  yearOf,
+  type FavoriteItem,
+  type FavoriteMovieItem,
+  type FavoriteSeriesItem,
+  type FavoriteType,
+} from '@/lib/favorites'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
 
-// Interface pour les données média de la jointure Supabase
-// Types alignés avec database.types.ts
-interface MediaData {
-  id?: string
-  title?: string
-  original_title?: string
-  year?: number | null
-  duration?: number | null
-  formatted_runtime?: string | null
-  file_size?: string | null  // string dans la DB
-  quality?: string | null
-  tmdb_id?: number | null
-  poster_url?: string | null
-  backdrop_url?: string | null
-  overview?: string | null
-  genres?: string[] | null  // array dans la DB
-  release_date?: string | null
-  rating?: number | null
-  vote_count?: number | null
-  tagline?: string | null
-  trailer_url?: string | null
-  pcloud_fileid?: string | null
+const TYPE_ERROR = 'mediaType doit valoir « movie » ou « series »'
+
+/** A row of the favorites table, as read here */
+interface FavoriteRow {
+  id: string
+  media_id: string
+  media_type: string | null
+  created_at: string | null
 }
 
-/**
- * GET - Récupérer tous les favoris (avec infos média)
- * Utilise la vue favorites_with_media pour éviter les problèmes de jointure
- */
-export async function GET(request: NextRequest) {
-  const { user: authUser, error: authError } = await requireAuth(request)
-  if (authError || !authUser) return authErrorResponse(authError || 'Non authentifié')
-  
-  try {
-    const supabase = createSupabaseAdmin()
-    const searchParams = request.nextUrl.searchParams
-    const mediaType = searchParams.get('type') || 'movie'
-    const userId = authUser.id // Utiliser l'ID du token, pas le query param
-    
-    // Essayer d'abord la vue favorites_with_media
-    let query = supabase
-      .from('favorites_with_media')
-      .select('*')
-      .eq('media_type', mediaType)
-    
-    // Filtrer par utilisateur
-    if (userId) {
-      query = query.eq('user_id', userId)
-    } else {
-      query = query.is('user_id', null)
-    }
-    
-    let { data: favorites, error } = await query.order('created_at', { ascending: false })
-    
-    // Fallback: si la vue n'existe pas, utiliser deux requêtes
-    if (error && error.message.includes('does not exist')) {
-      console.log('[FAVORITES] Vue favorites_with_media non trouvée, fallback sur requêtes séparées')
-      
-      // Requête 1: récupérer les favoris
-      let favQuery = supabase
-        .from('favorites')
-        .select('id, media_id, media_type, user_id, created_at')
-        .eq('media_type', mediaType)
-      
-      if (userId) {
-        favQuery = favQuery.eq('user_id', userId)
-      } else {
-        favQuery = favQuery.is('user_id', null)
-      }
-      
-      const { data: favs, error: favError } = await favQuery.order('created_at', { ascending: false })
-      
-      if (favError) {
-        console.error('[FAVORITES] Erreur récupération:', favError.message)
-        return NextResponse.json(
-          { error: `Erreur base de données: ${favError.message}` },
-          { status: 500 }
-        )
-      }
-      
-      if (!favs || favs.length === 0) {
-        return NextResponse.json({ success: true, favorites: [] })
-      }
-      
-      // Requête 2: récupérer les médias correspondants (transcodés uniquement)
-      const mediaIds = favs.map(f => f.media_id).filter(Boolean)
-      const { data: medias } = await supabase
-        .from('media')
-        .select('*')
-        .in('id', mediaIds)
-        .eq('is_transcoded', true)
-      
-      // Combiner les résultats
-      const mediaMap = new Map((medias || []).map(m => [m.id, m]))
-      favorites = favs.map(fav => ({
-        ...fav,
-        ...(mediaMap.get(fav.media_id) || {}),
-        favorite_id: fav.id
-      }))
-      error = null
-    }
-    
-    if (error) {
-      console.error('[FAVORITES] Erreur récupération:', error.message, error.details, error.hint)
-      return NextResponse.json(
-        { error: `Erreur base de données: ${error.message}`, details: error.details },
-        { status: 500 }
-      )
-    }
-    
-    // Si pas de favoris, retourner liste vide
-    if (!favorites || favorites.length === 0) {
-      return NextResponse.json({
-        success: true,
-        favorites: []
-      })
-    }
-    
-    // Transformer les données pour le format attendu par le front
-    const favoritesWithMedia = favorites
-      .filter(fav => fav.title) // Filtrer les médias non trouvés
-      .map(fav => ({
-        id: fav.id || fav.media_id || '',
-        title: fav.title || '',
-        original_title: fav.original_title || null,
-        year: fav.year || null,
-        duration: fav.duration || null,
-        formatted_runtime: fav.formatted_runtime || null,
-        file_size: fav.file_size || null,
-        quality: fav.quality || null,
-        tmdb_id: fav.tmdb_id || null,
-        poster_url: fav.poster_url || null,
-        backdrop_url: fav.backdrop_url || null,
-        overview: fav.overview || null,
-        genres: fav.genres || [],
-        release_date: fav.release_date || null,
-        rating: fav.rating || null,
-        vote_count: fav.vote_count || null,
-        tagline: fav.tagline || null,
-        trailer_url: fav.trailer_url || null,
-        pcloud_fileid: fav.pcloud_fileid || '',
-        favorite_id: fav.favorite_id || fav.id,
-        favorited_at: fav.created_at
-      }))
-    
-    return NextResponse.json({
-      success: true,
-      favorites: favoritesWithMedia
-    })
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Erreur inconnue'
-    console.error('[FAVORITES] Erreur GET:', errorMessage)
-    return NextResponse.json(
-      { error: 'Erreur serveur', details: errorMessage },
-      { status: 500 }
-    )
+/** A film row, as read here */
+interface MovieRow {
+  id: string
+  title: string | null
+  original_title: string | null
+  year: number | null
+  duration: number | null
+  formatted_runtime: string | null
+  file_size: string | null
+  quality: string | null
+  tmdb_id: number | null
+  poster_url: string | null
+  backdrop_url: string | null
+  overview: string | null
+  genres: string[] | null
+  release_date: string | null
+  rating: number | null
+  vote_count: number | null
+  tagline: string | null
+  trailer_url: string | null
+  pcloud_fileid: string | null
+}
+
+/** A series row with the conversion state of its episodes, as read here */
+interface SeriesRow {
+  id: string
+  title: string | null
+  original_title: string | null
+  poster_url: string | null
+  backdrop_url: string | null
+  overview: string | null
+  genres: string[] | null
+  rating: number | null
+  tmdb_id: number | null
+  trailer_url: string | null
+  first_air_date: string | null
+  episodes: Array<{ is_transcoded: boolean | null }> | null
+}
+
+const MOVIE_COLUMNS = 'id, title, original_title, year, duration, formatted_runtime, file_size, quality, tmdb_id, poster_url, backdrop_url, overview, genres, release_date, rating, vote_count, tagline, trailer_url, pcloud_fileid'
+const SERIES_COLUMNS = `id, title, original_title, poster_url, backdrop_url, overview, genres, rating, tmdb_id, trailer_url, first_air_date, episodes (${PLAYABLE_COLUMN})`
+
+/** Ids of films and series are UUIDs: anything else cannot match, and would break the whole query */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function serverError(scope: string, error: unknown): NextResponse {
+  const message = error instanceof Error ? error.message : (error as { message?: string } | null)?.message ?? 'Erreur inconnue'
+  console.error(`[FAVORITES] Erreur ${scope}:`, message)
+  return NextResponse.json({ error: 'Erreur serveur', details: message }, { status: 500 })
+}
+
+function idsOf(favorites: FavoriteRow[], type: FavoriteType): string[] {
+  return Array.from(new Set(
+    favorites.filter(f => (f.media_type ?? 'movie') === type).map(f => f.media_id).filter(id => UUID.test(id))
+  ))
+}
+
+function movieItem(fav: FavoriteRow, movie: MovieRow): FavoriteMovieItem {
+  return {
+    media_type: 'movie',
+    id: movie.id,
+    title: movie.title ?? '',
+    original_title: movie.original_title ?? null,
+    year: movie.year ?? null,
+    duration: movie.duration ?? null,
+    formatted_runtime: movie.formatted_runtime ?? null,
+    file_size: movie.file_size ?? null,
+    quality: movie.quality ?? null,
+    tmdb_id: movie.tmdb_id ?? null,
+    poster_url: movie.poster_url ?? null,
+    backdrop_url: movie.backdrop_url ?? null,
+    overview: movie.overview ?? null,
+    genres: movie.genres ?? [],
+    release_date: movie.release_date ?? null,
+    rating: movie.rating ?? null,
+    vote_count: movie.vote_count ?? null,
+    tagline: movie.tagline ?? null,
+    trailer_url: movie.trailer_url ?? null,
+    pcloud_fileid: movie.pcloud_fileid ?? '',
+    favorite_id: fav.id,
+    favorited_at: fav.created_at,
+  }
+}
+
+function seriesItem(fav: FavoriteRow, series: SeriesRow): FavoriteSeriesItem {
+  return {
+    media_type: 'series',
+    id: series.id,
+    title: series.title ?? '',
+    original_title: series.original_title ?? null,
+    year: yearOf(series.first_air_date),
+    first_air_date: series.first_air_date ?? null,
+    poster_url: series.poster_url ?? null,
+    backdrop_url: series.backdrop_url ?? null,
+    overview: series.overview ?? null,
+    genres: series.genres ?? [],
+    rating: series.rating ?? null,
+    tmdb_id: series.tmdb_id ?? null,
+    trailer_url: series.trailer_url ?? null,
+    favorite_id: fav.id,
+    favorited_at: fav.created_at,
   }
 }
 
 /**
- * POST - Ajouter un média aux favoris
+ * GET - the user's list, with what the cards and the sheets need
+ */
+export async function GET(request: NextRequest) {
+  const { user: authUser, error: authError } = await requireAuth(request)
+  if (authError || !authUser) return authErrorResponse(authError || 'Non authentifié')
+
+  const filter = parseFavoriteListFilter(request.nextUrl.searchParams.get('type'))
+  if (!filter) {
+    return NextResponse.json({ error: 'type doit valoir « movie », « series » ou « all »' }, { status: 400 })
+  }
+
+  try {
+    const supabase = createSupabaseAdmin()
+
+    let favQuery = supabase
+      .from('favorites')
+      .select('id, media_id, media_type, created_at')
+      .eq('user_id', authUser.id)
+    if (filter !== 'all') favQuery = favQuery.eq('media_type', filter)
+    const { data: favData, error: favError } = await favQuery.order('created_at', { ascending: false })
+    if (favError) return serverError('récupération', favError)
+
+    const favorites = (favData ?? []) as FavoriteRow[]
+    if (favorites.length === 0) {
+      return NextResponse.json({ success: true, favorites: [] })
+    }
+
+    const movieIds = idsOf(favorites, 'movie')
+    const seriesIds = idsOf(favorites, 'series')
+
+    // Films still in the catalogue and converted
+    const movies = new Map<string, MovieRow>()
+    if (movieIds.length > 0) {
+      const { data, error } = await supabase
+        .from('media')
+        .select(MOVIE_COLUMNS)
+        .in('id', movieIds)
+        .eq(PLAYABLE_COLUMN, PLAYABLE_VALUE)
+      if (error) return serverError('films', error)
+      for (const movie of (data ?? []) as unknown as MovieRow[]) movies.set(movie.id, movie)
+    }
+
+    // Series still in the catalogue, with at least one converted episode
+    const series = new Map<string, SeriesRow>()
+    if (seriesIds.length > 0) {
+      const { data, error } = await supabase
+        .from('series')
+        .select(SERIES_COLUMNS)
+        .in('id', seriesIds)
+      if (error) return serverError('séries', error)
+      for (const serie of (data ?? []) as unknown as SeriesRow[]) {
+        if ((serie.episodes ?? []).some(isPlayable)) series.set(serie.id, serie)
+      }
+    }
+
+    const items: FavoriteItem[] = []
+    for (const fav of favorites) {
+      const type = fav.media_type ?? 'movie'
+      if (type === 'movie') {
+        const movie = movies.get(fav.media_id)
+        if (movie?.title) items.push(movieItem(fav, movie))
+      } else if (type === 'series') {
+        const serie = series.get(fav.media_id)
+        if (serie?.title) items.push(seriesItem(fav, serie))
+      }
+    }
+    items.sort(compareFavoritedLatestFirst)
+
+    return NextResponse.json({ success: true, favorites: items })
+  } catch (error) {
+    return serverError('GET', error)
+  }
+}
+
+/**
+ * POST - add a film or a series to the user's list
  */
 export async function POST(request: NextRequest) {
   const { user: authUser, error: authError } = await requireAuth(request)
   if (authError || !authUser) return authErrorResponse(authError || 'Non authentifié')
-  
+
   try {
-    const body = await request.json()
-    const { mediaId, mediaType = 'movie' } = body
-    const userId = authUser.id // Utiliser l'ID du token
-    
+    const body = (await request.json().catch(() => null)) as { mediaId?: unknown; mediaType?: unknown } | null
+    const mediaId = typeof body?.mediaId === 'string' ? body.mediaId : ''
+    const mediaType = parseFavoriteType(body?.mediaType)
+    const userId = authUser.id // the session's user, never the client's
+
     if (!mediaId) {
-      return NextResponse.json(
-        { error: 'mediaId requis' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'mediaId requis' }, { status: 400 })
     }
-    
+    if (!mediaType) {
+      return NextResponse.json({ error: TYPE_ERROR }, { status: 400 })
+    }
+
     const supabase = createSupabaseAdmin()
-    
-    // Vérifier si déjà en favori pour cet utilisateur
-    const existingQuery = supabase
+
+    // Already in the list
+    const { data: existing } = await supabase
       .from('favorites')
       .select('id')
       .eq('media_id', mediaId)
       .eq('media_type', mediaType)
       .eq('user_id', userId)
-    
-    const { data: existing } = await existingQuery.limit(1).maybeSingle()
-    
+      .limit(1)
+      .maybeSingle()
+
     if (existing) {
       return NextResponse.json({
         success: true,
@@ -210,93 +260,58 @@ export async function POST(request: NextRequest) {
         message: 'Déjà dans les favoris'
       })
     }
-    
-    // Ajouter aux favoris
-    const insertData: Record<string, unknown> = {
-      media_id: mediaId,
-      media_type: mediaType
-    }
-    
-    if (userId) {
-      insertData.user_id = userId
-    }
-    
+
     const { data, error } = await supabase
       .from('favorites')
-      .insert(insertData)
+      .insert({ media_id: mediaId, media_type: mediaType, user_id: userId })
       .select()
       .single()
-    
-    if (error) {
-      console.error('[API] Erreur ajout favori:', error)
-      throw error
-    }
-    
-    console.log(`[FAVORITES] ❤️ Ajouté aux favoris: ${mediaId} (user: ${userId || 'anonymous'})`)
-    
-    return NextResponse.json({
-      success: true,
-      action: 'added',
-      data
-    })
+
+    if (error) return serverError('POST', error)
+
+    console.log(`[FAVORITES] Ajouté à Ma liste: ${mediaType} ${mediaId} (user: ${userId})`)
+
+    return NextResponse.json({ success: true, action: 'added', data })
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Erreur inconnue'
-    console.error('[FAVORITES] Erreur POST:', errorMessage)
-    return NextResponse.json(
-      { error: 'Erreur serveur', details: errorMessage },
-      { status: 500 }
-    )
+    return serverError('POST', error)
   }
 }
 
 /**
- * DELETE - Supprimer un média des favoris
+ * DELETE - remove a film or a series from the user's list
  */
 export async function DELETE(request: NextRequest) {
   const { user: authUser, error: authError } = await requireAuth(request)
   if (authError || !authUser) return authErrorResponse(authError || 'Non authentifié')
-  
+
   try {
     const searchParams = request.nextUrl.searchParams
     const mediaId = searchParams.get('mediaId')
-    const mediaType = searchParams.get('mediaType') || 'movie'
-    const userId = authUser.id // Utiliser l'ID du token
-    
+    const mediaType = parseFavoriteType(searchParams.get('mediaType'))
+    const userId = authUser.id // the session's user, never the client's
+
     if (!mediaId) {
-      return NextResponse.json(
-        { error: 'mediaId requis' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'mediaId requis' }, { status: 400 })
     }
-    
+    if (!mediaType) {
+      return NextResponse.json({ error: TYPE_ERROR }, { status: 400 })
+    }
+
     const supabase = createSupabaseAdmin()
-    
-    const deleteQuery = supabase
+
+    const { error } = await supabase
       .from('favorites')
       .delete()
       .eq('media_id', mediaId)
       .eq('media_type', mediaType)
       .eq('user_id', userId)
-    
-    const { error } = await deleteQuery
-    
-    if (error) {
-      console.error('[API] Erreur suppression favori:', error)
-      throw error
-    }
-    
-    console.log(`[FAVORITES] 💔 Retiré des favoris: ${mediaId} (user: ${userId || 'anonymous'})`)
-    
-    return NextResponse.json({
-      success: true,
-      action: 'removed'
-    })
+
+    if (error) return serverError('DELETE', error)
+
+    console.log(`[FAVORITES] Retiré de Ma liste: ${mediaType} ${mediaId} (user: ${userId})`)
+
+    return NextResponse.json({ success: true, action: 'removed' })
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Erreur inconnue'
-    console.error('[FAVORITES] Erreur DELETE:', errorMessage)
-    return NextResponse.json(
-      { error: 'Erreur serveur', details: errorMessage },
-      { status: 500 }
-    )
+    return serverError('DELETE', error)
   }
 }

@@ -1,7 +1,7 @@
 /**
- * FavoriteButton: « Ma liste » in a film sheet. Outlined pill shared with the
- * featured film's « Plus d'infos » (styles/actions.module.css); a plus while
- * the film is not in the list, a check once it is. The state is also given to
+ * FavoriteButton: « Ma liste » in a film or series sheet. Outlined pill shared
+ * with the featured film's « Plus d'infos » (styles/actions.module.css); a plus
+ * while the title is not in the list, a check once it is. The state is also given to
  * screen readers (aria-pressed).
  */
 

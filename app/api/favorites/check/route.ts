@@ -1,11 +1,13 @@
 /**
- * API Route: Vérifier si un média est en favori
- * GET /api/favorites/check?mediaId=xxx&userId=xxx
+ * API Route: is a film or a series in the signed-in user's « Ma liste »?
+ * GET /api/favorites/check?mediaId=xxx&mediaType=movie|series
+ * The user comes from the session (a userId sent by the client is ignored).
  */
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth, authErrorResponse } from '@/lib/api-auth'
 import { createSupabaseAdmin } from '@/lib/supabase'
+import { parseFavoriteType } from '@/lib/favorites'
 
 // Forcer le rendu dynamique
 export const dynamic = 'force-dynamic'
@@ -17,11 +19,17 @@ export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams
     const mediaId = searchParams.get('mediaId')
-    const mediaType = searchParams.get('mediaType') || 'movie'
+    const mediaType = parseFavoriteType(searchParams.get('mediaType'))
     
     if (!mediaId) {
       return NextResponse.json(
         { error: 'mediaId requis' },
+        { status: 400 }
+      )
+    }
+    if (!mediaType) {
+      return NextResponse.json(
+        { error: 'mediaType doit valoir « movie » ou « series »' },
         { status: 400 }
       )
     }
@@ -47,7 +55,7 @@ export async function GET(request: NextRequest) {
       isFavorite: !!data
     })
   } catch (error: unknown) {
-    console.error('[API] Erreur check favori:', error)
+    console.error('[FAVORITES] Erreur vérification:', error)
     return NextResponse.json(
       { error: 'Erreur serveur' },
       { status: 500 }
