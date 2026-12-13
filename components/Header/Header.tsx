@@ -79,12 +79,6 @@ export default function Header({ movies, onMovieClick, series, onSeriesClick, on
     router.push('/admin')
   }
 
-  const handleSettings = () => {
-    setMenuOpen(false)
-    // TODO: implémenter les paramètres
-    console.log('[HEADER] Paramètres à venir')
-  }
-
   const handleLogout = async () => {
     setMenuOpen(false)
     await signOut()
@@ -179,10 +173,10 @@ export default function Header({ movies, onMovieClick, series, onSeriesClick, on
                   <span>Ma liste</span>
                 </Link>
 
-                <button className={styles.menuItem} onClick={handleSettings}>
+                <Link href="/parametres" className={styles.menuItem} onClick={() => setMenuOpen(false)}>
                   <Settings size={18} />
                   <span>Paramètres</span>
-                </button>
+                </Link>
 
                 {isAdmin && (
                   <>

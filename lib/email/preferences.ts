@@ -146,6 +146,35 @@ async function setDigestByToken(token: unknown, subscribed: boolean): Promise<To
   }
 }
 
+/**
+ * Set the Friday digest on or off for a signed-in account, from the
+ * "Paramètres" page: the same change as the unsubscribe link. The row is
+ * created when the account has none (its token is drawn by the database);
+ * an existing row keeps its token, only weekly_digest changes.
+ */
+export async function setDigestForAccount(userId: string, subscribed: boolean): Promise<PreferenceAnswer<boolean>> {
+  try {
+    // insert ... on conflict (user_id) do update set weekly_digest: the token is not in the payload
+    const { data, error } = await createSupabaseAdmin()
+      .from(TABLE)
+      .upsert({ user_id: userId, weekly_digest: subscribed }, { onConflict: 'user_id' })
+      .select('weekly_digest')
+      .single()
+
+    if (error || !data) {
+      reportFailure('settings update', error)
+      return { status: 'unavailable' }
+    }
+
+    const value = (data as Pick<PreferenceRow, 'weekly_digest'>).weekly_digest
+    console.log(`[EMAIL] ${value ? 'resubscribed' : 'unsubscribed'} from the Friday digest (settings): account=${userId}`)
+    return { status: 'ok', value }
+  } catch (error) {
+    console.error(`[DB] email preferences: settings update failed: ${errorName(error)}`)
+    return { status: 'unavailable' }
+  }
+}
+
 export function unsubscribeWithToken(token: unknown): Promise<TokenAnswer> {
   return setDigestByToken(token, false)
 }

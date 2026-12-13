@@ -3,8 +3,8 @@
  *
  * The one place where an error of Supabase Auth becomes a sentence in French.
  * The sign-in (contexts/AuthContext.tsx), the "Mot de passe oublié" and
- * "Choisissez votre mot de passe" pages and their routes take their messages
- * from here. Supabase's own text (in English) is never shown: it only goes
+ * "Choisissez votre mot de passe" pages, the password section of the
+ * "Paramètres" page and their routes take their messages from here. Supabase's own text (in English) is never shown: it only goes
  * to the logs, through authErrorForLog, with any address taken out.
  *
  * No message tells whether an account exists for an address.
@@ -28,6 +28,14 @@ export const AUTH_MESSAGES = {
     'Ce mot de passe figure dans une fuite de données connue. Choisissez-en un autre.',
   passwordRefused:
     'Ce mot de passe n\'a pas été accepté et le lien ne peut plus servir. Demandez un nouveau lien, puis choisissez un autre mot de passe.',
+  // Password change from the "Paramètres" page (app/api/account/password)
+  currentPasswordMissing: 'Saisissez votre mot de passe actuel.',
+  currentPasswordWrong: 'Mot de passe actuel incorrect.',
+  samePassword: 'Choisissez un mot de passe différent de l\'actuel.',
+  reauthenticationNeeded:
+    'Pour changer de mot de passe, déconnectez-vous, reconnectez-vous, puis réessayez.',
+  tooManyPasswordAttempts:
+    'Trop de tentatives. Réessayez dans un quart d\'heure.',
 } as const
 
 export type AuthMessageKey = keyof typeof AUTH_MESSAGES
@@ -65,6 +73,9 @@ const MESSAGE_BY_CODE: Readonly<Record<string, AuthMessageKey>> = {
   flow_state_not_found: 'invalidLink',
   // New password refused
   weak_password: 'weakPassword',
+  same_password: 'samePassword',
+  // Supabase's "secure password change": the session is too old to change the password
+  reauthentication_needed: 'reauthenticationNeeded',
 }
 
 /**
