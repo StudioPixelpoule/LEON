@@ -241,8 +241,17 @@ describe('the refresh of provisional titles', () => {
     )
     await refreshProvisionalTitles(s.d)
     expect(s.seasonCalls).toEqual(['30:1:fr-FR', '30:1:en-US'])
-    // « Episode 1 » and « Épisode 1 » are both generic: « Épisode 1 » from TMDB fr is kept
-    expect(s.writes).toEqual([{ id: 'a1', title: 'Épisode 1', provisional: true }])
+  })
+
+  it('never swaps one generic title for another (« Épisode 1 » stays, « Episode 1 » too)', async () => {
+    const s = deps(
+      [episode('a1', 30, 1, 1, 'Épisode 1'), episode('a2', 30, 1, 2, 'Episode 2')],
+      { '30:1:fr-FR': { 1: 'Episode 1', 2: 'Épisode 2' }, '30:1:en-US': { 1: 'Episode 1', 2: 'Episode 2' } },
+      { 30: 'fr' }
+    )
+    const outcome = await refreshProvisionalTitles(s.d)
+    expect(s.writes).toEqual([])
+    expect(outcome.updated).toBe(0)
   })
 
   it('writes nothing for a season TMDB did not answer in French', async () => {

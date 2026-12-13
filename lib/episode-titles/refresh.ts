@@ -13,7 +13,8 @@
  *   (or a title an administrator wrote meanwhile) is never replaced.
  * - Nothing is written unless the title changes or becomes French.
  * - A season TMDB did not answer is left as it is; so is an episode TMDB
- *   does not list. A real title is never replaced by « Épisode N ».
+ *   does not list. While no title exists in any language, nothing is
+ *   written: a title is never replaced by « Épisode N ».
  * - One invalidation of the catalogue caches when at least one title changed.
  *
  * The database and TMDB come in through RefreshDeps, so the tests need neither.
@@ -135,7 +136,9 @@ export async function refreshProvisionalTitles(deps: RefreshDeps): Promise<Refre
       // A missing answer must not push the episode down to a lesser title
       if (choice.source !== 'fr' && englishMissing) continue
       if ((choice.source === 'original' || choice.source === 'placeholder') && originalMissing) continue
-      if (choice.source === 'placeholder' && !isGenericEpisodeTitle(episode.title)) continue
+      // Still no title in any language: the generic one stays as it is
+      // (neither a real title nor « Épisode 1 » ↔ « Episode 1 » swaps)
+      if (choice.source === 'placeholder') continue
       const changes = choice.title !== episode.title || !choice.provisional
       if (!changes) continue
       if (await deps.writeTitle(episode.id, choice.title, choice.provisional)) {
