@@ -19,6 +19,7 @@ import TmdbImage from '@/components/TmdbImage/TmdbImage'
 import { IMAGE_SIZES } from '@/lib/images/image-sizes'
 import type { TmdbImageKind } from '@/lib/images/tmdb-image'
 import { trailerFrameSize, type TrailerFrameSize } from '@/lib/youtube'
+import { loadYouTubeIframeApi } from '@/lib/youtube-iframe-api'
 import styles from './TrailerPlayer.module.css'
 
 // Types YouTube IFrame API (remplacement de @types/youtube)
@@ -254,60 +255,54 @@ const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(({
     }, END_WATCH_INTERVAL_MS)
   }, [hideVideo, stopEndWatch])
 
-  // Charger l'API YouTube
+  // Charger l'API YouTube (un seul chargement partagé par tous les lecteurs)
   useEffect(() => {
     if (!youtubeKey) return
     endingRef.current = false
+    // Unmounted (or another trailer) before the API is ready: nothing is created
+    let cancelled = false
 
-    // Charger le script YouTube API s'il n'existe pas
-    if (!window.YT) {
-      const tag = document.createElement('script')
-      tag.src = 'https://www.youtube.com/iframe_api'
-      const firstScriptTag = document.getElementsByTagName('script')[0]
-      firstScriptTag.parentNode?.insertBefore(tag, firstScriptTag)
+    const createPlayer = () => {
+      const container = containerRef.current
+      if (cancelled || !container) return
+      // The element itself, not an id: the hero and a sheet may show the same trailer
+      const playerDiv = document.createElement('div')
+      container.appendChild(playerDiv)
+
+      playerRef.current = new window.YT.Player(playerDiv, {
+        videoId: youtubeKey,
+        playerVars: {
+          autoplay: 1,
+          mute: 1, // Muet pour permettre l'autoplay
+          controls: 0, // Pas de contrôles
+          showinfo: 0,
+          rel: 0, // Pas de vidéos suggérées
+          modestbranding: 1,
+          iv_load_policy: 3, // Pas d'annotations
+          disablekb: 1, // Désactiver le clavier
+          fs: 0, // Pas de fullscreen
+          playsinline: 1,
+          loop: 0,
+          origin: window.location.origin
+        },
+        events: {
+          onReady: handlePlayerReady,
+          onStateChange: handleStateChange,
+          onError: handleError
+        }
+      })
+      keepOutOfSelection(container)
     }
 
-    // Callback quand l'API est prête
-    const onYouTubeReady = () => {
-      if (containerRef.current && youtubeKey) {
-        // Créer un div pour le player
-        const playerDiv = document.createElement('div')
-        playerDiv.id = `youtube-player-${youtubeKey}`
-        containerRef.current.appendChild(playerDiv)
-
-        playerRef.current = new window.YT.Player(playerDiv.id, {
-          videoId: youtubeKey,
-          playerVars: {
-            autoplay: 1,
-            mute: 1, // Muet pour permettre l'autoplay
-            controls: 0, // Pas de contrôles
-            showinfo: 0,
-            rel: 0, // Pas de vidéos suggérées
-            modestbranding: 1,
-            iv_load_policy: 3, // Pas d'annotations
-            disablekb: 1, // Désactiver le clavier
-            fs: 0, // Pas de fullscreen
-            playsinline: 1,
-            loop: 0,
-            origin: window.location.origin
-          },
-          events: {
-            onReady: handlePlayerReady,
-            onStateChange: handleStateChange,
-            onError: handleError
-          }
-        })
-        keepOutOfSelection(containerRef.current)
-      }
-    }
-
-    if (window.YT && window.YT.Player) {
-      onYouTubeReady()
-    } else {
-      window.onYouTubeIframeAPIReady = onYouTubeReady
-    }
+    loadYouTubeIframeApi()
+      .then(createPlayer)
+      .catch((error: unknown) => {
+        // No trailer: the picture simply stays
+        if (!cancelled) console.warn('[TRAILER] Bande-annonce non chargée, l\'image reste', error)
+      })
 
     return () => {
+      cancelled = true
       playerUsableRef.current = false
       if (playerRef.current) {
         playerRef.current.destroy()
@@ -502,7 +497,7 @@ export { IconVolumeOff, IconVolumeOn }
 declare global {
   interface Window {
     YT: typeof YT
-    onYouTubeIframeAPIReady: () => void
+    onYouTubeIframeAPIReady?: () => void
   }
 }
 
