@@ -29,6 +29,7 @@ interface FakePlayerOptions {
  */
 class FakePlayer {
   static last: FakePlayer | null = null
+  static created: FakePlayer[] = []
   destroy = vi.fn()
   mute?: () => void
   unMute?: () => void
@@ -39,10 +40,11 @@ class FakePlayer {
   // Set to false to stand for a YouTube API that dropped unloadModule
   static withUnloadModule = true
 
-  constructor(elementId: string, private options: FakePlayerOptions) {
+  constructor(target: string | HTMLElement, private options: FakePlayerOptions) {
     FakePlayer.last = this
+    FakePlayer.created.push(this)
     // Like YouTube: the placeholder div is replaced by the player's iframe
-    const placeholder = document.getElementById(elementId)
+    const placeholder = typeof target === 'string' ? document.getElementById(target) : target
     const frame = document.createElement('iframe')
     placeholder?.replaceWith(frame)
   }
@@ -60,13 +62,19 @@ class FakePlayer {
   }
 }
 
-function renderTrailer() {
+/** Lets the shared YouTube API load (a promise, settled in a microtask) reach the player */
+async function flushApiLoad() {
+  await act(async () => { await Promise.resolve() })
+}
+
+async function renderTrailer() {
   const ref = createRef<TrailerPlayerRef>()
   const onMuteChange = vi.fn()
   const onEnded = vi.fn()
   const view = render(
     <TrailerPlayer ref={ref} youtubeKey="abc123" backdropUrl="/backdrop.jpg" onMuteChange={onMuteChange} onEnded={onEnded} />
   )
+  await flushApiLoad()
   const player = FakePlayer.last
   if (!player || !ref.current) throw new Error('The trailer player was not created')
   return { ref, onMuteChange, onEnded, player, view }
@@ -83,10 +91,10 @@ describe('TrailerPlayer before the YouTube player is ready', () => {
     vi.unstubAllGlobals()
   })
 
-  it('does not throw when asked to mute while the player is still loading', () => {
+  it('does not throw when asked to mute while the player is still loading', async () => {
     // What the films page does when a movie is opened: the hero trailer is
     // told to mute, whether or not its player has finished loading
-    const { ref, onMuteChange, player } = renderTrailer()
+    const { ref, onMuteChange, player } = await renderTrailer()
     expect(player.mute).toBeUndefined()
 
     expect(() => act(() => ref.current?.mute())).not.toThrow()
@@ -95,16 +103,16 @@ describe('TrailerPlayer before the YouTube player is ready', () => {
     expect(ref.current?.isMuted()).toBe(true)
   })
 
-  it('does not throw when the sound button is used while the player is still loading', () => {
-    const { ref, onMuteChange } = renderTrailer()
+  it('does not throw when the sound button is used while the player is still loading', async () => {
+    const { ref, onMuteChange } = await renderTrailer()
 
     expect(() => act(() => ref.current?.toggleMute())).not.toThrow()
     expect(onMuteChange).not.toHaveBeenCalled()
     expect(ref.current?.isMuted()).toBe(true)
   })
 
-  it('mutes and unmutes normally once the player is ready', () => {
-    const { ref, onMuteChange, player } = renderTrailer()
+  it('mutes and unmutes normally once the player is ready', async () => {
+    const { ref, onMuteChange, player } = await renderTrailer()
     act(() => player.becomeReady())
 
     act(() => ref.current?.toggleMute())
@@ -119,8 +127,8 @@ describe('TrailerPlayer before the YouTube player is ready', () => {
     expect(ref.current?.isMuted()).toBe(true)
   })
 
-  it('is not usable any more once it has been destroyed', () => {
-    const { ref, player } = renderTrailer()
+  it('is not usable any more once it has been destroyed', async () => {
+    const { ref, player } = await renderTrailer()
     act(() => player.becomeReady())
     const handle = ref.current
 
@@ -146,8 +154,8 @@ describe('TrailerPlayer captions', () => {
     vi.unstubAllGlobals()
   })
 
-  it('unloads the captions each time playback starts', () => {
-    const { player } = renderTrailer()
+  it('unloads the captions each time playback starts', async () => {
+    const { player } = await renderTrailer()
     act(() => player.becomeReady())
 
     act(() => player.changeState(1))
@@ -155,17 +163,17 @@ describe('TrailerPlayer captions', () => {
     expect(player.unloadModule).toHaveBeenCalledWith('cc')
   })
 
-  it('leaves the player alone on other states', () => {
-    const { player } = renderTrailer()
+  it('leaves the player alone on other states', async () => {
+    const { player } = await renderTrailer()
     act(() => player.becomeReady())
 
     act(() => player.changeState(3))
     expect(player.unloadModule).not.toHaveBeenCalled()
   })
 
-  it('keeps playing when YouTube no longer offers unloadModule', () => {
+  it('keeps playing when YouTube no longer offers unloadModule', async () => {
     FakePlayer.withUnloadModule = false
-    const { player } = renderTrailer()
+    const { player } = await renderTrailer()
     act(() => player.becomeReady())
 
     expect(() => act(() => player.changeState(1))).not.toThrow()
@@ -196,16 +204,16 @@ describe('TrailerPlayer hides everything YouTube draws', () => {
     return view.getByTestId('trailer-backdrop').getAttribute('data-shown') === 'true'
   }
 
-  it('lays a transparent layer over the video, after it in the page', () => {
-    const { view } = renderTrailer()
+  it('lays a transparent layer over the video, after it in the page', async () => {
+    const { view } = await renderTrailer()
     const player = view.getByTestId('trailer-player')
     const shield = view.getByTestId('trailer-shield')
     expect(shield.getAttribute('aria-hidden')).toBe('true')
     expect(player.compareDocumentPosition(shield) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('keeps the YouTube frame out of the Tab order and away from the pointer', () => {
-    const { view, player } = renderTrailer()
+  it('keeps the YouTube frame out of the Tab order and away from the pointer', async () => {
+    const { view, player } = await renderTrailer()
     act(() => player.becomeReady())
     const frame = view.container.querySelector('iframe')
     expect(frame).not.toBeNull()
@@ -222,15 +230,15 @@ describe('TrailerPlayer hides everything YouTube draws', () => {
     expect(block('.container')).toContain('overflow: hidden')
   })
 
-  it('keeps the picture while the player is only ready, not playing', () => {
-    const { view, player } = renderTrailer()
+  it('keeps the picture while the player is only ready, not playing', async () => {
+    const { view, player } = await renderTrailer()
     act(() => player.becomeReady())
     act(() => { vi.advanceTimersByTime(5000) })
     expect(backdropShown(view)).toBe(true)
   })
 
-  it('shows the video only a moment after it really starts', () => {
-    const { view, player } = renderTrailer()
+  it('shows the video only a moment after it really starts', async () => {
+    const { view, player } = await renderTrailer()
     act(() => player.becomeReady())
     act(() => player.changeState(PLAYING))
     expect(backdropShown(view)).toBe(true)
@@ -239,10 +247,10 @@ describe('TrailerPlayer hides everything YouTube draws', () => {
     expect(backdropShown(view)).toBe(false)
   })
 
-  it('waits about one second of real playback, not more', () => {
+  it('waits about one second of real playback, not more', async () => {
     expect(TRAILER_REVEAL_DELAY_MS).toBeGreaterThanOrEqual(500)
     expect(TRAILER_REVEAL_DELAY_MS).toBeLessThanOrEqual(1000)
-    const { view, player } = renderTrailer()
+    const { view, player } = await renderTrailer()
     act(() => player.becomeReady())
     act(() => player.changeState(PLAYING))
     act(() => { vi.advanceTimersByTime(TRAILER_REVEAL_DELAY_MS - 1) })
@@ -251,7 +259,7 @@ describe('TrailerPlayer hides everything YouTube draws', () => {
     expect(backdropShown(view)).toBe(false)
   })
 
-  it('waits the same short time on a touch screen (phone, tablet)', () => {
+  it('waits the same short time on a touch screen (phone, tablet)', async () => {
     // Lionel's choice, 2026-12-13: no device detection, one short wait everywhere
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: /coarse|hover: none/.test(query),
@@ -261,7 +269,7 @@ describe('TrailerPlayer hides everything YouTube draws', () => {
     }))
     Object.defineProperty(navigator, 'maxTouchPoints', { value: 5, configurable: true })
     try {
-      const { view, player } = renderTrailer()
+      const { view, player } = await renderTrailer()
       act(() => player.becomeReady())
       act(() => player.changeState(PLAYING))
       act(() => { vi.advanceTimersByTime(TRAILER_REVEAL_DELAY_MS) })
@@ -271,8 +279,8 @@ describe('TrailerPlayer hides everything YouTube draws', () => {
     }
   })
 
-  it('brings the picture back at once when the video pauses', () => {
-    const { view, player } = renderTrailer()
+  it('brings the picture back at once when the video pauses', async () => {
+    const { view, player } = await renderTrailer()
     act(() => player.becomeReady())
     act(() => player.changeState(PLAYING))
     act(() => { vi.advanceTimersByTime(TRAILER_REVEAL_DELAY_MS) })
@@ -281,8 +289,8 @@ describe('TrailerPlayer hides everything YouTube draws', () => {
     expect(backdropShown(view)).toBe(true)
   })
 
-  it('lets a short stall through, and covers a longer one', () => {
-    const { view, player } = renderTrailer()
+  it('lets a short stall through, and covers a longer one', async () => {
+    const { view, player } = await renderTrailer()
     act(() => player.becomeReady())
     act(() => player.changeState(PLAYING))
     act(() => { vi.advanceTimersByTime(TRAILER_REVEAL_DELAY_MS) })
@@ -298,8 +306,8 @@ describe('TrailerPlayer hides everything YouTube draws', () => {
     expect(backdropShown(view)).toBe(true)
   })
 
-  it('brings the picture back before the end, and still reports the end', () => {
-    const { view, player, onEnded } = renderTrailer()
+  it('brings the picture back before the end, and still reports the end', async () => {
+    const { view, player, onEnded } = await renderTrailer()
     act(() => player.becomeReady())
     let now = 10
     player.getDuration = () => 60
@@ -318,8 +326,8 @@ describe('TrailerPlayer hides everything YouTube draws', () => {
     expect(onEnded).toHaveBeenCalledTimes(1)
   })
 
-  it('covers the video again at the end when the time could not be read', () => {
-    const { view, player, onEnded } = renderTrailer()
+  it('covers the video again at the end when the time could not be read', async () => {
+    const { view, player, onEnded } = await renderTrailer()
     act(() => player.becomeReady())
     act(() => player.changeState(PLAYING))
     act(() => { vi.advanceTimersByTime(TRAILER_REVEAL_DELAY_MS) })
@@ -327,5 +335,80 @@ describe('TrailerPlayer hides everything YouTube draws', () => {
     act(() => player.changeState(ENDED))
     expect(backdropShown(view)).toBe(true)
     expect(onEnded).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Point 28: a sheet opened while YouTube's API was still loading took over the
+// one ready signal, and the hero's trailer never started
+describe('TrailerPlayer while the YouTube API is still loading', () => {
+  beforeEach(() => {
+    FakePlayer.last = null
+    FakePlayer.created = []
+    FakePlayer.withUnloadModule = true
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    delete window.onYouTubeIframeAPIReady
+    document.querySelectorAll('script').forEach((script) => script.remove())
+  })
+
+  /** What YouTube does once its API has loaded */
+  async function apiArrives() {
+    vi.stubGlobal('YT', { Player: FakePlayer })
+    act(() => window.onYouTubeIframeAPIReady?.())
+    await flushApiLoad()
+  }
+
+  it('starts both the hero trailer and the sheet trailer, even with the same video', async () => {
+    const view = render(
+      <>
+        <TrailerPlayer youtubeKey="abc123" backdropUrl="/hero.jpg" />
+        <TrailerPlayer youtubeKey="abc123" backdropUrl="/sheet.jpg" />
+      </>
+    )
+    await flushApiLoad()
+    expect(FakePlayer.created).toHaveLength(0)
+
+    await apiArrives()
+
+    expect(FakePlayer.created).toHaveLength(2)
+    // Each player in its own box
+    for (const box of view.getAllByTestId('trailer-player')) {
+      expect(box.querySelectorAll('iframe')).toHaveLength(1)
+    }
+  })
+
+  it('creates nothing for a trailer closed before the API is ready', async () => {
+    const hero = render(<TrailerPlayer youtubeKey="hero1" backdropUrl="/hero.jpg" />)
+    const sheet = render(<TrailerPlayer youtubeKey="sheet1" backdropUrl="/sheet.jpg" />)
+    await flushApiLoad()
+    sheet.unmount()
+
+    await apiArrives()
+
+    // Only the hero's: no ghost player for the closed sheet
+    expect(FakePlayer.created).toHaveLength(1)
+    expect(hero.getByTestId('trailer-player').querySelectorAll('iframe')).toHaveLength(1)
+  })
+
+  it('keeps the picture, without error, when the API script cannot load', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const view = render(<TrailerPlayer youtubeKey="abc123" backdropUrl="/backdrop.jpg" />)
+    await flushApiLoad()
+
+    const script = document.querySelector('script[src="https://www.youtube.com/iframe_api"]')
+    expect(script).not.toBeNull()
+    await act(async () => {
+      script?.dispatchEvent(new Event('error'))
+      await Promise.resolve()
+    })
+    await flushApiLoad()
+
+    expect(FakePlayer.created).toHaveLength(0)
+    expect(view.getByTestId('trailer-backdrop').getAttribute('data-shown')).toBe('true')
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[TRAILER]'), expect.any(Error))
   })
 })
