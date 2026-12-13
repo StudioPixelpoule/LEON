@@ -7,7 +7,9 @@
  * larger than the visible area and cropped (title, logo and bar fall outside),
  * a transparent layer takes the pointer (no pause button, no suggestions on
  * hover), and the picture stays on top until the video really plays, then
- * comes back before the end (end screen, suggestions).
+ * comes back before the end (end screen, suggestions). One exception,
+ * accepted on 2026-12-13: YouTube's pause button in the middle, for a few
+ * seconds after the start (see TRAILER_REVEAL_DELAY_MS).
  */
 
 'use client'
@@ -114,11 +116,14 @@ const STATE_PLAYING = 1
 const STATE_BUFFERING = 3
 
 /**
- * Wait after the video starts playing before showing it. YouTube's spinner
- * goes at once, but its phone player also shows a pause button for about
- * 3 s after the start (seen at 390 px): the picture stays over it.
+ * Wait after the video starts playing before showing it: YouTube's spinner
+ * is gone by then. The same on every device. YouTube also shows a pause
+ * button in the middle for about 4 s after the start, on phones and on
+ * computers alike (measured at 390 and 1440 px, no player setting removes
+ * it); waiting it out made the trailer far too slow to replace the picture,
+ * so it is accepted (Lionel's choice, 2026-12-13).
  */
-export const TRAILER_REVEAL_DELAY_MS = 4000
+export const TRAILER_REVEAL_DELAY_MS = 1000
 /** A short stall keeps the video; a longer one brings the picture back before YouTube's spinner shows */
 export const TRAILER_STALL_GRACE_MS = 800
 /** The picture comes back this long before the end, ahead of YouTube's end screen and suggestions */

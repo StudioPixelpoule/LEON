@@ -239,6 +239,38 @@ describe('TrailerPlayer hides everything YouTube draws', () => {
     expect(backdropShown(view)).toBe(false)
   })
 
+  it('waits about one second of real playback, not more', () => {
+    expect(TRAILER_REVEAL_DELAY_MS).toBeGreaterThanOrEqual(500)
+    expect(TRAILER_REVEAL_DELAY_MS).toBeLessThanOrEqual(1000)
+    const { view, player } = renderTrailer()
+    act(() => player.becomeReady())
+    act(() => player.changeState(PLAYING))
+    act(() => { vi.advanceTimersByTime(TRAILER_REVEAL_DELAY_MS - 1) })
+    expect(backdropShown(view)).toBe(true)
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(backdropShown(view)).toBe(false)
+  })
+
+  it('waits the same short time on a touch screen (phone, tablet)', () => {
+    // Lionel's choice, 2026-12-13: no device detection, one short wait everywhere
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: /coarse|hover: none/.test(query),
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: 5, configurable: true })
+    try {
+      const { view, player } = renderTrailer()
+      act(() => player.becomeReady())
+      act(() => player.changeState(PLAYING))
+      act(() => { vi.advanceTimersByTime(TRAILER_REVEAL_DELAY_MS) })
+      expect(backdropShown(view)).toBe(false)
+    } finally {
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: 0, configurable: true })
+    }
+  })
+
   it('brings the picture back at once when the video pauses', () => {
     const { view, player } = renderTrailer()
     act(() => player.becomeReady())
