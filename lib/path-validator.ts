@@ -66,12 +66,28 @@ const DANGEROUS_PATTERNS = [
 ]
 
 /**
+ * A folder separator, a backslash or a dot written in URL encoding. The query
+ * string is decoded once before it reaches this module, so such a sequence in
+ * a path means it was encoded twice: never a real media file name.
+ */
+const ENCODED_SEPARATOR_OR_DOT = /%(2f|5c|2e)/i
+
+/**
+ * True when ".." is a whole segment of the path: between two separators, at
+ * the start or at the end. A backslash counts as a separator here. Two dots
+ * inside a name ("Asteroid.City..mkv", "M..Mossback.avi") are not a segment.
+ */
+function hasParentSegment(input: string): boolean {
+  return input.split(/[\\/]/).some(segment => segment === '..')
+}
+
+/**
  * Security checks for one form of a path: path traversal, dangerous
  * characters, allowed roots. Never touches the disk.
  */
 function checkPathForm(input: string, allowedRoots: string[]): FormCheck {
   // Détection path traversal - CRITIQUE
-  if (input.includes('..')) {
+  if (hasParentSegment(input) || ENCODED_SEPARATOR_OR_DOT.test(input)) {
     return { ok: false, reason: 'traversal' }
   }
 
