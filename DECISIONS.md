@@ -805,3 +805,44 @@
 - Écartées : B, garder « Épisode N » en attendant le français ; C, n'afficher que le numéro.
 - Prise par : Lionel (2026-12-13, 4 h 05), sur recommandation de l'orchestration.
 
+## 2026-12-11 : ménage des restes de tests en production (BASE-TEST-3)
+- Décision : les 55 favoris du compte `e2e-user` et le compte `e2e-admin` sont supprimés de la production ; `e2e-user` reste, pour le contrôle après mise en ligne. Les 11 fichiers inutilisés du seau `custom-posters` sont supprimés par Lionel dans le tableau de bord. Le catalogue d'essai de LEON-test est porté à 55 films.
+- Pourquoi : les tests ont leur propre base ; un compte inutile est une porte de plus.
+- Prise par : Lionel (2026-12-11, 2 h 16 et 2 h 18), sur recommandation de l'orchestration.
+
+## 2026-12-12 : les actions qui touchent au NAS ne fonctionnent que sur le NAS (ADMIN-LÉGER)
+- Décision : toute route qui lance un travail lourd ou lit, écrit ou efface des fichiers du NAS passe par un garde-fou unique (`lib/nas-only.ts`, même réglage que le travail d'arrière-plan) : hors du NAS, réponse 503 « Cette action ne fonctionne que sur le LEON du NAS. ». Les lectures légères restent permises partout. Règle inscrite dans `.cursor/rules/api-routes.mdc` pour toute future route.
+- Pourquoi : un LEON lancé ailleurs (tests, Mac) ne voit pas les fichiers et pourrait agir sur la mauvaise machine ou sur une base réelle.
+- Conséquence acceptée : un vrai envoi et les vrais aperçus de suppression ne sont plus testés hors du NAS (tests unitaires seulement).
+- Prise par : Lionel (option A, 2026-12-12), sur recommandation de l'orchestration.
+
+## 2026-12-12 : plus aucune écriture sur le disque ouverte à un simple membre (ROUTES-MORTES, SOUS-TITRES-SÛRS)
+- Décision : `/api/subtitles/download`, `/api/reveal-file` et `DELETE /api/hls` sont retirées. `/api/subtitles/fetch` n'écrit plus qu'à côté d'une vidéo du catalogue qui existe, sous un nom fabriqué par le serveur. `/api/stream-audio` est limitée à une copie par membre et deux en tout, avec nettoyage. La lecture ne pose plus la marque `.done`. Les racines `/Volumes`, `/tmp/leon-hls` et `/tmp/leon-audio-remux` sortent du contrôle des chemins.
+- Pourquoi : une ancienne route laissait tout membre connecté écrire un fichier à un chemin de son choix sur le NAS.
+- Limite acceptée : deux appareils sur le même compte qui changent de piste audio en même temps s'arrêtent mutuellement leur copie.
+- Prise par : Lionel (accords du 2026-12-12), sur recommandation de l'orchestration et des sessions CA, CB et CC.
+
+## 2026-12-12 : une seule règle pour les fichiers ignorés, fin de la règle de février 2026 (IMPORT-DÉFAUTS)
+- Décision : un épisode (par son dossier ou par SxxEyy dans son nom) posé hors du dossier d'une série est ignoré par l'import ET n'est jamais mis en conversion, par aucun chemin (`lib/watcher/import-rule.ts`) ; l'import manuel le refuse. La vérification de cohérence lit toute la base page par page. La phase « Legacy fix », qui remettait visible tout titre créé avant le 2026-02-06, est retirée : un titre masqué exprès reste masqué.
+- Pourquoi : conversions pour rien, vérification limitée à 1 000 lignes, masquages défaits en 5 minutes.
+- Prise par : l'orchestration et la session CD (défauts techniques sans effet visible), dans la liste de petites tâches demandée par Lionel le 2026-12-11.
+
+## 2026-12-13 : séries dans Ma liste (MA-LISTE-SÉRIES)
+- Décision : le bouton « Ma liste » existe sur la fiche d'une série ; dans la page Ma liste, onglet « Favoris », films et séries sont mêlés, du plus récent au plus ancien. La rangée « Ma liste » de la page Films reste réservée aux films. Aucune migration (`favorites.media_type` vaut `movie` ou `series`).
+- Prise par : Lionel pour le principe (2026-12-11) ; l'orchestration pour la présentation, proposée à Lionel avant la tâche et essayée par lui (« tout va bien », 2026-12-13).
+
+## 2026-12-13 : « .. » refusé seulement comme segment de chemin (POINTS-DOUBLES)
+- Décision : le contrôle des chemins (`lib/path-validator.ts`) ne refuse « .. » que lorsqu'il forme un segment entier (remontée de dossier) ; deux points dans un nom de fichier sont acceptés. Le chemin résolu doit toujours rester dans les racines permises. Refus explicite ajouté de `%2f`, `%5c` et `%2e`.
+- Pourquoi : huit titres au nom contenant deux points (dont « Bobby Kennedy » et « Asteroid City ») ne démarraient pas. Renommer les fichiers sur le NAS a été écarté (fiche, dossier converti et positions de lecture attachés à l'ancien nom).
+- Prise par : Lionel (2026-12-13), sur recommandation de l'orchestration.
+
+## 2026-12-14 : les tests instables se corrigent à la cause (TESTS-STABLES)
+- Décision : un test qui échoue par intermittence se diagnostique dans les journaux, puis se corrige à la cause dans le test ; on n'allonge pas un délai et on n'ajoute pas de nouvel essai pour masquer. Une pull request qui ne contient que des tests peut être fusionnée par la session quand tout est vert.
+- Pourquoi : deux fichiers de tests faisaient échouer des passages GitHub au hasard (pull requests n° 96 et 98).
+- Prise par : Lionel (« ok on le fait », 2026-12-13), sur recommandation de l'orchestration.
+
+## 2026-12-14 : mise à jour de DSM et redémarrage du NAS
+- Décision : DSM passe en 7.3.2-86009 Update 6 (version proposée par DSM), NAS redémarré la nuit, personne ne regardant. Avant tout redémarrage, les trois conteneurs (`leon`, `watchtower`, `cloudflared`) doivent être réglés pour redémarrer seuls (« unless-stopped ») : `cloudflared` ne l'était pas et a été corrigé. Watchtower lit ses identifiants ghcr.io avec une clé GitHub classique propre au NAS, droit `read:packages` seul, sans expiration. Adaptive MFA activée sur le compte administrateur de DSM.
+- Pourquoi : 296 jours sans redémarrage et plusieurs corrections de sécurité de retard ; sans la correction de `cloudflared`, leon.direct serait resté injoignable après le redémarrage ; une clé qui expire arrêterait les mises en ligne sans prévenir.
+- Constat : une mise à jour de DSM efface `/root/.docker/config.json` ; watchtower ne redémarrait pas tant que la connexion à ghcr.io n'était pas refaite. D'où la règle : les identifiants ghcr.io de watchtower vivent dans `/volume1/docker/leon/docker-auth/config.json`, jamais dans `/root` (fait le 2026-12-14 sur le NAS ; `docker-compose.nas.yml` du dépôt à aligner).
+- Prise par : Lionel (mise à jour, redémarrage, clé sans expiration, Adaptive MFA), sur recommandation de l'orchestration ; réglage de `cloudflared` par l'orchestration.
