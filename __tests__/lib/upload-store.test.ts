@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtemp, mkdir, readdir, rm, utimes, writeFile } from 'fs/promises'
+import { mkdtemp, mkdir, readdir, rm, truncate, utimes, writeFile } from 'fs/promises'
 import os from 'os'
 import path from 'path'
 import { createUploadStore, getUploadStore, UploadError, type UploadStore } from '@/lib/uploads/store'
@@ -179,11 +179,14 @@ describe('activity reported for the updates (MISE-À-JOUR-1)', () => {
   })
 
   it('reports the completion, from its start to the file in place', async () => {
-    // The smallest file accepted, in one chunk
+    // The smallest file accepted, fully received. Its bytes are not what is
+    // checked here, so the received file is made sparse instead of written:
+    // the completion's flush to disk (sync) then has nothing to write. 50 real
+    // MiB to flush once took more than 5 s on GitHub's shared disk, and the
+    // openings of the next tests waited behind it in the store's single queue.
     const size = 50 * MB
-    store = makeStore(size, () => { events += 1 })
     const { upload } = await store.open({ ...film, size })
-    await store.receiveChunk(upload.id, 0, stream(new Uint8Array(size)), size)
+    await truncate(path.join(films, '.leon-uploads', `${upload.id}.part`), size)
     events = 0
     await store.complete(upload.id)
     expect(events).toBe(2)

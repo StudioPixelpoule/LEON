@@ -124,6 +124,18 @@ vi.mock('@/lib/supabase', () => {
   return { createSupabaseAdmin: () => client, supabase: client }
 })
 
+/**
+ * The size of the conversions folder is not what this test checks. The real
+ * one is measured in the background by `nice ionice du` once the catch-up
+ * reads the queue's stats, and written to transcoded/disk-usage.json without
+ * anybody waiting for it: on Linux, where ionice exists, that write could land
+ * while afterAll was removing the folder (ENOTEMPTY on GitHub). Same stand-in
+ * as the other tests of the conversion service.
+ */
+vi.mock('@/lib/transcoding/disk-usage', () => ({
+  createDiskUsageTracker: () => ({ getDiskUsage: () => '0 B' }),
+}))
+
 vi.mock('@/lib/tmdb', () => ({
   searchMovie: async () => [],
   getMovieDetails: async () => null,
