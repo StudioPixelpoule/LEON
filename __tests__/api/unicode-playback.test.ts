@@ -471,3 +471,94 @@ describe('GET /api/subtitles/external', () => {
     expect(env.diskCalls).not.toContain('readFile')
   })
 })
+
+/**
+ * File names with two dots in a row (the Bobby case): "Le Rêve de Bobby..mkv"
+ * was refused as a path traversal. The transcoded folder keeps the trailing
+ * dot of the name without its extension: "Le Re_ve de Bobby.".
+ */
+describe('playback of a file whose name contains ".."', () => {
+  const E_CIRCUMFLEX_NFC = 'ê' // "ê" as one character
+  const E_CIRCUMFLEX_NFD = 'ê' // "e" followed by a combining circumflex
+  const BOBBY_NFD = `/leon/media/films/Le R${E_CIRCUMFLEX_NFD}ve de Bobby..mkv`
+  const BOBBY_NFC = `/leon/media/films/Le R${E_CIRCUMFLEX_NFC}ve de Bobby..mkv`
+  const BOBBY_DIR_FROM_NFD = '/leon/transcoded/Le Re_ve de Bobby.'
+  const BOBBY_DIR_FROM_NFC = `/leon/transcoded/Le R${E_CIRCUMFLEX_NFC}ve de Bobby.`
+
+  const CASES: Array<[string, string, string]> = [
+    ['Bobby stored in NFD, requested in NFD', BOBBY_NFD, BOBBY_DIR_FROM_NFD],
+    ['Bobby stored in NFD, requested in NFC', BOBBY_NFC, BOBBY_DIR_FROM_NFD],
+    ['Bobby transcoded from NFC, requested in NFD', BOBBY_NFD, BOBBY_DIR_FROM_NFC],
+    ['Asteroid City', '/leon/media/films/Asteroid.City..mkv', '/leon/transcoded/Asteroid.City.'],
+    ['West Side Story', '/leon/media/films/west side story..mkv', '/leon/transcoded/west side story.'],
+    [
+      'Six Feet Under, two dots inside the name',
+      '/leon/media/series/Six feet under/Six feet under S02/S02E04.Le.Rapatriement.De.M..Mossback.avi',
+      '/leon/transcoded/series/S02E04.Le.Rapatriement.De.M..Mossback',
+    ],
+    [
+      'Kaamelott',
+      '/leon/media/series/Kaamelott/Kaamelott S03/Kaamelott.S03E025.La_Nuit_du_Nomade..mkv',
+      '/leon/transcoded/series/Kaamelott.S03E025.La_Nuit_du_Nomade.',
+    ],
+  ]
+
+  it.each(CASES)('serves the playlists and a segment: %s', async (_label, requested, dir) => {
+    addTranscode(dir)
+
+    const master = await hlsGet(request('/api/hls', { path: requested }))
+    expect(master.status).toBe(200)
+    expect(await master.text()).toContain(`/api/hls?path=${encodeURIComponent(requested)}&variant=video.m3u8`)
+
+    const variant = await hlsGet(request('/api/hls', { path: requested, variant: 'video.m3u8' }))
+    expect(variant.status).toBe(200)
+    expect(await variant.text()).toContain(`/api/hls?path=${encodeURIComponent(requested)}&segment=video_segment1.ts`)
+
+    const segment = await hlsGet(request('/api/hls', { path: requested, segment: 'video_segment1.ts' }))
+    expect(segment.status).toBe(200)
+    expect((await bodyBytes(segment)).equals(SEGMENT_1)).toBe(true)
+  })
+
+  it.each(CASES)('serves the subtitles and the track list: %s', async (_label, requested, dir) => {
+    addTranscode(dir)
+    env.files.set(requested, Buffer.from('source'))
+
+    const subtitles = await hlsSubtitlesGet(request('/api/hls/subtitles', { path: requested, file: 'sub_fre_0.vtt' }))
+    expect(subtitles.status).toBe(200)
+    expect(await subtitles.text()).toBe(VTT)
+
+    const info = await mediaInfoGet(request('/api/media-info', { path: requested }))
+    const body: { isPreTranscoded: boolean; preTranscodedDir: string; audioTracks: unknown[] } = await info.json()
+    expect(info.status).toBe(200)
+    expect(body.isPreTranscoded).toBe(true)
+    expect(body.preTranscodedDir).toBe(dir)
+    expect(body.audioTracks).toHaveLength(1)
+  })
+
+  it('finds an external subtitle file next to the film', async () => {
+    env.files.set('/leon/media/films/Asteroid.City..fr.srt', Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nBonjour\n'))
+    const response = await externalSubtitlesGet(request('/api/subtitles/external', { path: '/leon/media/films/Asteroid.City..mkv' }))
+
+    expect(response.status).toBe(200)
+  })
+
+  it.each([
+    '/leon/media/films/..',
+    '/leon/media/films/../../etc/passwd',
+    '/leon/media/films/Asteroid.City..mkv/../../../transcoded/Asteroid.City..mkv',
+    '../x',
+    '/leon/media/films/..%2f',
+    '/leon/media/films/..%2f..%2ftranscoded%2fAsteroid.City..mkv',
+    '/leon/media/films/%2e%2e/%2e%2e/transcoded/Asteroid.City..mkv',
+    '/leon/media/films/..\\..\\transcoded\\Asteroid.City..mkv',
+  ])('still answers 400 without touching the disk: %s', async (attempt) => {
+    addTranscode('/leon/transcoded/Asteroid.City.')
+
+    const queries: Array<Record<string, string>> = [{ path: attempt }, { path: attempt, segment: 'video_segment0.ts' }]
+    for (const parameters of queries) {
+      expect((await hlsGet(request('/api/hls', parameters))).status).toBe(400)
+    }
+    expect((await hlsSubtitlesGet(request('/api/hls/subtitles', { path: attempt, file: 'sub_fre_0.vtt' }))).status).toBe(400)
+    expect(env.diskCalls).toEqual([])
+  })
+})
