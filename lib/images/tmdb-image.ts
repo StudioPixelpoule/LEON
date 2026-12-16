@@ -4,8 +4,8 @@
  *
  * Stored URLs look like https://image.tmdb.org/t/p/<size>/<file>.jpg
  * (posters in w500, backdrops in "original"). This module swaps the size
- * segment and leaves every other URL untouched (Supabase uploads, local
- * placeholders, empty or malformed values).
+ * segment and leaves every other URL untouched (local placeholders, any
+ * address outside image.tmdb.org, empty or malformed values).
  *
  * Pure module: no React, no Next.js, safe on server and client.
  */

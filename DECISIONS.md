@@ -852,3 +852,9 @@
 - Pourquoi : Lionel n'a pas le temps de faire vivre une animation éditoriale, et préfère garder LEON tel qu'il est.
 - Trace : maquettes conservées dans le canevas (rangées « Vidéoclub » et « Vidéoclub automatique »).
 - Prise par : Lionel (2026-12-16, 0 h 20).
+
+## 2026-12-16 : suppression de la table `manual_matches` et de la vue `favorites_with_media`
+- Décision : les deux objets inutilisés sont supprimés de la base par une migration (LEON-test d'abord, production après la mise en ligne du code qui les retire du fichier des types). Pas d'archive des 120 anciennes correspondances.
+- Pourquoi : plus aucun code ne les utilise (MÉNAGE-8 pour la table ; la route des favoris a déjà sa solution de repli pour la vue) ; aucune dépendance ni clé étrangère (relevé du 2026-12-16).
+- Écartée : les garder comme archive.
+- Prise par : Lionel (2026-12-16, 1 h 05), sur recommandation de l'orchestration.

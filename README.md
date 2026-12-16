@@ -224,12 +224,26 @@ SENTRY_DSN=https://xxx@sentry.io/xxx
 
 #### 5. Authentification GitHub Container Registry
 
-```bash
-# Sur le NAS, se connecter à ghcr.io
-docker login ghcr.io -u VotreUsername -p ghp_VotreToken
+Le NAS ne fait que télécharger l'image : il lui faut une clé GitHub classique
+(« Personal access token (classic) ») avec le **seul** droit `read:packages`.
+Pas de `write:packages` : c'est GitHub Actions qui pousse l'image.
 
-# Le token doit avoir les scopes: read:packages, write:packages
+```bash
+# Sur le NAS, se connecter à ghcr.io (la clé est demandée comme mot de passe,
+# ce qui évite de la laisser dans l'historique du terminal)
+sudo docker login ghcr.io -u VotreUsername
+
+# Recopier la connexion hors de /root : les mises à jour de DSM effacent /root
+sudo mkdir -p /volume1/docker/leon/docker-auth
+sudo cp /root/.docker/config.json /volume1/docker/leon/docker-auth/config.json
+sudo chmod 700 /volume1/docker/leon/docker-auth
+sudo chmod 600 /volume1/docker/leon/docker-auth/config.json
 ```
+
+C'est ce fichier, `/volume1/docker/leon/docker-auth/config.json`, que
+`docker-compose.nas.yml` donne à Watchtower pour télécharger les nouvelles
+images. Après un changement de clé, refaire le `docker login` **et** la copie,
+puis relancer Watchtower (`sudo docker compose up -d watchtower`).
 
 #### 6. Lancement
 
@@ -411,7 +425,7 @@ sudo docker compose restart leon
 2. **Configure GitHub Secrets**: Add Supabase keys
 3. **Setup NAS**: Create folders, copy docker-compose.yml
 4. **Configure .env**: Add all API keys
-5. **Login to ghcr.io**: `docker login ghcr.io`
+5. **Login to ghcr.io**: `sudo docker login ghcr.io` with a classic GitHub token that has only `read:packages`, then copy `/root/.docker/config.json` to `/volume1/docker/leon/docker-auth/config.json` (folder 700, file 600): DSM updates wipe `/root`, and Watchtower reads this copy
 6. **Launch**: `sudo docker compose up -d`
 
 ### Environment Variables

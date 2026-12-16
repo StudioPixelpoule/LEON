@@ -5,7 +5,8 @@
  * TMDB loader turns it into the next TMDB size up (lib/images/tmdb-image.ts).
  * Images come straight from image.tmdb.org, never through LEON's server
  * nor the Next.js image optimizer.
- * Any other source (Supabase upload, local placeholder) is shown as is.
+ * Any other source (a local placeholder such as /placeholder-backdrop.png,
+ * or any address outside image.tmdb.org) is shown as is, unoptimized.
  */
 
 import Image, { type ImageProps } from 'next/image'

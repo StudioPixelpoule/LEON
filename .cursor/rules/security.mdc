@@ -39,7 +39,6 @@ if (!user) {
 | `playback_positions` | ✅ | `auth.uid() = user_id` |
 | `favorites` | ✅ | `auth.uid() = user_id` |
 | `profiles` | ✅ | `auth.uid() = id` |
-| `manual_matches` | ✅ | Authentifiés |
 | `watch_history` | ✅ | `auth.uid() = user_id` |
 
 ### Tables sans RLS (lecture publique)
