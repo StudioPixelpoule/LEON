@@ -5,10 +5,18 @@
  * the whole document (FRONT-6). It cannot count on anything of the app: no
  * stylesheet, no web font, no shared component, no client-side navigation.
  * Literal values only, the same look as app/error.tsx with the system fonts.
+ * The reporting modules it imports are small and pure (lib/incidents).
  */
 
 import * as Sentry from '@sentry/nextjs'
 import { useEffect } from 'react'
+import { createShownReporter } from '@/lib/incidents/shown'
+import { pageErrorReport } from '@/lib/incidents/page'
+
+const GLOBAL_ERROR_MESSAGE = 'LEON n’a pas pu s’afficher. L’erreur a été signalée.'
+
+// Module-wide, as in app/error.tsx: once while the same page fails in a row
+const reportShown = createShownReporter()
 
 const pill = {
   display: 'inline-flex',
@@ -37,6 +45,13 @@ export default function GlobalError({
       Sentry.captureException(error)
     } catch {
       console.error('[ERROR] Signalement impossible:', error)
+    }
+    // A page incident too (ALERTES-2); reportIncident never throws, the
+    // report itself is built here
+    try {
+      reportShown(GLOBAL_ERROR_MESSAGE, pageErrorReport(window.location, error), window.location.pathname)
+    } catch {
+      console.error('[ERROR] Incident non signalé:', error)
     }
   }, [error])
 
@@ -72,7 +87,7 @@ export default function GlobalError({
           OUPS
         </h1>
         <p style={{ maxWidth: '480px', margin: '0 0 32px', fontSize: '17px', lineHeight: '26px' }}>
-          LEON n’a pas pu s’afficher. L’erreur a été signalée.
+          {GLOBAL_ERROR_MESSAGE}
         </p>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '12px' }}>
           <button

@@ -21,6 +21,10 @@ import { SeriesEpisodesList } from './SeriesEpisodesList'
 import type { Episode } from './hooks/useSeriesDetails'
 import { sessionFetch } from '@/lib/session-client'
 import { tmdbImageUrlAtCap } from '@/lib/images/tmdb-image'
+import { useShownFailureReport } from '@/lib/hooks/useShownFailureReport'
+
+/** Shown in place of the sheet when the series does not load */
+export const SERIES_LOAD_ERROR_MESSAGE = 'Cette série ne peut pas être chargée pour l\'instant.'
 
 interface SeriesInput {
   id: string
@@ -119,6 +123,7 @@ export default function SeriesModal({ series, onClose, autoPlayEpisodeId, autoPl
     seriesDetails,
     loading,
     loadFailed,
+    loadFailure,
     reload,
     selectedSeason,
     setSelectedSeason,
@@ -220,6 +225,16 @@ export default function SeriesModal({ series, onClose, autoPlayEpisodeId, autoPl
   useEffect(() => {
     if (showLoadError) retryButtonRef.current?.focus()
   }, [showLoadError])
+
+  // The message is reported as a sheet incident (ALERTES-2); a series is no
+  // title the report can name, so the detail names it
+  useShownFailureReport({
+    shown: showLoadError,
+    message: SERIES_LOAD_ERROR_MESSAGE,
+    failure: loadFailure,
+    kind: 'sheet',
+    context: `Série « ${series.title} » (${series.id})`,
+  })
 
   // Trouver l'épisode suivant dans l'ordre global
   function getNextEpisode(current: Episode): Episode | null {
@@ -342,7 +357,7 @@ export default function SeriesModal({ series, onClose, autoPlayEpisodeId, autoPl
       <SheetFrame ref={dialogRef} label={series.title} onClose={onClose}>
         <div className={styles.loadError} role="alert">
           <p className={styles.loadErrorMessage}>
-            Cette série ne peut pas être chargée pour l&apos;instant.
+            {SERIES_LOAD_ERROR_MESSAGE}
           </p>
           <div className={styles.loadErrorActions}>
             <button

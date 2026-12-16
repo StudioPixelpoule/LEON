@@ -5,6 +5,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { sessionFetch } from '@/lib/session-client'
+import { describeLoadFailure, type LoadFailure } from '@/lib/incidents/page'
 
 export interface Episode {
   id: string
@@ -44,6 +45,8 @@ interface UseSeriesDetailsResult {
   loading: boolean
   /** True when the last load failed (network, refusal, series not ready) */
   loadFailed: boolean
+  /** Why the last load failed, null when it did not */
+  loadFailure: LoadFailure | null
   /** Loads the series again, after a failure */
   reload: () => void
   selectedSeason: number
@@ -67,13 +70,18 @@ export function useSeriesDetails(
   const [seriesDetails, setSeriesDetails] = useState<SeriesDetails | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null)
   const [selectedSeason, setSelectedSeason] = useState(1)
 
   const loadSeriesDetails = useCallback(async () => {
+    const route = `/api/series/${seriesId}`
+    let status: number | null = null
     try {
       setLoading(true)
       setLoadFailed(false)
-      const response = await sessionFetch(`/api/series/${seriesId}`)
+      setLoadFailure(null)
+      const response = await sessionFetch(route)
+      status = response.status
       const data = await response.json()
 
       if (data.success) {
@@ -89,10 +97,12 @@ export function useSeriesDetails(
       } else {
         console.error(`[SERIES_MODAL] Série non chargée (statut ${response.status})`)
         setLoadFailed(true)
+        setLoadFailure(describeLoadFailure(route, response.status, new Error('réponse sans série')))
       }
     } catch (error) {
       console.error('[SERIES_MODAL] Erreur chargement détails série:', error)
       setLoadFailed(true)
+      setLoadFailure(describeLoadFailure(route, status, error))
     } finally {
       setLoading(false)
     }
@@ -113,6 +123,7 @@ export function useSeriesDetails(
     seriesDetails,
     loading,
     loadFailed,
+    loadFailure,
     reload: loadSeriesDetails,
     selectedSeason,
     setSelectedSeason,

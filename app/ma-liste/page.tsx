@@ -5,6 +5,9 @@
  * and series, most recently added first; a series card reads like one of the
  * Séries page and opens the series sheet. « En cours » holds films only, from
  * the shared hook useContinueWatching.
+ *
+ * A load that fails is not taken for an empty list: a message with
+ * « Réessayer », reported as a page incident (ALERTES-2).
  */
 
 'use client'
@@ -23,11 +26,21 @@ import type { GroupedMedia } from '@/app/api/media/grouped/route'
 import type { FavoriteItem, FavoriteSeriesItem, FavoriteType } from '@/lib/favorites'
 import styles from './ma-liste.module.css'
 import { sessionFetch } from '@/lib/session-client'
+import { describeLoadFailure, type LoadFailure } from '@/lib/incidents/page'
+import { useShownFailureReport } from '@/lib/hooks/useShownFailureReport'
 
 type Tab = 'favorites' | 'in-progress'
 
 /** A card of the page: a film (both tabs) or a series (« Favoris » only) */
 type ListItem = GroupedMedia & { media_type?: FavoriteType | string | null }
+
+const FAVORITES_ROUTE = '/api/favorites?type=all'
+
+/** What each tab says when its load failed */
+const LOAD_ERRORS: Record<Tab, string> = {
+  favorites: 'Vos favoris n’ont pas pu être chargés. Réessayez dans un instant.',
+  'in-progress': 'Les films en cours n’ont pas pu être chargés. Réessayez dans un instant.',
+}
 
 /** Films and series share no id, but a key per kind keeps React safe */
 const keyOf = (item: ListItem): string => `${item.media_type === 'series' ? 'series' : 'movie'}-${item.id}`
@@ -42,6 +55,8 @@ export default function MaListePage() {
   const { user } = useAuth()
   const [favorites, setFavorites] = useState<ListItem[]>([])
   const [favLoading, setFavLoading] = useState(true)
+  // Why the last load of the favourites failed; null when it did not
+  const [favFailure, setFavFailure] = useState<LoadFailure | null>(null)
   const [selectedMovie, setSelectedMovie] = useState<GroupedMedia | null>(null)
   const [selectedSeries, setSelectedSeries] = useState<FavoriteSeriesItem | null>(null)
   const [activeTab, setActiveTab] = useState<Tab>('favorites')
@@ -50,6 +65,7 @@ export default function MaListePage() {
   const {
     media: inProgress,
     loading: progressLoading,
+    loadFailure: progressFailure,
     refresh: refreshProgress,
     remove: removeProgress
   } = useContinueWatching({ userId: user?.id })
@@ -65,14 +81,21 @@ export default function MaListePage() {
   async function loadFavorites() {
     if (!user?.id) return
     setFavLoading(true)
+    let status: number | null = null
     try {
-      const favResponse = await sessionFetch('/api/favorites?type=all')
+      const favResponse = await sessionFetch(FAVORITES_ROUTE)
+      status = favResponse.status
       if (favResponse.ok) {
         const favData = (await favResponse.json()) as { favorites?: FavoriteItem[] }
         setFavorites((favData.favorites || []) as unknown as ListItem[])
+        setFavFailure(null)
+      } else {
+        console.error(`[API] Favoris non chargés (statut ${favResponse.status})`)
+        setFavFailure(describeLoadFailure(FAVORITES_ROUTE, favResponse.status, null))
       }
     } catch (error) {
       console.error('[API] Erreur chargement favoris:', error)
+      setFavFailure(describeLoadFailure(FAVORITES_ROUTE, status, error))
     } finally {
       setFavLoading(false)
     }
@@ -95,6 +118,16 @@ export default function MaListePage() {
 
   const loading = activeTab === 'favorites' ? favLoading : progressLoading
   const currentList: ListItem[] = activeTab === 'favorites' ? favorites : inProgress
+  // Nothing to show because the load failed (a list already shown stays)
+  const loadFailure = activeTab === 'favorites' ? favFailure : progressFailure
+  const showLoadError = !loading && currentList.length === 0 && loadFailure !== null
+  useShownFailureReport({
+    shown: showLoadError,
+    message: LOAD_ERRORS[activeTab],
+    failure: loadFailure,
+    kind: 'page',
+    context: activeTab === 'favorites' ? 'Ma liste, Favoris' : 'Ma liste, En cours',
+  })
   const emptyMessage = activeTab === 'favorites'
     ? 'Aucun film ni aucune série dans votre liste. Ajoutez-en depuis la fiche d’un film ou d’une série, avec « Ma liste ».'
     : 'Aucun film en cours.'
@@ -137,6 +170,17 @@ export default function MaListePage() {
         {loading ? (
           <div className={styles.loading} role="status" aria-label="Chargement de votre liste">
             <span className={styles.spinner} aria-hidden="true" />
+          </div>
+        ) : showLoadError ? (
+          <div className={styles.empty} role="alert">
+            <p className={styles.emptyText}>{LOAD_ERRORS[activeTab]}</p>
+            <button
+              type="button"
+              className={styles.emptyPill}
+              onClick={() => (activeTab === 'favorites' ? loadFavorites() : refreshProgress())}
+            >
+              Réessayer
+            </button>
           </div>
         ) : currentList.length === 0 ? (
           <div className={styles.empty}>

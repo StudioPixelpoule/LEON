@@ -7,11 +7,14 @@
  * - Chargement depuis /api/media/in-progress
  * - Suppression optimiste avec rollback en cas d'erreur
  * - Filtrage par type (films, épisodes, tous)
+ * - loadFailure: why the last load failed, so that a page tells a failed load
+ *   from an empty list (ALERTES-2)
  */
 
 import { useState, useCallback, useRef } from 'react'
 import type { GroupedMedia } from '@/app/api/media/grouped/route'
 import { sessionFetch } from '@/lib/session-client'
+import { describeLoadFailure, type LoadFailure } from '@/lib/incidents/page'
 
 export interface MediaWithProgress extends GroupedMedia {
   position: number
@@ -35,6 +38,8 @@ interface UseContinueWatchingOptions {
 interface UseContinueWatchingReturn {
   media: MediaWithProgress[]
   loading: boolean
+  /** Why the last load failed; null when it did not */
+  loadFailure: LoadFailure | null
   /** Charger/rafraîchir les données. `silent` = pas de loading state. */
   refresh: (silent?: boolean) => Promise<void>
   /** Supprimer un élément (optimiste avec rollback) */
@@ -47,6 +52,7 @@ export function useContinueWatching({
 }: UseContinueWatchingOptions): UseContinueWatchingReturn {
   const [media, setMedia] = useState<MediaWithProgress[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null)
   const deletedIdsRef = useRef<Set<string>>(new Set())
   const isMountedRef = useRef(true)
 
@@ -72,20 +78,27 @@ export function useContinueWatching({
   const refresh = useCallback(async (silent = false) => {
     if (!userId) return
 
+    const route = '/api/media/in-progress'
+    let status: number | null = null
     try {
       if (!silent) setLoading(true)
-      const response = await sessionFetch('/api/media/in-progress')
+      const response = await sessionFetch(route)
+      status = response.status
 
       if (!response.ok) {
         console.error(`[CONTINUE] Erreur API: ${response.status}`)
+        setLoadFailure(describeLoadFailure(route, response.status, null))
         return
       }
 
       const data = await response.json()
 
-      if (data.success) {
+      if (!data.success) {
+        setLoadFailure(describeLoadFailure(route, response.status, new Error('réponse sans succès')))
+      } else {
         const allItems = data.media as MediaWithProgress[]
         setMedia(applyFilter(allItems))
+        setLoadFailure(null)
 
         // Nettoyer les IDs supprimés qui ont bien été pris en compte côté serveur
         if (deletedIdsRef.current.size > 0) {
@@ -99,6 +112,7 @@ export function useContinueWatching({
       }
     } catch (error) {
       console.error('[CONTINUE] Erreur chargement:', error)
+      setLoadFailure(describeLoadFailure(route, status, error))
     } finally {
       if (!silent) setLoading(false)
     }
@@ -131,5 +145,5 @@ export function useContinueWatching({
     }
   }, [userId, refresh])
 
-  return { media, loading, refresh, remove }
+  return { media, loading, loadFailure, refresh, remove }
 }

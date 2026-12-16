@@ -5,6 +5,9 @@
  * /series?fiche=<id> opens that series' sheet over the catalogue once it has
  * loaded (links of LEON's emails, COURRIELS-2a); closing the sheet takes the
  * parameter out of the address.
+ *
+ * A load that fails is not taken for an empty catalogue: a message with
+ * « Réessayer », reported as a page incident (ALERTES-2).
  */
 
 'use client'
@@ -24,6 +27,8 @@ import { sessionFetch } from '@/lib/session-client'
 import { useLinkedSheet } from '@/lib/hooks/useLinkedSheet'
 import SheetNotice from '@/components/SheetNotice/SheetNotice'
 import { compareLatestAvailableFirst } from '@/lib/availability'
+import { describeLoadFailure, type LoadFailure } from '@/lib/incidents/page'
+import { useShownFailureReport } from '@/lib/hooks/useShownFailureReport'
 
 interface SeriesData {
   id: string
@@ -44,6 +49,9 @@ interface SeriesData {
 
 const seriesId = (serie: SeriesData): string => serie.id
 
+const SERIES_ROUTE = '/api/series/list'
+const SERIES_LOAD_ERROR = 'Les séries n’ont pas pu être chargées.'
+
 /** A series as the « latest available » order reads it: its latest episode, else its arrival */
 const seriesAvailability = (serie: SeriesData) => ({
   available_at: serie.latest_available_at,
@@ -53,6 +61,8 @@ const seriesAvailability = (serie: SeriesData) => ({
 export default function SeriesPage() {
   const [series, setSeries] = useState<SeriesData[]>([])
   const [loading, setLoading] = useState(true)
+  // Why the last load failed; null when it did not
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null)
   const [selectedSeries, setSelectedSeries] = useState<SeriesData | null>(null)
   // Episode to resume directly when the series was opened from "Continuer le visionnage"
   const [resumeEpisode, setResumeEpisode] = useState<MediaWithProgress | null>(null)
@@ -68,6 +78,7 @@ export default function SeriesPage() {
     setSelectedSeries(serie)
   }, [])
   const linkedSheet = useLinkedSheet({
+    sheetKind: 'series',
     ready: !loading && series.length > 0,
     items: series,
     idOf: seriesId,
@@ -75,10 +86,12 @@ export default function SeriesPage() {
   })
   
   const loadSeries = useCallback(async (silent = false) => {
+    let status: number | null = null
     try {
       if (!silent) setLoading(true)
       
-      const response = await sessionFetch('/api/series/list')
+      const response = await sessionFetch(SERIES_ROUTE)
+      status = response.status
       const result = await response.json()
       
       if (!response.ok || !result.success) {
@@ -89,6 +102,7 @@ export default function SeriesPage() {
       if (!silent) console.log(`✅ ${seriesList.length} séries chargées`)
       
       setSeries(seriesList)
+      setLoadFailure(null)
       
       if (!silent) {
         const withBackdrop = seriesList.filter(s => s.backdrop_url)
@@ -99,6 +113,7 @@ export default function SeriesPage() {
       }
     } catch (error) {
       if (!silent) console.error('❌ Erreur chargement séries:', error)
+      setLoadFailure(describeLoadFailure(SERIES_ROUTE, status, error))
     } finally {
       if (!silent) setLoading(false)
     }
@@ -107,6 +122,16 @@ export default function SeriesPage() {
   useEffect(() => {
     loadSeries()
   }, [loadSeries])
+
+  // Nothing to show because the load failed (series already shown stay)
+  const showLoadError = !loading && series.length === 0 && loadFailure !== null
+  useShownFailureReport({
+    shown: showLoadError,
+    message: SERIES_LOAD_ERROR,
+    failure: loadFailure,
+    kind: 'page',
+    context: 'Séries',
+  })
 
   useEffect(() => {
     const handleVisibility = () => {
@@ -363,6 +388,21 @@ export default function SeriesPage() {
     )
   }
   
+  if (showLoadError) {
+    return (
+      <>
+        <Header />
+        <div className={styles.empty} role="alert">
+          <h1>{SERIES_LOAD_ERROR}</h1>
+          <p>Réessayez dans un instant.</p>
+          <button type="button" className={styles.retry} onClick={() => loadSeries()}>
+            Réessayer
+          </button>
+        </div>
+      </>
+    )
+  }
+
   if (validSeries.length === 0) {
     return (
       <>

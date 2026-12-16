@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 import SeriesModal from '@/components/SeriesModal/SeriesModal'
+import { INCIDENTS_URL, resetIncidentReports } from '@/lib/incidents/report'
 
 interface PlayerStubProps {
   mediaId?: string
@@ -422,6 +423,24 @@ describe('SeriesModal when the series cannot be loaded', () => {
     expect(await screen.findByTestId('series-sheet')).toBeTruthy()
     expect(seriesCalls).toBe(3)
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('reports the message once as a sheet incident, naming the series, even when « Réessayer » fails again (ALERTES-2)', async () => {
+    resetIncidentReports()
+    const fetchMock = vi.mocked(fetch)
+    const reports = () => fetchMock.mock.calls
+      .filter(([url]) => String(url) === INCIDENTS_URL)
+      .map(([, init]) => JSON.parse(String((init as RequestInit).body)))
+    render(<SeriesModal series={{ id: 'series-1', title: 'La Série' }} onClose={vi.fn()} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Réessayer' }))
+    await vi.waitFor(() => expect(seriesCalls).toBe(2))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+
+    expect(reports()).toEqual([{
+      kind: 'sheet',
+      detail: 'Série « La Série » (series-1) : /api/series/series-1 : network down',
+    }])
   })
 
   it('"Fermer" closes the modal', async () => {
