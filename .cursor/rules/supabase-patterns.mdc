@@ -17,7 +17,6 @@ globs: ["**/supabase/**", "**/lib/supabase*", "**/lib/auth*"]
 | `playback_positions` | **Oui** | Positions lecture par utilisateur |
 | `favorites` | **Oui** | Favoris par utilisateur |
 | `profiles` | **Oui** | Profils utilisateurs |
-| `manual_matches` | Oui | Cache corrections manuelles |
 | `watch_history` | Oui | Historique visionnage |
 
 ### Relations

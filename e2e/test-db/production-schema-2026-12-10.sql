@@ -5,6 +5,10 @@
 -- Empreintes comparées après application : structure identique (17 tables,
 -- 3 vues, 3 fonctions, 10 déclencheurs, 87 index, 69 contraintes, 42 règles,
 -- droits par table et par colonne, seau custom-posters).
+-- Retirées depuis de ce fichier, comme de la base : la table manual_matches et
+-- la vue favorites_with_media (migration
+-- 20261216_drop_manual_matches_and_favorites_with_media.sql). Le fichier compte
+-- donc 16 tables, 2 vues, 9 déclencheurs, 82 index, 66 contraintes, 37 règles.
 -- Sert à recréer une base de test vide. NE PAS appliquer à la production.
 -- Les règles « pour tous » sur media, series, episodes, seasons, etc. sont
 -- copiées telles quelles : elles seront resserrées par SÉCURITÉ-BASE.
@@ -196,20 +200,6 @@ create table public.favorites (
   constraint favorites_pkey PRIMARY KEY (id)
 );
 
-create table public.manual_matches (
-  id uuid default uuid_generate_v4() not null,
-  filename text not null,
-  tmdb_id integer not null,
-  title text not null,
-  year integer,
-  poster_path text,
-  user_id uuid,
-  created_at timestamp with time zone default now(),
-  updated_at timestamp with time zone default now(),
-  constraint manual_matches_filename_key UNIQUE (filename),
-  constraint manual_matches_pkey PRIMARY KEY (id)
-);
-
 create table public.media (
   id uuid default uuid_generate_v4() not null,
   pcloud_fileid text not null,
@@ -368,7 +358,6 @@ alter table public.email_digest_titles add constraint email_digest_titles_editio
 alter table public.email_preferences add constraint email_preferences_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 alter table public.episodes add constraint episodes_series_id_fkey FOREIGN KEY (series_id) REFERENCES public.series(id) ON DELETE CASCADE;
 alter table public.favorites add constraint favorites_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
-alter table public.manual_matches add constraint manual_matches_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
 alter table public.media_corrections add constraint media_corrections_media_id_fkey FOREIGN KEY (media_id) REFERENCES public.media(id) ON DELETE CASCADE;
 alter table public.media_requests add constraint media_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id);
 alter table public.playback_positions add constraint playback_positions_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
@@ -392,9 +381,6 @@ CREATE INDEX idx_favorites_created_at ON public.favorites USING btree (created_a
 CREATE INDEX idx_favorites_media_id ON public.favorites USING btree (media_id);
 CREATE INDEX idx_favorites_user_id ON public.favorites USING btree (user_id);
 CREATE INDEX idx_favorites_user_media_type ON public.favorites USING btree (user_id, media_id, media_type);
-CREATE INDEX idx_manual_matches_filename ON public.manual_matches USING btree (filename);
-CREATE INDEX idx_manual_matches_tmdb_id ON public.manual_matches USING btree (tmdb_id);
-CREATE INDEX idx_manual_matches_user_id ON public.manual_matches USING btree (user_id);
 CREATE INDEX idx_media_available_at ON public.media USING btree (available_at DESC NULLS LAST, created_at DESC) WHERE (is_transcoded = true);
 CREATE INDEX idx_media_available_at_missing ON public.media USING btree (id) WHERE ((is_transcoded = true) AND (available_at IS NULL));
 CREATE INDEX idx_media_corrections_date ON public.media_corrections USING btree (corrected_at DESC);
@@ -439,35 +425,6 @@ CREATE UNIQUE INDEX idx_series_local_folder_path_unique ON public.series USING b
 -- ===== Partie 2 : vues, déclencheurs, règles d'accès, droits =====
 set search_path = public, extensions;
 
-create view public.favorites_with_media with (security_invoker=true) as
- SELECT f.id AS favorite_id,
-    f.user_id,
-    f.media_type,
-    f.created_at AS favorited_at,
-    m.id,
-    m.title,
-    m.original_title,
-    m.year,
-    m.poster_url,
-    m.backdrop_url,
-    m.overview,
-    m.rating,
-    m.genres,
-    m.formatted_runtime,
-    m.tmdb_id,
-    m.pcloud_fileid,
-    m.duration,
-    m.file_size,
-    m.quality,
-    m.trailer_url,
-    m.tagline,
-    m.vote_count,
-    m.release_date
-   FROM (public.favorites f
-     JOIN public.media m ON ((f.media_id = (m.id)::text)))
-  WHERE ((f.media_type = 'movie'::text) AND ((m.is_transcoded = true) OR (m.is_transcoded IS NULL)))
-  ORDER BY f.created_at DESC;
-
 create view public.media_in_progress with (security_invoker=true) as
  SELECT p.id AS progress_id,
     p."position" AS playback_position,
@@ -504,7 +461,6 @@ create view public.media_stats with (security_invoker=true) as
         END) AS without_poster
    FROM public.media;
 
-CREATE TRIGGER manual_matches_updated_at BEFORE UPDATE ON public.manual_matches FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 CREATE TRIGGER series_credits_settings_updated_at BEFORE UPDATE ON public.series_credits_settings FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 CREATE TRIGGER update_email_digest_deliveries_updated_at BEFORE UPDATE ON public.email_digest_deliveries FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
@@ -522,7 +478,6 @@ alter table public.email_digest_titles enable row level security;
 alter table public.email_preferences enable row level security;
 alter table public.episodes enable row level security;
 alter table public.favorites enable row level security;
-alter table public.manual_matches enable row level security;
 alter table public.media enable row level security;
 alter table public.media_corrections enable row level security;
 alter table public.media_requests enable row level security;
@@ -553,9 +508,6 @@ create policy "Favoris accessibles sans auth" on public.favorites as PERMISSIVE 
 create policy "Favoris créables par propriétaire" on public.favorites as PERMISSIVE for INSERT to public with check ((auth.uid() = user_id));
 create policy "Favoris lisibles par propriétaire" on public.favorites as PERMISSIVE for SELECT to public using ((auth.uid() = user_id));
 create policy "Favoris supprimables par propriétaire" on public.favorites as PERMISSIVE for DELETE to public using ((auth.uid() = user_id));
-create policy "Manual matches créables par users authentifiés" on public.manual_matches as PERMISSIVE for INSERT to public with check ((auth.uid() IS NOT NULL));
-create policy "Manual matches lisibles par tous" on public.manual_matches as PERMISSIVE for SELECT to public using (true);
-create policy "Manual matches modifiables par créateur" on public.manual_matches as PERMISSIVE for UPDATE to public using (((auth.uid() = user_id) OR (user_id IS NULL)));
 create policy "Media lisible par tous" on public.media as PERMISSIVE for SELECT to public using (true);
 create policy "Owner can create own email preferences" on public.email_preferences as PERMISSIVE for INSERT to authenticated with check ((( SELECT auth.uid() AS uid) = user_id));
 create policy "Owner can manage own playback positions" on public.playback_positions as PERMISSIVE for ALL to authenticated using ((auth.uid() = user_id)) with check ((auth.uid() = user_id));
@@ -569,8 +521,6 @@ create policy "Seasons are viewable by everyone" on public.seasons as PERMISSIVE
 create policy "Users can insert own requests" on public.media_requests as PERMISSIVE for INSERT to public with check ((auth.uid() = user_id));
 create policy "Users can view own requests" on public.media_requests as PERMISSIVE for SELECT to public using ((auth.uid() = user_id));
 create policy downloads_own_only on public.downloads as PERMISSIVE for ALL to authenticated using ((auth.uid() = user_id)) with check ((auth.uid() = user_id));
-create policy manual_matches_authenticated_read on public.manual_matches as PERMISSIVE for SELECT to authenticated using (true);
-create policy manual_matches_authenticated_write on public.manual_matches as PERMISSIVE for ALL to authenticated using (true) with check (true);
 
 revoke all on public.email_digest_deliveries, public.email_digest_editions, public.email_digest_titles from anon, authenticated;
 revoke all on public.email_preferences from anon, authenticated;

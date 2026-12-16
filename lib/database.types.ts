@@ -41,13 +41,6 @@ export type Database = {
             foreignKeyName: "downloads_media_id_fkey"
             columns: ["media_id"]
             isOneToOne: false
-            referencedRelation: "favorites_with_media"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "downloads_media_id_fkey"
-            columns: ["media_id"]
-            isOneToOne: false
             referencedRelation: "media"
             referencedColumns: ["id"]
           },
@@ -165,42 +158,6 @@ export type Database = {
           media_id?: string
           media_type?: string | null
           user_id?: string | null
-        }
-        Relationships: []
-      }
-      manual_matches: {
-        Row: {
-          created_at: string | null
-          filename: string
-          id: string
-          poster_path: string | null
-          title: string
-          tmdb_id: number
-          updated_at: string | null
-          user_id: string | null
-          year: number | null
-        }
-        Insert: {
-          created_at?: string | null
-          filename: string
-          id?: string
-          poster_path?: string | null
-          title: string
-          tmdb_id: number
-          updated_at?: string | null
-          user_id?: string | null
-          year?: number | null
-        }
-        Update: {
-          created_at?: string | null
-          filename?: string
-          id?: string
-          poster_path?: string | null
-          title?: string
-          tmdb_id?: number
-          updated_at?: string | null
-          user_id?: string | null
-          year?: number | null
         }
         Relationships: []
       }
@@ -362,13 +319,6 @@ export type Database = {
           source?: string | null
         }
         Relationships: [
-          {
-            foreignKeyName: "media_corrections_media_id_fkey"
-            columns: ["media_id"]
-            isOneToOne: false
-            referencedRelation: "favorites_with_media"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "media_corrections_media_id_fkey"
             columns: ["media_id"]
@@ -635,34 +585,6 @@ export type Database = {
       }
     }
     Views: {
-      favorites_with_media: {
-        Row: {
-          backdrop_url: string | null
-          duration: number | null
-          favorite_id: string | null
-          favorited_at: string | null
-          file_size: string | null
-          formatted_runtime: string | null
-          genres: string[] | null
-          id: string | null
-          media_type: string | null
-          original_title: string | null
-          overview: string | null
-          pcloud_fileid: string | null
-          poster_url: string | null
-          quality: string | null
-          rating: number | null
-          release_date: string | null
-          tagline: string | null
-          title: string | null
-          tmdb_id: number | null
-          trailer_url: string | null
-          user_id: string | null
-          vote_count: number | null
-          year: number | null
-        }
-        Relationships: []
-      }
       media_in_progress: {
         Row: {
           backdrop_url: string | null
