@@ -106,6 +106,44 @@ describe('loadYouTubeIframeApi', () => {
     await expect(load).resolves.toBeUndefined()
   })
 
+  it('gives up when the API loads only half, then a later trailer tries again', async () => {
+    vi.useFakeTimers()
+    try {
+      // The script arrived (YT is there) but YouTube never calls back
+      vi.stubGlobal('YT', { loading: 1 })
+      const hero = loader.loadYouTubeIframeApi()
+      const sheet = loader.loadYouTubeIframeApi()
+
+      await vi.advanceTimersByTimeAsync(loader.YOUTUBE_IFRAME_API_TIMEOUT_MS - 1)
+      expect(await settled(hero)).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(1)
+      await expect(hero).rejects.toThrow('[TRAILER]')
+      await expect(sheet).rejects.toThrow('[TRAILER]')
+
+      // Not the same dead wait: a new load, which succeeds once YouTube answers
+      const retry = loader.loadYouTubeIframeApi()
+      expect(retry).not.toBe(hero)
+      apiArrives()
+      await expect(retry).resolves.toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not give up once the API is ready', async () => {
+    vi.useFakeTimers()
+    try {
+      const load = loader.loadYouTubeIframeApi()
+      apiArrives()
+      await vi.advanceTimersByTimeAsync(loader.YOUTUBE_IFRAME_API_TIMEOUT_MS * 2)
+      await expect(load).resolves.toBeUndefined()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('rejects when the script cannot load, then tries again with a new one', async () => {
     const first = loader.loadYouTubeIframeApi()
     const second = loader.loadYouTubeIframeApi()
