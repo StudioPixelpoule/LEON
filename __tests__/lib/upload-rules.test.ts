@@ -48,12 +48,19 @@ describe('file names', () => {
     expect(checkFileName(name)).toEqual({ ok: true, value: name })
   })
 
+  it.each(['Bobby.Kennedy..2024.mkv', 'Asteroid.City..mkv', 'M..Mossback.avi'])('accepts two dots inside a name: %s', (name) => {
+    expect(checkFileName(name)).toEqual({ ok: true, value: name })
+  })
+
   it.each([
     ['Dune.txt', 'invalid-extension'],
     ['Dune.mkv.exe', 'invalid-extension'],
     ['Dune', 'invalid-extension'],
     ['Dune.wmv', 'invalid-extension'],
     ['../Dune.mkv', 'invalid-name'],
+    ['../x.mkv', 'invalid-name'],
+    ['a/../b.mkv', 'invalid-name'],
+    ['..\\x.mkv', 'invalid-name'],
     ['films/Dune.mkv', 'invalid-name'],
     ['films\\Dune.mkv', 'invalid-name'],
     ['/etc/passwd.mkv', 'invalid-name'],

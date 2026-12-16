@@ -67,14 +67,23 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/
 /** Refused by lib/path-validator.ts too; refused here first with a clear message */
 const SHELL_CHARACTERS = /[<>|`]|\$\(/
 
+/**
+ * Same rule as lib/path-validator.ts (POINTS-DOUBLES): « .. » is refused only
+ * as a whole path segment. Two dots inside a name (« Bobby.Kennedy..2024.mkv »)
+ * are accepted.
+ */
+function hasParentSegment(name: string): boolean {
+  return name.split(/[\\/]/).some((segment) => segment === '..')
+}
+
 /** Checks shared by file names and series folder names */
 function nameProblem(name: string, maxLength: number): string | null {
   if (name.length === 0) return 'Le nom est vide.'
   if (name.length > maxLength || Buffer.byteLength(name, 'utf8') > 255) return `Le nom est trop long (${maxLength} caractères au plus).`
   if (name !== name.trim()) return 'Le nom ne doit ni commencer ni finir par un espace.'
+  if (hasParentSegment(name)) return 'Le nom ne doit pas contenir le dossier parent « .. ».'
   if (name.includes('/') || name.includes('\\')) return 'Le nom ne doit pas contenir de « / » ni de « \\ ».'
   if (CONTROL_CHARACTERS.test(name)) return 'Le nom contient un caractère invisible non autorisé.'
-  if (name.includes('..')) return 'Le nom ne doit pas contenir « .. ».'
   if (SHELL_CHARACTERS.test(name)) return 'Le nom contient un caractère non autorisé (< > | ` $().'
   // Hidden names and Synology's own folders are skipped by every scanner
   if (name.startsWith('.') || name.startsWith('@') || name === '#recycle') return 'Le nom ne doit commencer ni par « . » ni par « @ ».'
