@@ -344,6 +344,11 @@ export async function GET(request: NextRequest) {
   `if (offNas) return offNas` (`lib/api-nas-only.ts`). Hors du NAS
   (`LEON_BACKGROUND_JOBS` différent de « on »), elle répond 503 sans rien
   lancer ; l'écran affiche le message avec `nasOnlyMessage` (`lib/nas-only.ts`)
+- Route qui sert une vidéo à un membre (liste de lecture, morceaux, pistes,
+  sous-titres) : exporter `GET = withRefusalIncidents(classer, handleGet)`
+  (`lib/incidents/route-refusals.ts`). Ses refus 400, 404, 415 et 500 pour un
+  titre du catalogue, avec un membre connecté, deviennent des incidents et un
+  courriel à Lionel (ALERTES-1), sans retarder la réponse
 
 ### ❌ À éviter
 

@@ -9,6 +9,9 @@
 -- la vue favorites_with_media (migration
 -- 20261216_drop_manual_matches_and_favorites_with_media.sql). Le fichier compte
 -- donc 16 tables, 2 vues, 9 déclencheurs, 82 index, 66 contraintes, 37 règles.
+-- Ajoutées depuis, comme dans la base : les tables incidents et
+-- release_announcements (migration 20261216_incidents.sql, ALERTES-1). Le
+-- fichier compte donc 18 tables, 92 index, 80 contraintes, 37 règles.
 -- Sert à recréer une base de test vide. NE PAS appliquer à la production.
 -- Les règles « pour tous » sur media, series, episodes, seasons, etc. sont
 -- copiées telles quelles : elles seront resserrées par SÉCURITÉ-BASE.
@@ -200,6 +203,30 @@ create table public.favorites (
   constraint favorites_pkey PRIMARY KEY (id)
 );
 
+create table public.incidents (
+  id bigint generated always as identity not null,
+  occurred_at timestamp with time zone default now() not null,
+  day date default ((now() AT TIME ZONE 'America/Toronto'::text))::date not null,
+  kind text not null,
+  source text not null,
+  media_id uuid,
+  episode_id uuid,
+  series_id uuid,
+  title_label text,
+  title_key text default ''::text not null,
+  user_id uuid,
+  detail text,
+  emailed_at timestamp with time zone,
+  resolved_at timestamp with time zone,
+  constraint incidents_pkey PRIMARY KEY (id),
+  constraint incidents_detail_check CHECK (((detail IS NULL) OR (char_length(detail) <= 500))),
+  constraint incidents_kind_check CHECK ((kind = ANY (ARRAY['playback_start'::text, 'playback_stopped'::text, 'segment_missing'::text, 'audio_track'::text, 'subtitles'::text, 'track_list'::text, 'sheet'::text, 'page'::text, 'other'::text]))),
+  constraint incidents_one_title_check CHECK (((media_id IS NULL) OR (episode_id IS NULL))),
+  constraint incidents_source_check CHECK ((source = ANY (ARRAY['browser'::text, 'server'::text]))),
+  constraint incidents_title_key_check CHECK (((title_key = ''::text) OR (title_key ~ '^(film|episode):[0-9a-f-]{36}$'::text))),
+  constraint incidents_title_label_check CHECK (((title_label IS NULL) OR ((char_length(title_label) >= 1) AND (char_length(title_label) <= 300))))
+);
+
 create table public.media (
   id uuid default uuid_generate_v4() not null,
   pcloud_fileid text not null,
@@ -309,6 +336,17 @@ create table public.profiles (
   constraint profiles_pkey PRIMARY KEY (id)
 );
 
+create table public.release_announcements (
+  id bigint generated always as identity not null,
+  version text not null,
+  previous_version text,
+  recorded_at timestamp with time zone default now() not null,
+  emailed_at timestamp with time zone,
+  constraint release_announcements_pkey PRIMARY KEY (id),
+  constraint release_announcements_previous_version_check CHECK (((previous_version IS NULL) OR (previous_version ~ '^[0-9a-f]{7,40}$'::text))),
+  constraint release_announcements_version_check CHECK ((version ~ '^[0-9a-f]{7,40}$'::text))
+);
+
 create table public.seasons (
   id uuid default uuid_generate_v4() not null,
   series_id uuid not null,
@@ -358,6 +396,10 @@ alter table public.email_digest_titles add constraint email_digest_titles_editio
 alter table public.email_preferences add constraint email_preferences_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 alter table public.episodes add constraint episodes_series_id_fkey FOREIGN KEY (series_id) REFERENCES public.series(id) ON DELETE CASCADE;
 alter table public.favorites add constraint favorites_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+alter table public.incidents add constraint incidents_episode_id_fkey FOREIGN KEY (episode_id) REFERENCES public.episodes(id) ON DELETE SET NULL;
+alter table public.incidents add constraint incidents_media_id_fkey FOREIGN KEY (media_id) REFERENCES public.media(id) ON DELETE SET NULL;
+alter table public.incidents add constraint incidents_series_id_fkey FOREIGN KEY (series_id) REFERENCES public.series(id) ON DELETE SET NULL;
+alter table public.incidents add constraint incidents_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
 alter table public.media_corrections add constraint media_corrections_media_id_fkey FOREIGN KEY (media_id) REFERENCES public.media(id) ON DELETE CASCADE;
 alter table public.media_requests add constraint media_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id);
 alter table public.playback_positions add constraint playback_positions_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
@@ -381,6 +423,13 @@ CREATE INDEX idx_favorites_created_at ON public.favorites USING btree (created_a
 CREATE INDEX idx_favorites_media_id ON public.favorites USING btree (media_id);
 CREATE INDEX idx_favorites_user_id ON public.favorites USING btree (user_id);
 CREATE INDEX idx_favorites_user_media_type ON public.favorites USING btree (user_id, media_id, media_type);
+CREATE INDEX incidents_day_kind_title_idx ON public.incidents USING btree (day, kind, title_key);
+CREATE INDEX incidents_episode_idx ON public.incidents USING btree (episode_id) WHERE (episode_id IS NOT NULL);
+CREATE INDEX incidents_media_idx ON public.incidents USING btree (media_id) WHERE (media_id IS NOT NULL);
+CREATE UNIQUE INDEX incidents_one_email_a_day_idx ON public.incidents USING btree (day, kind, title_key) WHERE (emailed_at IS NOT NULL);
+CREATE INDEX incidents_series_idx ON public.incidents USING btree (series_id) WHERE (series_id IS NOT NULL);
+CREATE INDEX incidents_unresolved_idx ON public.incidents USING btree (occurred_at DESC) WHERE (resolved_at IS NULL);
+CREATE INDEX incidents_user_idx ON public.incidents USING btree (user_id) WHERE (user_id IS NOT NULL);
 CREATE INDEX idx_media_available_at ON public.media USING btree (available_at DESC NULLS LAST, created_at DESC) WHERE (is_transcoded = true);
 CREATE INDEX idx_media_available_at_missing ON public.media USING btree (id) WHERE ((is_transcoded = true) AND (available_at IS NULL));
 CREATE INDEX idx_media_corrections_date ON public.media_corrections USING btree (corrected_at DESC);
@@ -407,6 +456,7 @@ CREATE INDEX idx_playback_positions_updated_at ON public.playback_positions USIN
 CREATE INDEX idx_playback_positions_user_id ON public.playback_positions USING btree (user_id);
 CREATE INDEX idx_playback_updated ON public.playback_positions USING btree (user_id, updated_at DESC);
 CREATE INDEX idx_profiles_username ON public.profiles USING btree (username);
+CREATE INDEX release_announcements_recorded_idx ON public.release_announcements USING btree (recorded_at DESC);
 CREATE INDEX idx_seasons_season_number ON public.seasons USING btree (season_number);
 CREATE INDEX idx_seasons_series_id ON public.seasons USING btree (series_id);
 CREATE INDEX idx_series_credits_season ON public.series_credits_settings USING btree (show_name, season_number);
@@ -478,11 +528,13 @@ alter table public.email_digest_titles enable row level security;
 alter table public.email_preferences enable row level security;
 alter table public.episodes enable row level security;
 alter table public.favorites enable row level security;
+alter table public.incidents enable row level security;
 alter table public.media enable row level security;
 alter table public.media_corrections enable row level security;
 alter table public.media_requests enable row level security;
 alter table public.playback_positions enable row level security;
 alter table public.profiles enable row level security;
+alter table public.release_announcements enable row level security;
 alter table public.seasons enable row level security;
 alter table public.series enable row level security;
 alter table public.series_credits_settings enable row level security;
@@ -524,6 +576,7 @@ create policy downloads_own_only on public.downloads as PERMISSIVE for ALL to au
 
 revoke all on public.email_digest_deliveries, public.email_digest_editions, public.email_digest_titles from anon, authenticated;
 revoke all on public.email_preferences from anon, authenticated;
+revoke all on public.incidents, public.release_announcements from anon, authenticated;
 grant select on public.email_preferences to authenticated;
 grant insert (user_id, weekly_digest) on public.email_preferences to authenticated;
 grant update (weekly_digest) on public.email_preferences to authenticated;

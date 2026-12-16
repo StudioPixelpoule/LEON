@@ -9,6 +9,7 @@
 
 import { NextResponse } from 'next/server'
 import { getActivityTracker } from '@/lib/server-activity'
+import { buildVersion } from '@/lib/build-version'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +18,7 @@ export async function GET() {
     status: 'ok',
     timestamp: Date.now(),
     uptime: process.uptime(),
-    version: process.env.NEXT_PUBLIC_BUILD_SHA || 'dev',
+    version: buildVersion(),
     busy: getActivityTracker().isBusy(),
   }, {
     headers: {

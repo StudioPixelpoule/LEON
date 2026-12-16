@@ -23,7 +23,7 @@ export const MAX_HTML_BYTES = 100 * 1024
 const MAX_SUBJECT_LENGTH = 200
 
 /** What an email is, for the logs only. */
-export type EmailKind = 'test' | 'digest' | 'request-arrived'
+export type EmailKind = 'test' | 'digest' | 'request-arrived' | 'incident' | 'release'
 
 export interface OutgoingEmail {
   /** Exactly one address */

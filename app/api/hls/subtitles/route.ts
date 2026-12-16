@@ -10,6 +10,7 @@ import { existsSync } from 'fs'
 import path from 'path'
 import { findTranscodedDir } from '@/lib/transcoded-dir'
 import { validateMediaPath } from '@/lib/path-validator'
+import { withRefusalIncidents } from '@/lib/incidents/route-refusals'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,7 +21,7 @@ export const dynamic = 'force-dynamic'
  */
 const VTT_FILE_NAME = /^sub_[A-Za-z0-9_-]+_\d+\.vtt$/
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   // Signed-in users only. Media route: a verified session keeps playing
   // through the playback grace period (see lib/auth-cache.ts).
   const authResult = await requireAuth(request, { allowPlaybackGrace: true })
@@ -86,4 +87,9 @@ export async function GET(request: NextRequest) {
   }
 }
 
-
+// A refusal for a title of the catalogue, with a member signed in, is noted
+// as an incident (subtitle files), without delaying the answer (ALERTES-1)
+export const GET = withRefusalIncidents(
+  () => ({ kind: 'subtitles', what: '/api/hls/subtitles' }),
+  handleGet,
+)
