@@ -161,6 +161,86 @@ export type Database = {
         }
         Relationships: []
       }
+      incidents: {
+        Row: {
+          day: string
+          detail: string | null
+          emailed_at: string | null
+          episode_id: string | null
+          id: number
+          kind: string
+          media_id: string | null
+          occurred_at: string
+          resolved_at: string | null
+          series_id: string | null
+          source: string
+          title_key: string
+          title_label: string | null
+          user_id: string | null
+        }
+        Insert: {
+          day?: string
+          detail?: string | null
+          emailed_at?: string | null
+          episode_id?: string | null
+          id?: never
+          kind: string
+          media_id?: string | null
+          occurred_at?: string
+          resolved_at?: string | null
+          series_id?: string | null
+          source: string
+          title_key?: string
+          title_label?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          day?: string
+          detail?: string | null
+          emailed_at?: string | null
+          episode_id?: string | null
+          id?: never
+          kind?: string
+          media_id?: string | null
+          occurred_at?: string
+          resolved_at?: string | null
+          series_id?: string | null
+          source?: string
+          title_key?: string
+          title_label?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incidents_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: false
+            referencedRelation: "episodes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incidents_media_id_fkey"
+            columns: ["media_id"]
+            isOneToOne: false
+            referencedRelation: "media"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incidents_media_id_fkey"
+            columns: ["media_id"]
+            isOneToOne: false
+            referencedRelation: "media_in_progress"
+            referencedColumns: ["media_id"]
+          },
+          {
+            foreignKeyName: "incidents_series_id_fkey"
+            columns: ["series_id"]
+            isOneToOne: false
+            referencedRelation: "series"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       media: {
         Row: {
           available_at: string | null
@@ -386,6 +466,30 @@ export type Database = {
           display_name?: string | null
           id?: string
           username?: string | null
+        }
+        Relationships: []
+      }
+      release_announcements: {
+        Row: {
+          emailed_at: string | null
+          id: number
+          previous_version: string | null
+          recorded_at: string
+          version: string
+        }
+        Insert: {
+          emailed_at?: string | null
+          id?: never
+          previous_version?: string | null
+          recorded_at?: string
+          version: string
+        }
+        Update: {
+          emailed_at?: string | null
+          id?: never
+          previous_version?: string | null
+          recorded_at?: string
+          version?: string
         }
         Relationships: []
       }
