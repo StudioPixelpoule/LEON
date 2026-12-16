@@ -52,6 +52,15 @@ describe('the incident email', () => {
     expect(incidentSheetUrl(null)).toBeNull()
   })
 
+  it('links to the list of the admin dashboard, where « Réglé » is', () => {
+    const email = buildIncidentEmail(base)
+    expect(email.text).toContain('Voir dans l’admin : https://leon.direct/admin#incidents')
+    expect(email.html).toContain('href="https://leon.direct/admin#incidents"')
+    expect(email.html).toContain('Voir dans l’admin')
+    // Without a title too, under « Ouvrir LEON »
+    expect(buildIncidentEmail({ ...base, kind: 'page', title: null }).text).toContain('Voir dans l’admin : https://leon.direct/admin#incidents')
+  })
+
   it('says how many times today only when there were repetitions', () => {
     expect(buildIncidentEmail(base).text).not.toContain('fois aujourd’hui')
     const repeated = buildIncidentEmail({ ...base, countToday: 4 })
@@ -138,6 +147,20 @@ describe('the notice layout', () => {
     })
     expect(notice.html).not.toContain('example.com')
     expect(notice.text).toContain('Ouvrir LEON : https://leon.direct')
+  })
+
+  it('leaves out a second link that would leave leon.direct', () => {
+    const notice = renderNotice({
+      title: 'Essai',
+      preheader: 'Essai',
+      paragraphs: ['Essai'],
+      facts: [],
+      button: { label: 'Ouvrir LEON', href: 'https://leon.direct' },
+      secondary: { label: 'Piège', href: 'https://example.com/admin' },
+      reason: 'Essai',
+    })
+    expect(notice.html).not.toContain('example.com')
+    expect(notice.text).not.toContain('Piège')
   })
 })
 
