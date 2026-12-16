@@ -15,7 +15,8 @@
 import { useState, useRef, useEffect, useCallback, type MutableRefObject } from 'react'
 import Hls from 'hls.js'
 import { HLS_PLAYBACK_CONFIG } from '@/lib/hls-config'
-import { isSessionRefusal, type PlayerIncident } from '@/lib/incidents/player'
+import type { PlayerIncident } from '@/lib/incidents/player'
+import { isSessionRefusal } from '@/lib/incidents/shown'
 import type { AudioTrack, VideoElementWithAudioTracks } from '../types'
 import { sessionFetch } from '@/lib/session-client'
 

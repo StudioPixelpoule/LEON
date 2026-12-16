@@ -12,7 +12,8 @@
  */
 
 import { useState, useRef, useEffect, useCallback, type MutableRefObject } from 'react'
-import { isSessionRefusal, type PlayerIncident } from '@/lib/incidents/player'
+import type { PlayerIncident } from '@/lib/incidents/player'
+import { isSessionRefusal } from '@/lib/incidents/shown'
 import type { SubtitleTrack } from '../types'
 import { sessionFetch } from '@/lib/session-client'
 

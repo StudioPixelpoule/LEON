@@ -24,6 +24,14 @@ export type ShownReporter = (message: string, report: IncidentReport, scope?: st
 type Send = (report: IncidentReport) => boolean
 
 /**
+ * HTTP status that means an expired session: sessionFetch sends the member to
+ * sign in, which is no incident.
+ */
+export function isSessionRefusal(status: number | null | undefined): boolean {
+  return status === 401
+}
+
+/**
  * `scope` tells apart places that show the same words, such as the address
  * of a page that failed.
  */

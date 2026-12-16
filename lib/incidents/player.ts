@@ -107,8 +107,3 @@ export function unsupportedFormatIncident(userAgent: string | null): PlayerIncid
   const browser = userAgent ? ` (${userAgent})` : ''
   return { kind: 'playback_start', detail: `HLS non pris en charge par ce navigateur${browser}` }
 }
-
-/** HTTP status that means an expired session: the member is sent to sign in. */
-export function isSessionRefusal(status: number | null | undefined): boolean {
-  return status === 401
-}

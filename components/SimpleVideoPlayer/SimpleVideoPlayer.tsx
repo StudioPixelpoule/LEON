@@ -8,7 +8,8 @@ import { usePlaybackPosition } from '@/lib/hooks/usePlaybackPosition'
 import { useNetworkResilience } from '@/lib/hooks/useNetworkResilience'
 import { usePlayerPreferences } from '@/lib/hooks/usePlayerPreferences'
 import { useShownReporter } from '@/lib/hooks/useShownReporter'
-import { isSessionRefusal, playerTitle, type PlayerIncident } from '@/lib/incidents/player'
+import { playerTitle, type PlayerIncident } from '@/lib/incidents/player'
+import { isSessionRefusal } from '@/lib/incidents/shown'
 import { useAuth } from '@/contexts/AuthContext'
 
 // Hooks extraits
