@@ -49,6 +49,14 @@ describe('reportIncident', () => {
     expect(calls).toHaveLength(3)
   })
 
+  it('sends nothing while the browser is offline, and the same report leaves once back online', () => {
+    const report = { kind: 'playback_start' as const, mediaId: DUNE.mediaId }
+    expect(reportIncident(report, { fetch: recording, now: 0, online: false })).toBe(false)
+    expect(calls).toHaveLength(0)
+    expect(reportIncident(report, { fetch: recording, now: 1000, online: true })).toBe(true)
+    expect(calls).toHaveLength(1)
+  })
+
   it('never throws, whether the request fails or cannot even start', async () => {
     expect(reportIncident({ kind: 'page' }, { fetch: () => Promise.reject(new Error('offline')), now: 0 })).toBe(true)
     expect(reportIncident({ kind: 'other' }, { fetch: () => { throw new Error('no fetch') }, now: 0 })).toBe(false)
