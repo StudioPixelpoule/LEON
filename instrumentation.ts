@@ -41,6 +41,14 @@ export async function register() {
       console.error('[EMAIL] request-arrived timer not started:', error instanceof Error ? error.name : 'unknown')
     }
 
+    // « LEON est à jour » (ALERTES-1): one email when the version in service changed
+    try {
+      const { startReleaseAnnouncement } = await import('./lib/incidents/release')
+      startReleaseAnnouncement()
+    } catch (error) {
+      console.error('[RELEASE] version check not started:', error instanceof Error ? error.name : 'unknown')
+    }
+
     // Provisional episode titles (TITRES-ÉPISODES): looked at again shortly after start-up, then once a day
     try {
       const { startEpisodeTitleRefresh } = await import('./lib/episode-titles/scheduler')
