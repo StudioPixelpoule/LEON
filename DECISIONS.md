@@ -846,3 +846,9 @@
 - Pourquoi : 296 jours sans redémarrage et plusieurs corrections de sécurité de retard ; sans la correction de `cloudflared`, leon.direct serait resté injoignable après le redémarrage ; une clé qui expire arrêterait les mises en ligne sans prévenir.
 - Constat : une mise à jour de DSM efface `/root/.docker/config.json` ; watchtower ne redémarrait pas tant que la connexion à ghcr.io n'était pas refaite. D'où la règle : les identifiants ghcr.io de watchtower vivent dans `/volume1/docker/leon/docker-auth/config.json`, jamais dans `/root` (fait le 2026-12-14 sur le NAS ; `docker-compose.nas.yml` du dépôt à aligner).
 - Prise par : Lionel (mise à jour, redémarrage, clé sans expiration, Adaptive MFA), sur recommandation de l'orchestration ; réglage de `cloudflared` par l'orchestration.
+
+## 2026-12-16 : LEON reste tel qu'il est (pistes « vivant » et vidéoclub écartées)
+- Décision : aucune des pistes pour rendre LEON plus « vivant » n'est retenue, ni la direction « vidéoclub » (version avec le patron, puis version automatique où LEON parle). L'interface actuelle reste inchangée.
+- Pourquoi : Lionel n'a pas le temps de faire vivre une animation éditoriale, et préfère garder LEON tel qu'il est.
+- Trace : maquettes conservées dans le canevas (rangées « Vidéoclub » et « Vidéoclub automatique »).
+- Prise par : Lionel (2026-12-16, 0 h 20).
