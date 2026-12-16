@@ -13,6 +13,11 @@ on:
   schedule:
     - cron: '*/15 * * * *'
   workflow_dispatch:  # Manual run
+  # A change to this file is tried against production in its pull request
+  # (GitHub only allows manual runs of workflows already on main)
+  pull_request:
+    paths:
+      - '.github/workflows/uptime-watch.yml'
 
 # The job only calls a public URL: it needs no token permission
 permissions: {}
