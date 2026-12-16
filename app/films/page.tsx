@@ -4,6 +4,9 @@
  * /films?fiche=<id> opens that film's sheet over the catalogue once it has
  * loaded (links of LEON's emails, COURRIELS-2a); closing the sheet takes the
  * parameter out of the address.
+ *
+ * A load that fails is not taken for an empty catalogue: a message with
+ * « Réessayer », reported as a page incident (ALERTES-2).
  */
 
 'use client'
@@ -27,12 +30,19 @@ import { sessionFetch } from '@/lib/session-client'
 import { useLinkedSheet } from '@/lib/hooks/useLinkedSheet'
 import { sortLatestAvailableFirst } from '@/lib/availability'
 import SheetNotice from '@/components/SheetNotice/SheetNotice'
+import { describeLoadFailure, type LoadFailure } from '@/lib/incidents/page'
+import { useShownFailureReport } from '@/lib/hooks/useShownFailureReport'
 
 const movieId = (movie: GroupedMedia): string => movie.id
+
+const MOVIES_ROUTE = '/api/media/grouped?type=movie'
+const FILMS_LOAD_ERROR = 'Les films n’ont pas pu être chargés.'
 
 export default function FilmsPage() {
   const [movies, setMovies] = useState<GroupedMedia[]>([])
   const [loading, setLoading] = useState(true)
+  // Why the last load failed; null when it did not
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null)
   const [selectedMovie, setSelectedMovie] = useState<GroupedMedia | null>(null)
   const [autoPlay, setAutoPlay] = useState(false) // Pour lancer la lecture directement
   const [heroMovie, setHeroMovie] = useState<GroupedMedia | null>(null)
@@ -48,6 +58,7 @@ export default function FilmsPage() {
     setSelectedMovie(movie)
   }, [])
   const linkedSheet = useLinkedSheet({
+    sheetKind: 'film',
     ready: !loading && movies.length > 0,
     items: movies,
     idOf: movieId,
@@ -55,10 +66,12 @@ export default function FilmsPage() {
   })
   
   const loadMovies = useCallback(async (silent = false) => {
+    let status: number | null = null
     try {
       if (!silent) setLoading(true)
       
-      const response = await sessionFetch('/api/media/grouped?type=movie')
+      const response = await sessionFetch(MOVIES_ROUTE)
+      status = response.status
       const result = await response.json()
       
       if (!response.ok || !result.success) {
@@ -69,6 +82,7 @@ export default function FilmsPage() {
       if (!silent) console.log(`✅ ${movieList.length} films chargés`)
       
       setMovies(movieList)
+      setLoadFailure(null)
       
       if (!silent) {
         // Featured at random among the 10 latest available films with a wide picture
@@ -82,6 +96,7 @@ export default function FilmsPage() {
       }
     } catch (error) {
       if (!silent) console.error('❌ Erreur chargement films:', error)
+      setLoadFailure(describeLoadFailure(MOVIES_ROUTE, status, error))
     } finally {
       if (!silent) setLoading(false)
     }
@@ -90,6 +105,16 @@ export default function FilmsPage() {
   useEffect(() => {
     loadMovies()
   }, [loadMovies])
+
+  // Nothing to show because the load failed (films already shown stay)
+  const showLoadError = !loading && movies.length === 0 && loadFailure !== null
+  useShownFailureReport({
+    shown: showLoadError,
+    message: FILMS_LOAD_ERROR,
+    failure: loadFailure,
+    kind: 'page',
+    context: 'Films',
+  })
 
   useEffect(() => {
     const handleVisibility = () => {
@@ -289,6 +314,18 @@ export default function FilmsPage() {
     )
   }
   
+  if (showLoadError) {
+    return (
+      <div className={styles.empty} role="alert">
+        <h1>{FILMS_LOAD_ERROR}</h1>
+        <p>Réessayez dans un instant.</p>
+        <button type="button" className={styles.retry} onClick={() => loadMovies()}>
+          Réessayer
+        </button>
+      </div>
+    )
+  }
+
   if (validMovies.length === 0) {
     return (
       <div className={styles.empty}>

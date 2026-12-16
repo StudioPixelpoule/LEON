@@ -1,6 +1,8 @@
 /**
  * Page error: shown in place of a page that failed while rendering, inside
- * the root layout (FRONT-6). The error itself goes to Sentry, never on screen.
+ * the root layout (FRONT-6). The error itself goes to Sentry, never on screen,
+ * and is reported as a page incident (ALERTES-2), once while the same page
+ * fails again in a row (« Réessayer »).
  */
 
 'use client'
@@ -10,6 +12,13 @@ import Link from 'next/link'
 import * as Sentry from '@sentry/nextjs'
 import StatusPage from '@/components/StatusPage/StatusPage'
 import styles from '@/components/StatusPage/StatusPage.module.css'
+import { createShownReporter } from '@/lib/incidents/shown'
+import { pageErrorReport } from '@/lib/incidents/page'
+
+const PAGE_ERROR_MESSAGE = 'Cette page n’a pas pu s’afficher. L’erreur a été signalée.'
+
+// Module-wide: the page is mounted again at each failure
+const reportShown = createShownReporter()
 
 export default function Error({
   error,
@@ -21,6 +30,7 @@ export default function Error({
   useEffect(() => {
     Sentry.captureException(error)
     console.error('[ERROR] Erreur de page:', error)
+    reportShown(PAGE_ERROR_MESSAGE, pageErrorReport(window.location, error), window.location.pathname)
   }, [error])
 
   return (
@@ -29,7 +39,7 @@ export default function Error({
     <StatusPage
       word="Oups"
       wordWidthEm={3.9}
-      sentence="Cette page n’a pas pu s’afficher. L’erreur a été signalée."
+      sentence={PAGE_ERROR_MESSAGE}
     >
       <button type="button" onClick={reset} className={styles.pillLight}>
         Réessayer

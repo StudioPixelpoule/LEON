@@ -77,3 +77,9 @@
   font-size: var(--font-size-lg);
   color: var(--color-gray-400);
 }
+
+/* « Réessayer » after a failed load */
+.retry {
+  composes: pillLight from '../../styles/actions.module.css';
+  margin-top: var(--spacing-lg);
+}

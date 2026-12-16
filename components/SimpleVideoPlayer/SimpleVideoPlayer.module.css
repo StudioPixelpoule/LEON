@@ -213,6 +213,14 @@
   animation: fadeIn 200ms ease;
 }
 
+/* « Les langues et les sous-titres ne peuvent pas être chargés… »: the same
+   card, under the title bar, while the video plays on */
+.notice {
+  composes: seekWarning;
+  top: 96px;
+  transform: translateX(-50%);
+}
+
 /* Round, veiled, with the rust triangle of « Lire » */
 .centerPlayButton {
   composes: round from '../../styles/actions.module.css';

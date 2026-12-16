@@ -4,7 +4,8 @@
  *   import { reportIncident } from '@/lib/incidents/report'
  *   reportIncident({ kind: 'playback_start', mediaId, detail: 'manifestLoadError 404' })
  *
- * Wired to the player and the pages in ALERTES-2; nothing calls it yet.
+ * Called by the player and the pages (ALERTES-2), usually through
+ * lib/incidents/shown.ts, which reports a message shown again in a row once.
  *
  * - Fire and forget: it returns at once, never throws, never shows anything,
  *   never sends the member to the login page (plain fetch, not sessionFetch:
@@ -12,6 +13,8 @@
  * - keepalive: the report leaves even when the page closes right after.
  * - The same report (kind and title) is sent once per REPEAT_MS from one
  *   page: the server applies its own limits anyway.
+ * - Nothing leaves while the browser says it is offline: the member's own
+ *   network is no incident of LEON's.
  *
  * No server dependency.
  */
@@ -34,6 +37,11 @@ export interface IncidentReport {
 
 type Fetch = (input: string, init: RequestInit) => Promise<unknown>
 
+/** False only when the browser says it is offline. */
+function browserOnline(): boolean {
+  return typeof navigator === 'undefined' || navigator.onLine !== false
+}
+
 const lastSent = new Map<string, number>()
 
 /** Test helper. */
@@ -53,13 +61,15 @@ export function reportBody(report: IncidentReport): string {
 
 /**
  * Report one incident. Returns true when a report left (for the tests),
- * false when it was a repetition or could not be sent.
+ * false when it was a repetition, the browser is offline, or it could not be
+ * sent.
  */
 export function reportIncident(
   report: IncidentReport,
-  options: { fetch?: Fetch; now?: number } = {},
+  options: { fetch?: Fetch; now?: number; online?: boolean } = {},
 ): boolean {
   try {
+    if (!(options.online ?? browserOnline())) return false
     const send: Fetch | undefined = options.fetch
       ?? (typeof fetch === 'function' ? (input, init) => fetch(input, init) : undefined)
     if (!send) return false

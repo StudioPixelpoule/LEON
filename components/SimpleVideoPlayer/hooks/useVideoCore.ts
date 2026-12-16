@@ -11,6 +11,8 @@
  * - Gestion du buffer adaptatif et autoplay
  * - Erreurs de chargement : la décision (réessayer ou non, après quel délai)
  *   vient de lib/playback-retry.ts, ce hook l'applique
+ * - Each message it shows comes with the incident to report and its real
+ *   cause (lib/incidents/player.ts, ALERTES-2); the parent reports it
  * - État de lecture (isPlaying, currentTime, duration, buffered, etc.)
  * - Gestion MP4 direct (pistes natives Safari, sous-titres)
  * - Preloader de segments HLS
@@ -30,8 +32,22 @@ import {
   mediaElementErrorReason,
   type GiveUpReason,
 } from '@/lib/playback-retry'
+import {
+  decodeFailureIncident,
+  loadFailureIncident,
+  mediaElementIncident,
+  unsupportedFormatIncident,
+  type PlayerIncident,
+} from '@/lib/incidents/player'
 import type { AudioTrack, SubtitleTrack, PlayerPreferences, VideoElementWithAudioTracks } from '../types'
 import { leaveToLogin, renewSession, sessionFetch } from '@/lib/session-client'
+
+/** The list of audio and subtitle tracks could not be loaded. */
+export interface TrackListFailure {
+  /** HTTP status of /api/media-info, null when no usable answer came */
+  status: number | null
+  detail: string
+}
 
 // Callbacks regroupés (utilisés via ref pour toujours être à jour)
 interface VideoCoreCallbacks {
@@ -45,7 +61,10 @@ interface VideoCoreCallbacks {
   checkNextEpisode: (currentTime: number, duration: number) => void
   // Parent state
   setIsLoading: (v: boolean) => void
-  setError: (v: string | null) => void
+  /** The message shown, and the incident to report with it (null: none) */
+  setError: (message: string | null, incident?: PlayerIncident | null) => void
+  /** /api/media-info failed: no language or subtitle can be chosen */
+  onTrackListFailed: (failure: TrackListFailure) => void
   // Volume (pour init MP4)
   setVolume: (v: number) => void
   setIsMuted: (m: boolean) => void
@@ -69,6 +88,8 @@ interface UseVideoCoreOptions {
   audioTracksRef: MutableRefObject<AudioTrack[]>
   selectedAudioRef: MutableRefObject<number>
   isChangingTrack: MutableRefObject<boolean>
+  // True while the audio manager shows and reports the video's errors itself
+  remuxErrorWatchRef: MutableRefObject<boolean>
   subtitleAbortControllerRef: MutableRefObject<AbortController | null>
   pendingSubtitleApplyRef: MutableRefObject<number | null>
 
@@ -119,6 +140,7 @@ export function useVideoCore({
   audioTracksRef,
   selectedAudioRef,
   isChangingTrack,
+  remuxErrorWatchRef,
   subtitleAbortControllerRef,
   pendingSubtitleApplyRef,
   getInitialPreferences,
@@ -142,6 +164,9 @@ export function useVideoCore({
   const lastKnownPositionRef = useRef<number>(0)
   const isRecoveringRef = useRef<boolean>(false)
   const hasStartedPlaying = useRef(false)
+  // True once the current source has shown a frame: a failure before that is
+  // a playback that never started, after it a playback that stopped
+  const playedRef = useRef(false)
   const bufferCheckIntervalRef = useRef<NodeJS.Timeout | null>(null)
   const lastTimeRef = useRef(0)
   
@@ -188,6 +213,7 @@ export function useVideoCore({
   // Reset des positions au changement de source
   useEffect(() => {
     currentVideoUrl.current = src
+    playedRef.current = false
     setCurrentTime(0)
     lastTimeRef.current = 0
     lastKnownPositionRef.current = 0
@@ -198,10 +224,15 @@ export function useVideoCore({
     const filepath = getFilepath()
     if (!filepath) return
 
+    // A failure that arrives after the source changed concerns the old one
+    let active = true
+    let answerStatus: number | null = null
+
     // Récupérer les pistes
     sessionFetch(`/api/media-info?path=${encodeURIComponent(filepath)}`)
       .then(res => {
-        if (!res.ok) throw new Error('API media-info non disponible')
+        answerStatus = res.status
+        if (!res.ok) throw new Error(`réponse ${res.status}`)
         return res.json()
       })
       .then(data => {
@@ -287,8 +318,21 @@ export function useVideoCore({
             }
           }
         }
+      }, (error: unknown) => {
+        // The request or its answer failed: no track can be chosen
+        const reason = error instanceof Error ? error.message : String(error)
+        console.error('[PLAYER] Liste des pistes non chargée:', reason)
+        if (!active) return
+        const ok = answerStatus !== null && answerStatus >= 200 && answerStatus < 300
+        cbRef.current.onTrackListFailed({
+          status: ok ? null : answerStatus,
+          detail: `/api/media-info : ${ok ? `réponse illisible (${reason})` : reason}`,
+        })
       })
-      .catch(() => {})
+      .catch((error: unknown) => {
+        console.error('[PLAYER] Pistes reçues mais non appliquées:', error)
+      })
+    return () => { active = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [getFilepath, src])
 
@@ -461,10 +505,10 @@ export function useVideoCore({
         }
         cancelPendingRetry = clearRetryTimer
 
-        const stopWithMessage = (reason: GiveUpReason) => {
+        const stopWithMessage = (reason: GiveUpReason, incident: PlayerIncident | null) => {
           clearRetryTimer()
           video.pause()
-          cbRef.current.setError(PLAYBACK_ERROR_MESSAGES[reason])
+          cbRef.current.setError(PLAYBACK_ERROR_MESSAGES[reason], incident)
           cbRef.current.setIsLoading(false)
         }
 
@@ -505,7 +549,8 @@ export function useVideoCore({
             // renew it, then load again from the current position
             if (sessionRenewalTried) {
               console.error('[PLAYER] Session toujours refusée après renouvellement')
-              stopWithMessage(decision.reason)
+              // An expired session is no incident: the member signs in again
+              stopWithMessage(decision.reason, null)
               leaveToLogin()
               return
             }
@@ -523,7 +568,7 @@ export function useVideoCore({
                 }
                 return
               }
-              stopWithMessage(decision.reason)
+              stopWithMessage(decision.reason, null)
               if (outcome === 'signed-out') leaveToLogin()
             })
             return
@@ -531,7 +576,14 @@ export function useVideoCore({
 
           if (!decision.retry) {
             console.error(`[PLAYER] Abandon après ${attempt} essai(s): ${data.details} (${status})`)
-            stopWithMessage(decision.reason)
+            stopWithMessage(decision.reason, loadFailureIncident({
+              reason: decision.reason,
+              played: playedRef.current,
+              details: data.details,
+              status: data.response?.code || null,
+              channel: failureRun.channel,
+              attempts: attempt,
+            }))
             return
           }
 
@@ -604,7 +656,12 @@ export function useVideoCore({
           } else if (playbackRecovery.count <= 3) {
             rebuild(lastKnownPositionRef.current || video.currentTime || 0, !video.paused)
           } else {
-            stopWithMessage('unavailable')
+            stopWithMessage('unavailable', decodeFailureIncident({
+              played: playedRef.current,
+              type: data.type,
+              details: data.details,
+              recoveries: playbackRecovery.count - 1,
+            }))
           }
         }
 
@@ -763,7 +820,10 @@ export function useVideoCore({
         setBufferReady(true)
       } else {
         console.error('[PLAYER] HLS non supporté sur ce navigateur')
-        cbRef.current.setError('Format vidéo non supporté sur ce navigateur')
+        cbRef.current.setError(
+          'Format vidéo non supporté sur ce navigateur',
+          unsupportedFormatIncident(typeof navigator === 'undefined' ? null : navigator.userAgent),
+        )
         return
       }
     } else {
@@ -883,7 +943,10 @@ export function useVideoCore({
     }
     
     const handleWaiting = () => cbRef.current.setIsLoading(true)
-    const handlePlaying = () => cbRef.current.setIsLoading(false)
+    const handlePlaying = () => {
+      playedRef.current = true
+      cbRef.current.setIsLoading(false)
+    }
     const handleSeeking = () => setIsSeeking(true)
     const handleSeeked = () => {
       setIsSeeking(false)
@@ -903,7 +966,14 @@ export function useVideoCore({
     const handleError = () => {
       if (video.error) {
         console.error('[PLAYER] Erreur vidéo:', video.error)
-        cbRef.current.setError(PLAYBACK_ERROR_MESSAGES[mediaElementErrorReason(video.error.code)])
+        // While a language changes by remuxing, the audio manager shows and
+        // reports its own message for the same error
+        cbRef.current.setError(
+          PLAYBACK_ERROR_MESSAGES[mediaElementErrorReason(video.error.code)],
+          remuxErrorWatchRef.current
+            ? null
+            : mediaElementIncident({ played: playedRef.current, code: video.error.code, message: video.error.message }),
+        )
       }
       cbRef.current.setIsLoading(false)
     }

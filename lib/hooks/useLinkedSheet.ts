@@ -8,6 +8,8 @@
  * - Unknown, removed or malformed id: the page stays as it is, a discreet
  *   message says the title is no longer available, and the parameter leaves
  *   the address.
+ * - The message is reported as a sheet incident (ALERTES-2), with the film
+ *   when the id is one; a series is named by its id in the detail.
  * - Closing the sheet takes the parameter out of the address, in place: no
  *   new step in the history, so Back still leaves the page.
  *
@@ -18,12 +20,15 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { requestedSheetId, withoutSheetParam, SHEET_PARAM } from '@/lib/sheet-link'
+import { requestedSheetId, sheetPath, withoutSheetParam, SHEET_PARAM, type SheetKind } from '@/lib/sheet-link'
+import { reportIncident } from '@/lib/incidents/report'
 
 /** How long the « no longer available » message stays on screen */
 export const SHEET_NOTICE_MS = 6000
 
 interface UseLinkedSheetOptions<T> {
+  /** What the page's sheets are: films or series */
+  sheetKind: SheetKind
   /** True once the page's catalogue has loaded (and holds titles) */
   ready: boolean
   /** The titles of the page */
@@ -49,7 +54,7 @@ function clearParamInPlace(): void {
   window.history.replaceState(window.history.state, '', withoutSheetParam(window.location.href))
 }
 
-export function useLinkedSheet<T>({ ready, items, idOf, open }: UseLinkedSheetOptions<T>): LinkedSheet {
+export function useLinkedSheet<T>({ sheetKind, ready, items, idOf, open }: UseLinkedSheetOptions<T>): LinkedSheet {
   // undefined: the address asks for no sheet; null: it asks for one that cannot exist
   const requested = useRef<string | null | undefined>(undefined)
   const handled = useRef(false)
@@ -74,7 +79,15 @@ export function useLinkedSheet<T>({ ready, items, idOf, open }: UseLinkedSheetOp
     console.warn('[SHEET] linked sheet: title not in the catalogue')
     clearParamInPlace()
     setUnavailable(true)
-  }, [ready, items, idOf, open])
+    // Shown once per page: the address is read once
+    reportIncident({
+      kind: 'sheet',
+      ...(sheetKind === 'film' && id !== null ? { mediaId: id } : {}),
+      detail: id === null
+        ? `${sheetPath(sheetKind, '…')} : identifiant invalide dans l’adresse`
+        : `${sheetPath(sheetKind, id)} : ${sheetKind === 'film' ? 'film absent' : 'série absente'} du catalogue`,
+    })
+  }, [sheetKind, ready, items, idOf, open])
 
   useEffect(() => {
     if (!unavailable) return

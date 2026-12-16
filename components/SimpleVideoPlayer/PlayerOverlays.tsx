@@ -5,6 +5,7 @@
  * Responsabilités :
  * - Loader / spinner
  * - Warning de seek
+ * - A short notice that leaves the video playing (track list not loaded)
  * - Bouton play central
  * - Message d'erreur + retry
  * - Overlay épisode suivant
@@ -25,6 +26,8 @@ interface PlayerOverlaysProps {
   isPlaying: boolean
   error: string | null
   seekWarning: string | null
+  /** A short message over the video, which keeps playing */
+  notice?: string | null
   // Épisode suivant
   showNextEpisodeUI: boolean
   nextEpisode?: EpisodeInfo
@@ -45,7 +48,7 @@ interface PlayerOverlaysProps {
 
 export default function PlayerOverlays({
   isLoading, isSeeking, isRemuxing, isPlaying, error,
-  seekWarning,
+  seekWarning, notice,
   showNextEpisodeUI, nextEpisode, seriesTitle, nextEpisodeRuntime,
   nextEpisodeCountdown, controlsVisible,
   onNextEpisode, onPlayNextNow, onCancelNextEpisode,
@@ -72,6 +75,12 @@ export default function PlayerOverlays({
         </div>
       )}
       
+      {notice && !error && (
+        <div className={styles.notice} role="status">
+          {notice}
+        </div>
+      )}
+
       {/* Bouton Play central */}
       {!isPlaying && !isLoading && !error && (
         <button 
