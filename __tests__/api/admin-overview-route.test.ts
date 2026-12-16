@@ -28,6 +28,9 @@ function query(table: string) {
     eq: (column: string, value: unknown) => { filters.push(`${column}=${String(value)}`); return builder },
     not: (column: string, operator: string, value: unknown) => { filters.push(`${column}!${operator}.${String(value)}`); return builder },
     gt: (column: string) => { filters.push(`${column}>`); return builder },
+    is: (column: string, value: unknown) => { filters.push(`${column} is ${String(value)}`); return builder },
+    order: () => builder,
+    limit: () => builder,
     insert: () => { state.writes.push(table); return builder },
     update: () => { state.writes.push(table); return builder },
     delete: () => { state.writes.push(table); return builder },
@@ -174,6 +177,8 @@ describe('GET /api/admin/overview', () => {
       'conversion-running',
     ])
     expect(body.followUps[0].count).toBe(1)
+    // No error message seen by a member left to settle (ALERTES-3)
+    expect(body.incidents).toEqual({ groups: [], complete: true })
     expect(body.attentionCount).toBe(2)
     expect(typeof body.build.version).toBe('string')
     expect(Date.parse(body.build.startedAt)).toBeLessThanOrEqual(NOW)

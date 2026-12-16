@@ -43,6 +43,8 @@ const ADMIN_ROUTES: ProtectedRoute[] = [
   // Under /api/admin the middleware answers first: a refusal, never a redirect to /login
   { method: 'GET', url: '/api/admin/invitations' },
   { method: 'GET', url: '/api/admin/overview' },
+  // « Réglé » on the incidents of the dashboard (ALERTES-3): refused before the body is read
+  { method: 'POST', url: '/api/admin/incidents/resolve' },
   // Upload of films and episodes (TÉLÉVERSEMENT-1): refusals only, nothing is ever sent
   { method: 'GET', url: '/api/admin/uploads' },
   { method: 'POST', url: '/api/admin/uploads' },

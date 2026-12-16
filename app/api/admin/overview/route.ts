@@ -13,7 +13,10 @@
  *   Transcodage screen reads it;
  * - film requests: media_requests still pending;
  * - series safety: the last report of the guards of the ghost series cleanup
- *   (in memory, lib/series-safety.ts), when a guard blocked or left series aside.
+ *   (in memory, lib/series-safety.ts), when a guard blocked or left series aside;
+ * - error messages seen by members (ALERTES-3): the rows of the incidents
+ *   table not settled yet (lib/incidents/admin-list.ts), grouped by title and
+ *   kind of problem by lib/admin-incidents.ts.
  * The figures are computed by lib/admin-overview.ts. A source that fails is
  * answered as null rather than failing the whole screen.
  *
@@ -37,6 +40,7 @@ import {
   type VolumeReading,
 } from '@/lib/admin-overview'
 import { getSeriesSafetyReport } from '@/lib/series-safety'
+import { readUnresolvedIncidents } from '@/lib/incidents/admin-list'
 
 export const dynamic = 'force-dynamic'
 
@@ -155,11 +159,12 @@ export async function GET(request: NextRequest) {
   const now = Date.now()
   const supabase = await settle('database client', async () => createSupabaseAdmin())
 
-  const [catalog, accounts, recentPositions, pendingRequests, volume, transcode] = await Promise.all([
+  const [catalog, accounts, recentPositions, pendingRequests, incidents, volume, transcode] = await Promise.all([
     supabase ? settle('catalogue', () => readCatalog(supabase)) : null,
     supabase ? settle('accounts', () => readAccounts(supabase)) : null,
     supabase ? settle('playbacks', () => readRecentPositions(supabase, now)) : null,
     supabase ? settle('film requests', () => readPendingRequests(supabase)) : null,
+    supabase ? settle('incidents', () => readUnresolvedIncidents(supabase)) : null,
     settle('volume', readVolume),
     settle('transcoding state', readTranscode),
   ])
@@ -170,6 +175,7 @@ export async function GET(request: NextRequest) {
       accounts,
       recentPositions,
       pendingRequests,
+      incidents,
       volume,
       transcode,
       seriesSafety: readSeriesSafety(),

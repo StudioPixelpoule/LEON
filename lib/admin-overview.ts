@@ -8,12 +8,16 @@
  * - a playback is "now" when its position moved less than 5 minutes ago,
  *   the definition of the former /api/stats/watching (removed by ADMIN-6A);
  * - the signal colour is kept for pending film requests, failed conversions,
- *   a volume used at 90 % or more, and a series cleanup that a safety guard
- *   blocked or that left series aside (PROTECTION-SÉRIES).
+ *   a volume used at 90 % or more, a series cleanup that a safety guard
+ *   blocked or that left series aside (PROTECTION-SÉRIES), and each group of
+ *   error messages seen by members and not settled yet (ALERTES-3): each
+ *   group counts as one thing in the title-sentence.
  *
  * A source that could not be read arrives as null and its figures stay null:
  * the screen says so instead of showing a wrong zero.
  */
+
+import { computeIncidents, type IncidentReading, type OverviewIncidents } from '@/lib/admin-incidents'
 
 /** Same window as the former /api/stats/watching (ACTIVE_THRESHOLD_MS) */
 export const ACTIVE_PLAYBACK_WINDOW_MS = 5 * 60 * 1000
@@ -83,6 +87,8 @@ export interface OverviewSources {
   transcode: TranscodeReading | null
   pendingRequests: RequestReading[] | null
   seriesSafety: SeriesSafetyReading | null
+  /** Incidents not settled yet (ALERTES-3), null when the table could not be read */
+  incidents?: { rows: IncidentReading[]; complete: boolean } | null
   build: { version: string; startedAt: string }
 }
 
@@ -128,7 +134,9 @@ export interface AdminOverview {
   transcode: OverviewTranscode | null
   /** "À suivre" list, signal lines first */
   followUps: FollowUp[]
-  /** Lines that ask for attention (signal tone) */
+  /** Error messages seen by members, not settled yet (ALERTES-3); null when unreadable */
+  incidents: OverviewIncidents | null
+  /** Lines that ask for attention: signal follow-ups and groups of incidents */
   attentionCount: number
   build: { version: string; startedAt: string }
 }
@@ -249,6 +257,7 @@ export function computeOverview(sources: OverviewSources, now: number): AdminOve
     .length
 
   const followUps = buildFollowUps({ pendingRequests, transcode, volume, seriesSafety: sources.seriesSafety })
+  const incidents = sources.incidents ? computeIncidents(sources.incidents) : null
 
   return {
     generatedAt: new Date(now).toISOString(),
@@ -257,7 +266,8 @@ export function computeOverview(sources: OverviewSources, now: number): AdminOve
     watching,
     transcode,
     followUps,
-    attentionCount: followUps.filter((followUp) => followUp.tone === 'signal').length,
+    incidents,
+    attentionCount: followUps.filter((followUp) => followUp.tone === 'signal').length + (incidents?.groups.length ?? 0),
     build: sources.build,
   }
 }
