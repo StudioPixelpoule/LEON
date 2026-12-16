@@ -14,8 +14,9 @@ import fs from 'fs'
 import { stat } from 'fs/promises'
 import path from 'path'
 import { validateMediaPath } from '@/lib/path-validator'
+import { withRefusalIncidents } from '@/lib/incidents/route-refusals'
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   // Signed-in users only. Media route: a verified session keeps playing
   // through the playback grace period (see lib/auth-cache.ts).
   const authResult = await requireAuth(request, { allowPlaybackGrace: true })
@@ -120,3 +121,9 @@ export async function GET(request: NextRequest) {
   }
 }
 
+// A refusal for a title of the catalogue, with a member signed in, is noted
+// as an incident (direct playback), without delaying the answer (ALERTES-1)
+export const GET = withRefusalIncidents(
+  () => ({ kind: 'playback_start', what: '/api/stream, lecture directe' }),
+  handleGet,
+)

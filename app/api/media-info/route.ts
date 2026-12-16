@@ -7,6 +7,7 @@ import path from 'path'
 import { validateMediaPath } from '@/lib/path-validator'
 import { findLocalSubtitles } from '@/lib/localScanner'
 import { findTranscodedDir } from '@/lib/transcoded-dir'
+import { withRefusalIncidents } from '@/lib/incidents/route-refusals'
 
 // Forcer le rendu dynamique (évite le prerendering statique)
 export const dynamic = 'force-dynamic'
@@ -94,7 +95,7 @@ const languageMap: Record<string, string> = {
   'unknown': 'Inconnu'
 }
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   // Signed-in users only
   const authResult = await requireAuth(request)
   if (!authResult.user) {
@@ -293,3 +294,10 @@ export async function GET(request: NextRequest) {
     )
   }
 }
+
+// A refusal for a title of the catalogue, with a member signed in, is noted
+// as an incident (track list), without delaying the answer (ALERTES-1)
+export const GET = withRefusalIncidents(
+  () => ({ kind: 'track_list', what: '/api/media-info, liste des pistes' }),
+  handleGet,
+)

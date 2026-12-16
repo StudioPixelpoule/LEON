@@ -23,8 +23,9 @@ import {
   servePreTranscodedSegment,
   servePreTranscodedVariant,
 } from '@/lib/hls/pre-transcoded'
+import { withRefusalIncidents } from '@/lib/incidents/route-refusals'
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   // Signed-in users only. Media route: a verified session keeps playing
   // through the playback grace period (see lib/auth-cache.ts).
   const authResult = await requireAuth(request, { allowPlaybackGrace: true })
@@ -91,3 +92,12 @@ export async function GET(request: NextRequest) {
   }
   return servePreTranscodedPlaylist(filepath, preTranscodedDir, timestamp)
 }
+
+// A refusal for a title of the catalogue, with a member signed in, is noted
+// as an incident (playlists and segments), without delaying the answer (ALERTES-1)
+export const GET = withRefusalIncidents(
+  (request) => request.nextUrl.searchParams.get('segment') !== null
+    ? { kind: 'segment_missing', what: '/api/hls, morceau' }
+    : { kind: 'playback_start', what: '/api/hls, liste de lecture' },
+  handleGet,
+)
