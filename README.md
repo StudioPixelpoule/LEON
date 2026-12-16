@@ -300,6 +300,10 @@ Le déploiement est entièrement automatisé :
 3. **Watchtower** (sur le NAS) détecte la nouvelle image
 4. **Auto-update** du container (< 5 minutes)
 
+#### Surveillance de la disponibilité
+
+Le workflow **Uptime watch** (`.github/workflows/uptime-watch.yml`) appelle `https://leon.direct/api/health` toutes les 15 minutes et vérifie que la réponse est 200 avec `"status":"ok"` (`"busy": true` est normal : quelqu'un regarde). Il fait trois essais à une minute d'intervalle et ne déclare la panne que si les trois échouent (NAS éteint, coupure de courant ou d'internet, tunnel Cloudflare arrêté). Le passage échoue alors, avec le détail des essais dans son résumé, et GitHub envoie son courriel habituel d'échec de workflow. Deux limites : GitHub peut retarder les passages programmés de quelques minutes, et il désactive les workflows programmés d'un dépôt public sans activité depuis 60 jours ; il prévient par courriel, et il suffit alors de réactiver le workflow dans l'onglet **Actions**.
+
 #### Forcer une mise à jour manuelle
 
 ```bash
