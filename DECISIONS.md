@@ -864,3 +864,9 @@
 - Pourquoi : le défaut des fichiers à double point (« Bobby Kennedy ») n'a été connu que parce qu'un membre l'a signalé ; Sentry ne remonte que les erreurs inattendues du code, pas les refus et messages que LEON affiche lui-même.
 - Écartées : B, passer par Sentry (courriels techniques en anglais) ; C, un résumé quotidien (connu le lendemain).
 - Prise par : Lionel (2026-12-16, 1 h 39), sur recommandation de l'orchestration.
+
+## 2026-12-16 : surveillance de LEON injoignable par GitHub, et courriels des mises à jour
+- Décision : un workflow GitHub (« Uptime watch ») vérifie toutes les 15 minutes que leon.direct répond (trois essais à une minute d'écart) ; son échec envoie le courriel de GitHub. Lionel reçoit aussi un courriel en français de LEON à chaque nouvelle version mise en ligne (dans ALERTES-1), et un courriel de DSM à chaque mise à jour du NAS installée.
+- Pourquoi : rien ne prévenait d'une panne totale (NAS, courant, internet, tunnel) ; Lionel veut savoir quand LEON et le NAS changent de version.
+- Écartée : un service dédié (UptimeRobot), qui demandait un compte de plus.
+- Prise par : Lionel (« on fait aussi », 1 h 41 ; « oui les 2 », 1 h 43), sur recommandation de l'orchestration ; `[skip ci]` à la fusion par la session CP pour ne pas redémarrer LEON.
