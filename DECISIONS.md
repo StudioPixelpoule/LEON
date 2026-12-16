@@ -858,3 +858,9 @@
 - Pourquoi : plus aucun code ne les utilise (MÉNAGE-8 pour la table ; la route des favoris a déjà sa solution de repli pour la vue) ; aucune dépendance ni clé étrangère (relevé du 2026-12-16).
 - Écartée : les garder comme archive.
 - Prise par : Lionel (2026-12-16, 1 h 05), sur recommandation de l'orchestration.
+
+## 2026-12-16 : être prévenu de chaque message d'erreur vu par un membre (chantier ALERTES)
+- Décision : option A. Chaque fois que LEON affiche un message d'erreur à un membre (lecture qui ne démarre pas ou s'arrête, morceau absent, piste de langue, sous-titres, fiche ou page qui ne s'affiche pas), LEON note l'incident (qui, quel titre, quel problème, quand) et envoie à Lionel un courriel en français par Resend, au plus un par titre et par type de problème dans la journée ; la liste apparaît aussi dans « ce qui demande son attention » du tableau de bord de l'admin.
+- Pourquoi : le défaut des fichiers à double point (« Bobby Kennedy ») n'a été connu que parce qu'un membre l'a signalé ; Sentry ne remonte que les erreurs inattendues du code, pas les refus et messages que LEON affiche lui-même.
+- Écartées : B, passer par Sentry (courriels techniques en anglais) ; C, un résumé quotidien (connu le lendemain).
+- Prise par : Lionel (2026-12-16, 1 h 39), sur recommandation de l'orchestration.

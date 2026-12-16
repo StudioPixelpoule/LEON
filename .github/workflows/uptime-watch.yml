@@ -1,0 +1,98 @@
+name: Uptime watch
+
+# Checks every 15 minutes that LEON answers on https://leon.direct/api/health
+# (NAS off, power or internet cut, Cloudflare tunnel stopped...).
+# Three attempts one minute apart: the outage is reported only when all three fail.
+# A failed run sends the usual GitHub notification email.
+# "busy": true is normal (somebody is watching) and is not an outage.
+# Limits: GitHub may start scheduled runs a few minutes late, and it disables
+# scheduled workflows of a public repository after 60 days without activity
+# (it warns by email; re-enable the workflow in the Actions tab).
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:  # Manual run
+  # A change to this file is tried against production in its pull request
+  # (GitHub only allows manual runs of workflows already on main)
+  pull_request:
+    paths:
+      - '.github/workflows/uptime-watch.yml'
+
+# The job only calls a public URL: it needs no token permission
+permissions: {}
+
+# One run at a time; a run in progress is never cancelled
+concurrency:
+  group: uptime-watch
+  cancel-in-progress: false
+
+env:
+  HEALTH_URL: https://leon.direct/api/health
+  ATTEMPTS: 3
+  RETRY_DELAY_SECONDS: 60
+
+jobs:
+  uptime-watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Check /api/health
+        run: |
+          rows=""
+          last_code=""
+          last_detail=""
+          attempt=1
+          while [ "$attempt" -le "$ATTEMPTS" ]; do
+            if [ "$attempt" -gt 1 ]; then
+              sleep "$RETRY_DELAY_SECONDS"
+            fi
+            at="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+            body_file="$(mktemp)"
+            # An unreachable server must not stop the script: curl then reports 000
+            code="$(curl --silent --show-error --max-time 20 --output "$body_file" \
+              --write-out '%{http_code}' "$HEALTH_URL" 2>"$body_file.err" || true)"
+            code="${code:-000}"
+            status="$(jq -r '.status // empty' "$body_file" 2>/dev/null || true)"
+            busy="$(jq -r 'if has("busy") then (.busy | tostring) else empty end' "$body_file" 2>/dev/null || true)"
+            version="$(jq -r '.version // empty' "$body_file" 2>/dev/null || true)"
+
+            if [ "$code" = "200" ] && [ "$status" = "ok" ]; then
+              echo "Attempt $attempt/$ATTEMPTS at $at: OK (version=${version:-?} busy=${busy:-?})"
+              {
+                echo "### LEON répond"
+                echo ""
+                echo "\`$HEALTH_URL\` a répondu 200 avec \`\"status\":\"ok\"\` à l'essai $attempt sur $ATTEMPTS, le $at."
+                echo "Version en service : \`${version:-inconnue}\` ; lecture en cours : ${busy:-inconnu}."
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+
+            if [ "$code" = "000" ]; then
+              detail="aucune réponse ($(head -c 200 "$body_file.err" | tr '\n|' '  '))"
+            elif [ "$code" != "200" ]; then
+              detail="code HTTP $code"
+            else
+              detail="code 200 mais status=${status:-absent}"
+            fi
+            echo "Attempt $attempt/$ATTEMPTS at $at: FAILED, HTTP $code, $detail"
+            rows="${rows}| $attempt | $at | $code | $detail |"$'\n'
+            last_code="$code"
+            last_detail="$detail"
+            attempt=$((attempt + 1))
+          done
+
+          montreal="$(TZ=America/Toronto date '+%Y-%m-%d %H:%M heure de Montréal')"
+          {
+            echo "### LEON est injoignable"
+            echo ""
+            echo "Les $ATTEMPTS essais sur \`$HEALTH_URL\`, espacés de $RETRY_DELAY_SECONDS secondes, ont tous échoué (dernier essai : $montreal)."
+            echo "Causes probables : NAS éteint, coupure de courant ou d'internet, tunnel Cloudflare arrêté, conteneur LEON arrêté."
+            echo ""
+            echo "| Essai | Heure | Code reçu | Détail |"
+            echo "| --- | --- | --- | --- |"
+            printf '%s' "$rows"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error title=LEON injoignable::$ATTEMPTS essais en échec sur $HEALTH_URL, dernier code reçu $last_code ($last_detail), $montreal"
+          exit 1
