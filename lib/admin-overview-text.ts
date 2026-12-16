@@ -8,6 +8,10 @@
  */
 
 import { REQUESTS_ANCHOR, adminHref, adminLocationForView } from '@/lib/admin-navigation'
+import type { IncidentGroup } from '@/lib/admin-incidents'
+import { INCIDENT_SENTENCES } from '@/lib/incidents/kinds'
+import { torontoDateTime } from '@/lib/incidents/toronto'
+import { sheetPath } from '@/lib/sheet-link'
 import type {
   CatalogReading,
   FollowUp,
@@ -236,6 +240,66 @@ export function followUpLine(followUp: FollowUp): FollowUpLine {
         action: { label: 'Voir la file', href: TRANSCODE_HREF },
       }
   }
+}
+
+// ─── Error messages seen by members (ALERTES-3) ─────────────────────────────
+
+export const INCIDENTS_LABEL = 'Messages d’erreur vus par les membres'
+export const NO_INCIDENTS = 'Aucun message d’erreur à régler'
+export const INCIDENTS_UNAVAILABLE = 'Indisponible pour le moment'
+export const RESOLVE_LABEL = 'Réglé'
+
+/** The sentence with a small first letter, to follow « Dune : » (as the email subject) */
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLocaleLowerCase(FRENCH) + text.slice(1)
+}
+
+/** « Dune : la lecture ne démarre pas », the words of the email; the problem alone without a title */
+export function incidentText(group: Pick<IncidentGroup, 'kind' | 'titleLabel'>): string {
+  const sentence = INCIDENT_SENTENCES[group.kind]
+  const title = group.titleLabel?.replace(/\s+/g, ' ').trim()
+  return title ? `${title} : ${lowerFirst(sentence)}` : sentence
+}
+
+function timesText(count: number): string {
+  return `${formatCount(count)} fois`
+}
+
+function membersText(members: number): string {
+  if (members <= 0) return 'aucun membre identifié'
+  return countLabel(members, 'membre', 'membres')
+}
+
+/**
+ * « 3 fois, 2 membres, la dernière le 16 décembre 2026 à 14 h 32 (heure de
+ * Toronto) ». When the route could not read every row, the figures are lower
+ * bounds: « au moins 3 fois ».
+ */
+export function incidentDetails(group: Pick<IncidentGroup, 'count' | 'members' | 'lastAt'>, complete = true): string {
+  const atLeast = complete ? '' : 'au moins '
+  const parts = [`${atLeast}${timesText(group.count)}`, `${group.members > 0 ? atLeast : ''}${membersText(group.members)}`]
+  const last = new Date(group.lastAt)
+  if (!Number.isNaN(last.getTime())) {
+    const when = `${torontoDateTime(last)} (heure de Toronto)`
+    parts.push(group.count === 1 && complete ? when : `la dernière ${when}`)
+  }
+  return parts.join(', ')
+}
+
+/** The sheet of the title, opened over the catalogue; null without a title still in the catalogue */
+export function incidentSheetLink(group: Pick<IncidentGroup, 'sheet'>): { label: string; href: string } | null {
+  if (!group.sheet) return null
+  return { label: 'Voir la fiche', href: sheetPath(group.sheet.kind, group.sheet.id) }
+}
+
+/** Name of the « Réglé » button for a screen reader */
+export function resolveButtonName(group: Pick<IncidentGroup, 'kind' | 'titleLabel'>): string {
+  return `Marquer « ${incidentText(group)} » comme réglé`
+}
+
+/** Said after « Réglé » */
+export function resolvedNote(group: Pick<IncidentGroup, 'kind' | 'titleLabel'>): string {
+  return `« ${incidentText(group)} » est marqué comme réglé.`
 }
 
 // ─── Bottom of the navigation column ────────────────────────────────────────

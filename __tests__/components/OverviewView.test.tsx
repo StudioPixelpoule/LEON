@@ -1,14 +1,30 @@
 // @vitest-environment jsdom
 /**
  * Admin dashboard screen (ADMIN-2) and its refresh: four columns, the
- * "À suivre" list, and a refresh every 30 seconds only while the tab is visible.
+ * "À suivre" list, the error messages seen by members (ALERTES-3), and a
+ * refresh every 30 seconds only while the tab is visible.
  */
 
+import type { ReactElement, ReactNode } from 'react'
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { render, screen, cleanup, within, act, renderHook } from '@testing-library/react'
+import { render as renderBare, screen, cleanup, within, act, renderHook, fireEvent, waitFor } from '@testing-library/react'
 import { OverviewView } from '@/components/admin/views/OverviewView'
+import { RESOLVE_INCIDENTS_URL } from '@/components/admin/views/OverviewIncidents'
+import { ToastContext } from '@/components/admin/Toast/Toast'
 import { OVERVIEW_REFRESH_MS, OVERVIEW_URL, useAdminOverview } from '@/components/admin/hooks/useAdminOverview'
 import type { AdminOverview } from '@/lib/admin-overview'
+import type { IncidentGroup } from '@/lib/admin-incidents'
+
+const addToast = vi.fn(() => 'toast')
+
+/** The dashboard lives in the admin page, which provides the toasts */
+function render(ui: ReactElement) {
+  return renderBare(ui, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <ToastContext.Provider value={{ addToast }}>{children}</ToastContext.Provider>
+    ),
+  })
+}
 
 const TIB = 1024 ** 4
 
@@ -20,6 +36,7 @@ function overview(overrides: Partial<AdminOverview> = {}): AdminOverview {
     watching: { activeViewers: 0, accounts: 5 },
     transcode: { active: 1, pending: 12, failed: 0, queueSize: 13, current: { title: 'Dune (2021)', progress: 42 } },
     followUps: [{ kind: 'conversion-running', tone: 'neutral', title: 'Dune (2021)', progress: 42 }],
+    incidents: { groups: [], complete: true },
     attentionCount: 0,
     build: { version: 'a1b2c3d', startedAt: '2026-12-06T13:40:00Z' },
     ...overrides,
@@ -31,6 +48,8 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  addToast.mockClear()
+  window.location.hash = ''
 })
 
 describe('dashboard screen', () => {
@@ -96,6 +115,134 @@ describe('dashboard screen', () => {
     expect(screen.getByRole('status').textContent).toBe('Chargement des chiffres…')
     rerender(<OverviewView overview={null} failed />)
     expect(screen.getByRole('status').textContent).toBe('Les chiffres sont indisponibles pour le moment.')
+  })
+})
+
+const DUNE_ID = '11111111-1111-4111-8111-111111111111'
+const SERIES_ID = '33333333-3333-4333-8333-333333333333'
+
+function group(overrides: Partial<IncidentGroup> = {}): IncidentGroup {
+  return {
+    kind: 'playback_start',
+    titleKey: `film:${DUNE_ID}`,
+    titleLabel: 'Dune',
+    sheet: { kind: 'film', id: DUNE_ID },
+    count: 3,
+    members: 2,
+    // 14:32 in Toronto
+    lastAt: '2026-12-16T19:32:10.123456+00:00',
+    lastDetail: 'manifestLoadError 404',
+    lastId: 42,
+    ...overrides,
+  }
+}
+
+describe('error messages seen by members', () => {
+  function incidentsRegion() {
+    return screen.getByRole('region', { name: 'Messages d’erreur vus par les membres' })
+  }
+
+  it('shows one line per title and problem, in the words of the email, with the figures and the detail', () => {
+    render(<OverviewView
+      overview={overview({
+        incidents: {
+          groups: [
+            group(),
+            group({
+              kind: 'subtitles', titleKey: 'episode:22222222-2222-4222-8222-222222222222', titleLabel: 'Kaamelott (S1E3)',
+              sheet: { kind: 'series', id: SERIES_ID }, count: 1, members: 1, lastAt: '2026-12-15T14:05:00+00:00', lastDetail: null, lastId: 7,
+            }),
+            group({ kind: 'page', titleKey: '', titleLabel: null, sheet: null, count: 2, members: 0, lastDetail: null, lastId: 5 }),
+          ],
+          complete: true,
+        },
+        attentionCount: 3,
+      })}
+      failed={false}
+    />)
+
+    expect(screen.getByText('Trois choses demandent votre attention.')).toBeTruthy()
+    const items = within(incidentsRegion()).getAllByRole('listitem')
+    expect(items).toHaveLength(3)
+
+    expect(within(items[0]).getByText('Dune : la lecture ne démarre pas')).toBeTruthy()
+    expect(within(items[0]).getByText('3 fois, 2 membres, la dernière le 16 décembre 2026 à 14 h 32 (heure de Toronto)')).toBeTruthy()
+    expect(within(items[0]).getByText('manifestLoadError 404')).toBeTruthy()
+    expect(within(items[0]).getByRole('link', { name: 'Voir la fiche' }).getAttribute('href')).toBe(`/films?fiche=${DUNE_ID}`)
+    expect(within(items[0]).getByRole('button', { name: 'Marquer « Dune : la lecture ne démarre pas » comme réglé' }).textContent).toBe('Réglé')
+
+    expect(within(items[1]).getByText('Kaamelott (S1E3) : les sous-titres ne s’affichent pas')).toBeTruthy()
+    expect(within(items[1]).getByText('1 fois, 1 membre, le 15 décembre 2026 à 09 h 05 (heure de Toronto)')).toBeTruthy()
+    expect(within(items[1]).getByRole('link', { name: 'Voir la fiche' }).getAttribute('href')).toBe(`/series?fiche=${SERIES_ID}`)
+
+    expect(within(items[2]).getByText('Une page ne s’affiche pas')).toBeTruthy()
+    expect(within(items[2]).getByText(/^2 fois, aucun membre identifié, la dernière/)).toBeTruthy()
+    expect(within(items[2]).queryByRole('link')).toBeNull()
+  })
+
+  it('says so soberly when there is nothing to settle, or when the list cannot be read', () => {
+    const { rerender } = render(<OverviewView overview={overview()} failed={false} />)
+    expect(within(incidentsRegion()).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Aucun message d’erreur à régler'])
+    rerender(<OverviewView overview={overview({ incidents: null })} failed={false} />)
+    expect(within(incidentsRegion()).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Indisponible pour le moment'])
+  })
+
+  it('gives lower bounds when there were too many incidents to read them all', () => {
+    render(<OverviewView overview={overview({ incidents: { groups: [group()], complete: false } })} failed={false} />)
+    expect(within(incidentsRegion()).getByText(/^au moins 3 fois, au moins 2 membres, la dernière le/)).toBeTruthy()
+  })
+
+  it('« Réglé » settles the group up to its newest incident, hides the line and asks for new figures', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ success: true, resolved: 3 })))
+    vi.stubGlobal('fetch', fetchMock)
+    const onIncidentsChange = vi.fn()
+    const shown = overview({ incidents: { groups: [group(), group({ kind: 'audio_track', lastId: 40 })], complete: true } })
+    const { rerender } = render(<OverviewView overview={shown} failed={false} onIncidentsChange={onIncidentsChange} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Marquer « Dune : la lecture ne démarre pas » comme réglé' }))
+
+    await waitFor(() => expect(onIncidentsChange).toHaveBeenCalledTimes(1))
+    expect(fetchMock).toHaveBeenCalledWith(RESOLVE_INCIDENTS_URL, expect.objectContaining({ method: 'POST' }))
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(JSON.parse(init.body as string)).toEqual({ kind: 'playback_start', titleKey: `film:${DUNE_ID}`, throughId: 42 })
+
+    const items = () => within(incidentsRegion()).getAllByRole('listitem')
+    expect(items().map((item) => item.textContent)).toEqual([expect.stringContaining('la piste de langue choisie ne fonctionne pas')])
+    expect(screen.getByRole('status').textContent).toBe('« Dune : la lecture ne démarre pas » est marqué comme réglé.')
+    expect(document.activeElement?.id).toBe('overview-incidents')
+
+    // The figures read before the new reading still hold the group: it stays hidden
+    rerender(<OverviewView overview={shown} failed={false} onIncidentsChange={onIncidentsChange} />)
+    expect(items()).toHaveLength(1)
+
+    // A new incident of that group after « Réglé »: the line is back
+    rerender(<OverviewView
+      overview={overview({ incidents: { groups: [group({ count: 1, members: 1, lastId: 43 })], complete: true } })}
+      failed={false}
+      onIncidentsChange={onIncidentsChange}
+    />)
+    expect(items()).toHaveLength(1)
+    expect(within(items()[0]).getByText('Dune : la lecture ne démarre pas')).toBeTruthy()
+  })
+
+  it('keeps the line and says so when « Réglé » fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'Erreur' }), { status: 500 })))
+    const onIncidentsChange = vi.fn()
+    render(<OverviewView overview={overview({ incidents: { groups: [group()], complete: true } })} failed={false} onIncidentsChange={onIncidentsChange} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /comme réglé$/ }))
+
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith('error', 'Action impossible', expect.any(String)))
+    expect(within(incidentsRegion()).getAllByRole('listitem')).toHaveLength(1)
+    expect(onIncidentsChange).not.toHaveBeenCalled()
+  })
+
+  it('takes the focus when opened from an incident email (#incidents)', async () => {
+    window.location.hash = '#incidents'
+    render(<OverviewView overview={overview({ incidents: { groups: [group()], complete: true } })} failed={false} />)
+    await waitFor(() => expect(document.activeElement?.id).toBe('overview-incidents'))
+    expect(incidentsRegion().id).toBe('incidents')
   })
 })
 

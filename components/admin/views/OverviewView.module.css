@@ -183,6 +183,108 @@
   outline-offset: 2px;
 }
 
+/* Error messages seen by members (ALERTES-3): lines of "À suivre" with a
+   second line of figures and the technical detail in small */
+
+.incident {
+  align-items: flex-start;
+  padding: 14px 0;
+}
+
+.incidentPixel {
+  margin-top: 8px;
+}
+
+.incidentText {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.incidentTitle {
+  color: var(--admin-ink);
+}
+
+.incidentMeta {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+  font-variant-numeric: tabular-nums;
+}
+
+.incidentDetail {
+  margin-top: 4px;
+  font-family: var(--font-geist-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+.incidentActions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  margin-top: -12px;
+}
+
+.incidentNote:empty {
+  display: none;
+}
+
+.incidentNote {
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-grey);
+}
+
+.incidentsLabel {
+  width: fit-content;
+  border-radius: var(--admin-radius-frame);
+}
+
+.incidentsLabel:focus {
+  outline: none;
+}
+
+.incidentsLabel:focus-visible {
+  outline: 2px solid var(--admin-ink);
+  outline-offset: 2px;
+}
+
+.textButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  background: none;
+  border: none;
+  border-radius: var(--admin-radius-frame);
+  font: inherit;
+  font-size: 13px;
+  color: var(--admin-grey);
+  text-decoration: underline;
+  text-decoration-thickness: var(--admin-hairline);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.textButton:hover:not(:disabled) {
+  color: var(--admin-ink);
+}
+
+.textButton:disabled {
+  text-decoration: none;
+  cursor: default;
+}
+
+.textButton:focus-visible {
+  outline: 2px solid var(--admin-ink);
+  outline-offset: 2px;
+}
+
 /* Two columns per row when the content area narrows */
 @media (max-width: 1099px) {
   .columns {
@@ -226,5 +328,17 @@
 
   .followUpLink {
     margin-left: 18px;
+  }
+
+  .incidentText {
+    flex-basis: calc(100% - 18px);
+  }
+
+  .incidentActions {
+    margin: 4px 0 0 14px;
+  }
+
+  .incidentActions .followUpLink {
+    margin-left: 0;
   }
 }

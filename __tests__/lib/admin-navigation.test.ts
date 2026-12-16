@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
   ADMIN_SECTIONS,
+  INCIDENTS_ANCHOR,
   adminHref,
+  adminIncidentsHref,
   adminLocationForView,
   adminViewFor,
   resolveAdminLocation,
@@ -199,5 +201,15 @@ describe('admin navigation: rewritten address', () => {
     expect(rewrittenAddress(adminHref(before.location), '#demandes', before.anchor)).toBe('/admin?vue=mediatheque#demandes')
     const posters = resolveAdminLocation(new URLSearchParams('vue=mediatheque&onglet=affiches'))
     expect(rewrittenAddress(adminHref(posters.location), '', posters.anchor)).toBe('/admin?vue=mediatheque')
+  })
+})
+
+describe('admin navigation: incidents of the dashboard (ALERTES-3)', () => {
+  it('names the part of the dashboard the incident emails link to', () => {
+    expect(adminIncidentsHref()).toBe(`/admin#${INCIDENTS_ANCHOR}`)
+    // The address before the anchor is the dashboard itself
+    const [address] = adminIncidentsHref().split('#')
+    expect(viewAt(address.split('?')[1] ?? '')).toBe('dashboard')
+    expect(resolve('').canonical).toBe(true)
   })
 })

@@ -2,9 +2,11 @@
 
 /**
  * Admin dashboard (ADMIN-2): a title-sentence, four columns separated by thin
- * rules (catalogue, space on the NAS, playbacks now, conversion) and the
- * "À suivre" list. Every figure comes from GET /api/admin/overview (read by
- * useAdminOverview in the admin page); this view requests nothing itself.
+ * rules (catalogue, space on the NAS, playbacks now, conversion), the
+ * "À suivre" list and the error messages seen by members not settled yet
+ * (ALERTES-3, OverviewIncidents). Every figure comes from GET
+ * /api/admin/overview (read by useAdminOverview in the admin page); this view
+ * requests nothing itself, except « Réglé » on an incident.
  */
 
 import type { ReactNode } from 'react'
@@ -22,11 +24,14 @@ import {
   watchingColumn,
   type ColumnText,
 } from '@/lib/admin-overview-text'
+import { OverviewIncidents } from './OverviewIncidents'
 import styles from './OverviewView.module.css'
 
 interface OverviewViewProps {
   overview: AdminOverview | null
   failed: boolean
+  /** Asks for a new reading of the figures (after « Réglé » on an incident) */
+  onIncidentsChange?: () => void
 }
 
 const UNAVAILABLE: ColumnText = { value: '—', details: ['Indisponible pour le moment'] }
@@ -51,7 +56,7 @@ function Column({ id, label, text, children }: ColumnProps) {
   )
 }
 
-export function OverviewView({ overview, failed }: OverviewViewProps) {
+export function OverviewView({ overview, failed, onIncidentsChange }: OverviewViewProps) {
   if (!overview) {
     return (
       <div className={styles.overview}>
@@ -126,6 +131,8 @@ export function OverviewView({ overview, failed }: OverviewViewProps) {
           )}
         </ul>
       </section>
+
+      <OverviewIncidents incidents={overview.incidents ?? null} onResolved={onIncidentsChange} />
     </div>
   )
 }
