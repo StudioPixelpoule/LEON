@@ -7,6 +7,8 @@ import styles from './SimpleVideoPlayer.module.css'
 import { usePlaybackPosition } from '@/lib/hooks/usePlaybackPosition'
 import { useNetworkResilience } from '@/lib/hooks/useNetworkResilience'
 import { usePlayerPreferences } from '@/lib/hooks/usePlayerPreferences'
+import { useShownReporter } from '@/lib/hooks/useShownReporter'
+import { isSessionRefusal, playerTitle, type PlayerIncident } from '@/lib/incidents/player'
 import { useAuth } from '@/contexts/AuthContext'
 
 // Hooks extraits
@@ -17,13 +19,14 @@ import { useFullscreen } from './hooks/useFullscreen'
 import { useNextEpisode } from './hooks/useNextEpisode'
 import { useSubtitleManager } from './hooks/useSubtitleManager'
 import { useAudioManager } from './hooks/useAudioManager'
-import { useVideoCore } from './hooks/useVideoCore'
+import { useVideoCore, type TrackListFailure } from './hooks/useVideoCore'
 
 // Composants extraits
 import EpisodesModal from './EpisodesModal'
 import PlayerOverlays from './PlayerOverlays'
 import PlayerControls from './PlayerControls'
 import { playerHeading } from './utils/playerHeading'
+import { NOTICE_MS, TRACK_LIST_NOTICE } from './utils/playerNotices'
 
 // Types centralisés (source unique de vérité)
 import type {
@@ -72,6 +75,32 @@ export default function SimpleVideoPlayer({
   // États partagés (setters utilisés par audio/subtitle managers ET videoCore)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // A short message over the video, which keeps playing
+  const [notice, setNotice] = useState<string | null>(null)
+
+  // Every error message shown is reported once, with the title played and
+  // its real cause (ALERTES-2); the same message again in a row is not
+  const reportShown = useShownReporter()
+  const showError = useCallback((message: string | null, incident?: PlayerIncident | null) => {
+    setError(message)
+    if (message && incident) {
+      reportShown(message, { kind: incident.kind, detail: incident.detail, ...playerTitle(mediaId, mediaType) })
+    }
+  }, [reportShown, mediaId, mediaType])
+
+  // The list of languages and subtitles did not load: say so, report it.
+  // A refusal for an expired session sends the member to sign in instead.
+  const showTrackListFailure = useCallback((failure: TrackListFailure) => {
+    if (isSessionRefusal(failure.status)) return
+    setNotice(TRACK_LIST_NOTICE)
+    reportShown(TRACK_LIST_NOTICE, { kind: 'track_list', detail: failure.detail, ...playerTitle(mediaId, mediaType) })
+  }, [reportShown, mediaId, mediaType])
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [notice])
   
   // Menu et pistes
   const [showSettingsMenu, setShowSettingsMenu] = useState(false)
@@ -90,7 +119,7 @@ export default function SimpleVideoPlayer({
   // Hook audio (extrait Phase 7)
   const {
     audioTracks, selectedAudio, isRemuxing,
-    audioTracksRef, selectedAudioRef, isChangingTrack,
+    audioTracksRef, selectedAudioRef, isChangingTrack, remuxErrorWatchRef,
     setAudioTracks, setSelectedAudio, handleAudioChange
   } = useAudioManager({
     videoRef: videoRef as React.RefObject<HTMLVideoElement | null>,
@@ -100,7 +129,7 @@ export default function SimpleVideoPlayer({
     getFilepath,
     currentVideoUrl,
     onLoading: setIsLoading,
-    onError: setError,
+    onError: showError,
     onCloseSettings: () => setShowSettingsMenu(false)
   })
   
@@ -132,7 +161,7 @@ export default function SimpleVideoPlayer({
     videoRef: videoRef as React.RefObject<HTMLVideoElement>,
     src,
     getFilepath,
-    onError: setError,
+    onError: showError,
     onCloseSettings: () => setShowSettingsMenu(false)
   })
   // Résilience réseau
@@ -173,6 +202,7 @@ export default function SimpleVideoPlayer({
     audioTracksRef,
     selectedAudioRef,
     isChangingTrack,
+    remuxErrorWatchRef,
     subtitleAbortControllerRef,
     pendingSubtitleApplyRef,
     getInitialPreferences,
@@ -186,7 +216,8 @@ export default function SimpleVideoPlayer({
       onInitialSubtitleSet: (idx) => { setSelectedSubtitle(idx !== null ? idx : null); if (idx !== null) pendingSubtitleApplyRef.current = idx },
       checkNextEpisode: (ct, d) => checkNextEpisodeRef.current(ct, d),
       setIsLoading,
-      setError,
+      setError: showError,
+      onTrackListFailed: showTrackListFailure,
       setVolume,
       setIsMuted,
     }
@@ -413,6 +444,7 @@ export default function SimpleVideoPlayer({
         isPlaying={isPlaying}
         error={error}
         seekWarning={seekWarning}
+        notice={notice}
         showNextEpisodeUI={showNextEpisodeUI}
         nextEpisode={nextEpisode}
         seriesTitle={title}

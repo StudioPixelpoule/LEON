@@ -5,18 +5,27 @@
  * - Téléchargement depuis OpenSubtitles (FR + EN)
  * - Offset de synchronisation
  * - Application des préférences initiales (pending subtitle)
+ * - Each error message it shows comes with a subtitles incident and its real
+ *   cause (ALERTES-2); the parent reports it. Not reported: an expired
+ *   session, and « Aucun sous-titre trouvé » when OpenSubtitles simply has
+ *   none for this title.
  */
 
 import { useState, useRef, useEffect, useCallback, type MutableRefObject } from 'react'
+import { isSessionRefusal, type PlayerIncident } from '@/lib/incidents/player'
 import type { SubtitleTrack } from '../types'
 import { sessionFetch } from '@/lib/session-client'
+
+function subtitlesIncident(detail: string): PlayerIncident {
+  return { kind: 'subtitles', detail }
+}
 
 interface UseSubtitleManagerOptions {
   videoRef: React.RefObject<HTMLVideoElement | null>
   src: string
   getFilepath: () => string | null
-  /** Callback pour remonter les erreurs au composant parent */
-  onError: (message: string | null) => void
+  /** Callback pour remonter les erreurs au composant parent, avec l'incident à signaler */
+  onError: (message: string | null, incident?: PlayerIncident | null) => void
   /** Callback pour fermer le menu settings quand on change de sous-titre */
   onCloseSettings?: () => void
 }
@@ -288,7 +297,10 @@ export function useSubtitleManager({
           e.stopPropagation()
           console.error(`[PLAYER] Erreur chargement sous-titres: ${track.language}`)
           trackElement.remove()
-          onError(`Impossible de charger les sous-titres "${track.language}"`)
+          onError(
+            `Impossible de charger les sous-titres "${track.language}"`,
+            subtitlesIncident(`piste ${track.index} (${track.language}), /api/subtitles : fichier de sous-titres illisible`),
+          )
           setSelectedSubtitle(null)
           setTimeout(() => onError(null), 5000)
         })
@@ -349,7 +361,10 @@ export function useSubtitleManager({
         trackElement.addEventListener('error', () => {
           console.error(`[PLAYER] Erreur chargement track téléchargé HLS: ${track.language}`)
           trackElement.remove()
-          onError(`Impossible de charger les sous-titres "${track.language}"`)
+          onError(
+            `Impossible de charger les sous-titres "${track.language}"`,
+            subtitlesIncident(`sous-titres OpenSubtitles (${track.language}), /api/subtitles/fetch : fichier illisible`),
+          )
           setSelectedSubtitle(null)
           setTimeout(() => onError(null), 5000)
         })
@@ -359,6 +374,8 @@ export function useSubtitleManager({
 
       // Pour les fichiers pré-transcodés avec VTT, utiliser l'API dédiée
       let subtitleUrl: string
+      const subtitleRoute = track.vttFile ? '/api/hls/subtitles' : '/api/subtitles'
+      const subtitleSource = `piste ${track.index} (${track.language}), ${subtitleRoute}`
       if (track.vttFile) {
         subtitleUrl = `/api/hls/subtitles?path=${encodeURIComponent(filepath)}&file=${encodeURIComponent(track.vttFile)}`
       } else {
@@ -375,7 +392,13 @@ export function useSubtitleManager({
           if (response.status !== 200) {
             const errorText = await response.text()
             console.error(`[PLAYER] Erreur API subtitles:`, errorText.slice(0, 300))
-            onError(`Impossible de charger les sous-titres: ${response.status}`)
+            // 401: the session expired, the member is sent to sign in
+            onError(
+              `Impossible de charger les sous-titres: ${response.status}`,
+              isSessionRefusal(response.status)
+                ? null
+                : subtitlesIncident(`${subtitleSource} : réponse ${response.status} ${errorText.slice(0, 120)}`),
+            )
             return
           }
 
@@ -420,7 +443,7 @@ export function useSubtitleManager({
           console.error(`[PLAYER] Erreur fetch subtitles:`, err)
           console.error(`[PLAYER] Message:`, err.message)
           console.error(`[PLAYER] Stack:`, err.stack)
-          onError(`Erreur chargement sous-titres: ${err.message}`)
+          onError(`Erreur chargement sous-titres: ${err.message}`, subtitlesIncident(`${subtitleSource} : ${err.message}`))
         })
     }
   }, [subtitleTracks, getFilepath, src, subtitleOffset, videoRef, onError, onCloseSettings])
@@ -473,7 +496,10 @@ export function useSubtitleManager({
 
     const filepath = getFilepath()
     if (!filepath) {
-      onError('Impossible de récupérer le chemin du fichier')
+      onError(
+        'Impossible de récupérer le chemin du fichier',
+        subtitlesIncident('OpenSubtitles : aucun chemin de fichier dans l’adresse de lecture'),
+      )
       setTimeout(() => onError(null), 3000)
       return
     }
@@ -489,6 +515,8 @@ export function useSubtitleManager({
       ]
       const downloadedTracks: SubtitleTrack[] = []
       let firstFrenchIdx = -1
+      // What went wrong, beyond « none for this language » (404)
+      const failures: string[] = []
 
       for (const req of requests) {
         try {
@@ -503,6 +531,7 @@ export function useSubtitleManager({
               console.warn(`[PLAYER] Pas de sous-titre ${langLabel} disponible`)
             } else {
               console.warn(`[PLAYER] Erreur ${response.status} pour ${langLabel}`)
+              if (!isSessionRefusal(response.status)) failures.push(`${langLabel} : réponse ${response.status}`)
             }
             continue
           }
@@ -515,8 +544,12 @@ export function useSubtitleManager({
               const errorData = JSON.parse(responseText)
               const errorMsg = errorData.message || errorData.error || 'Erreur inconnue'
               console.warn(`[PLAYER] Erreur API (${req.label}): ${errorMsg}`)
+              failures.push(`${langLabel} : ${errorMsg}`)
               if (errorData.requiresVip || errorMsg.toLowerCase().includes('limite')) {
-                onError('Limite OpenSubtitles atteinte (20/jour gratuit)')
+                onError(
+                  'Limite OpenSubtitles atteinte (20/jour gratuit)',
+                  subtitlesIncident(`OpenSubtitles : limite atteinte (${errorMsg})`),
+                )
                 setTimeout(() => onError(null), 8000)
               }
               continue
@@ -527,6 +560,7 @@ export function useSubtitleManager({
 
           if (!responseText.trim().startsWith('WEBVTT')) {
             console.warn(`[PLAYER] Réponse ${langLabel} non WebVTT valide`)
+            failures.push(`${langLabel} : réponse qui n’est pas du WebVTT`)
             continue
           }
 
@@ -549,6 +583,7 @@ export function useSubtitleManager({
           console.log(`[PLAYER] ${langLabel} validé`)
         } catch (err) {
           console.error(`[PLAYER] Erreur téléchargement ${req.label}:`, err)
+          failures.push(`${req.label} : ${err instanceof Error ? err.message : String(err)}`)
         }
       }
 
@@ -561,12 +596,20 @@ export function useSubtitleManager({
 
         console.log(`[PLAYER] ${downloadedTracks.length} sous-titre(s) téléchargé(s), activation piste ${activateIdx}`)
       } else {
-        onError('Aucun sous-titre trouvé sur OpenSubtitles')
+        // Reported only when something failed: OpenSubtitles having none for
+        // this title is no incident
+        onError(
+          'Aucun sous-titre trouvé sur OpenSubtitles',
+          failures.length > 0 ? subtitlesIncident(`OpenSubtitles : ${failures.join(' ; ')}`) : null,
+        )
         setTimeout(() => onError(null), 5000)
       }
     } catch (dlError) {
       console.error('[PLAYER] Erreur téléchargement sous-titres:', dlError)
-      onError('Erreur lors du téléchargement des sous-titres')
+      onError(
+        'Erreur lors du téléchargement des sous-titres',
+        subtitlesIncident(`OpenSubtitles : ${dlError instanceof Error ? dlError.message : String(dlError)}`),
+      )
       setTimeout(() => onError(null), 5000)
     } finally {
       setIsDownloadingSubtitles(false)

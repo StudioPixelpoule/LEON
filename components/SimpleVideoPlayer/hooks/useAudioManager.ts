@@ -7,11 +7,15 @@
  * - Changement de piste audio (MP4 natif Safari, MP4 remuxé, HLS.js, HLS fallback)
  * - Restauration de position après changement de piste
  * - Gestion du remuxing (indicateur isRemuxing)
+ * - Each message it shows comes with an audio_track incident and its real
+ *   cause (ALERTES-2); the parent reports it. A change cancelled by the
+ *   browser (MediaError 1) and an expired session are not reported.
  */
 
 import { useState, useRef, useEffect, useCallback, type MutableRefObject } from 'react'
 import Hls from 'hls.js'
 import { HLS_PLAYBACK_CONFIG } from '@/lib/hls-config'
+import { isSessionRefusal, type PlayerIncident } from '@/lib/incidents/player'
 import type { AudioTrack, VideoElementWithAudioTracks } from '../types'
 import { sessionFetch } from '@/lib/session-client'
 
@@ -24,7 +28,8 @@ interface UseAudioManagerOptions {
   getFilepath: () => string | null
   currentVideoUrl: MutableRefObject<string>
   onLoading: (loading: boolean) => void
-  onError: (error: string | null) => void
+  /** The message shown, and the incident to report with it (null: none) */
+  onError: (error: string | null, incident?: PlayerIncident | null) => void
   onCloseSettings: () => void
 }
 
@@ -35,6 +40,11 @@ interface UseAudioManagerReturn {
   audioTracksRef: MutableRefObject<AudioTrack[]>
   selectedAudioRef: MutableRefObject<number>
   isChangingTrack: MutableRefObject<boolean>
+  /**
+   * True while this hook watches the video's errors itself (a language
+   * changed by remuxing): it shows and reports them, the player does not
+   */
+  remuxErrorWatchRef: MutableRefObject<boolean>
   setAudioTracks: React.Dispatch<React.SetStateAction<AudioTrack[]>>
   setSelectedAudio: React.Dispatch<React.SetStateAction<number>>
   handleAudioChange: (track: AudioTrack, idx: number) => void
@@ -60,6 +70,7 @@ export function useAudioManager({
   const audioTracksRef = useRef<AudioTrack[]>([])
   const selectedAudioRef = useRef(0)
   const isChangingTrack = useRef(false)
+  const remuxErrorWatchRef = useRef(false)
 
   // Synchroniser la ref audio avec le state
   useEffect(() => {
@@ -153,8 +164,12 @@ export function useAudioManager({
         // pour éviter que le navigateur essaie de restaurer une ancienne position
         video.currentTime = 0
         
+        // What the incidents say of this change
+        const change = `piste audio ${track.index} (${track.language || 'langue inconnue'}), /api/stream-audio`
+
         // Gérer les erreurs de chargement
         const errorHandler = () => {
+          remuxErrorWatchRef.current = false
           console.error(`[PLAYER] Erreur chargement vidéo remuxée: ${newUrl}`)
           const videoError = video.error
           let errorMessage = 'Erreur lors du changement de langue audio.'
@@ -178,7 +193,12 @@ export function useAudioManager({
             }
           }
           
-          onError(errorMessage)
+          // Cancelled by the browser: no incident
+          const cancelled = videoError?.code === MediaError.MEDIA_ERR_ABORTED
+          onError(errorMessage, cancelled ? null : {
+            kind: 'audio_track',
+            detail: `${change} : MediaError ${videoError ? videoError.code : 'inconnue'}${videoError?.message ? ` ${videoError.message}` : ''}`,
+          })
           onLoading(false)
           setIsRemuxing(false)
           isChangingTrack.current = false
@@ -190,6 +210,7 @@ export function useAudioManager({
           }
         }
         video.addEventListener('error', errorHandler, { once: true })
+        remuxErrorWatchRef.current = true
         
         // Gérer les erreurs HTTP (404, 500, etc.) avant même que la vidéo ne charge
         // On va faire une requête HEAD pour vérifier que l'API répond correctement
@@ -209,7 +230,11 @@ export function useAudioManager({
               }
               
               console.error(`[PLAYER] Erreur HTTP ${response.status} pour ${newUrl}`)
-              onError(httpErrorMessage)
+              // 401: the session expired, the member is sent to sign in
+              onError(httpErrorMessage, isSessionRefusal(response.status) ? null : {
+                kind: 'audio_track',
+                detail: `${change} : réponse ${response.status}`,
+              })
               onLoading(false)
               setIsRemuxing(false)
               isChangingTrack.current = false
@@ -245,6 +270,7 @@ export function useAudioManager({
             
             // Retirer le handler d'erreur si tout va bien
             video.removeEventListener('error', errorHandler)
+            remuxErrorWatchRef.current = false
             
             // Restaurer la position (utiliser savedPosition au lieu de currentPos)
             // car currentPos pourrait avoir été réinitialisé à 0 par video.load()
@@ -335,7 +361,10 @@ export function useAudioManager({
             restoreAttempted = true
             onLoading(false)
             setIsRemuxing(false)
-            onError('Erreur: impossible de charger les métadonnées de la vidéo.')
+            onError('Erreur: impossible de charger les métadonnées de la vidéo.', {
+              kind: 'audio_track',
+              detail: `${change} : métadonnées absentes après 5 s (readyState ${video.readyState})`,
+            })
           }
         }
         
@@ -382,7 +411,10 @@ export function useAudioManager({
             console.error('[PLAYER] Timeout global: vidéo ne charge pas après 5 minutes')
             onLoading(false)
             setIsRemuxing(false)
-            onError('Le remuxage prend trop de temps. Le fichier est peut-être trop volumineux.')
+            onError('Le remuxage prend trop de temps. Le fichier est peut-être trop volumineux.', {
+              kind: 'audio_track',
+              detail: `${change} : vidéo toujours vide après 5 min`,
+            })
           }
         }, 300000) // 5 minutes
       }
@@ -487,6 +519,7 @@ export function useAudioManager({
     audioTracksRef,
     selectedAudioRef,
     isChangingTrack,
+    remuxErrorWatchRef,
     setAudioTracks,
     setSelectedAudio,
     handleAudioChange
