@@ -27,6 +27,7 @@ import {
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { importIgnoreReason, IMPORT_IGNORE_MESSAGES } from '@/lib/watcher/import-rule'
+import { readAllPages } from '@/lib/watcher/db-consistency'
 
 /**
  * A file the import ignores (lib/watcher/import-rule.ts) is not imported by
@@ -329,12 +330,13 @@ async function listUnimportedFiles() {
     videoExtensions.some(ext => f.toLowerCase().endsWith(ext))
   )
 
-  // Récupérer les fichiers déjà importés
-  const { data: importedMedia } = await supabase
-    .from('media')
-    .select('pcloud_fileid')
+  // Every film already imported, page by page: one request gives at most
+  // 1000 rows, and a film past them would be listed as not imported.
+  // A refusal of the database throws: never a list where everything looks new.
+  const importedMedia = await readAllPages<{ pcloud_fileid: string | null }>((from, to) =>
+    supabase.from('media').select('pcloud_fileid').order('id').range(from, to))
   
-  const importedPaths = new Set((importedMedia || []).map(m => m.pcloud_fileid))
+  const importedPaths = new Set(importedMedia.map(m => m.pcloud_fileid))
 
   // Filtrer les non-importés
   const unimported = videoFiles.filter(f => {

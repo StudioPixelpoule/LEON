@@ -121,8 +121,12 @@ describe('a prepared file', () => {
 })
 
 describe('checks of the server, before sending', () => {
-  it('refuses « .. » in the name', () => {
-    expect(draftProblems(draft('Dune..mkv'), DESTINATIONS)).toEqual(['Le nom ne doit pas contenir « .. ».'])
+  it('accepts two dots inside a name, as the server does (POINTS-DOUBLES)', () => {
+    expect(draftProblems(draft('Bobby.Kennedy..2024.mkv'), DESTINATIONS)).toEqual([])
+  })
+
+  it('refuses a character the server refuses', () => {
+    expect(draftProblems(draft('Dune|cut.mkv'), DESTINATIONS)).toEqual(['Le nom contient un caractère non autorisé (< > | ` $().'])
   })
 
   it('refuses a film named like an episode', () => {
@@ -152,7 +156,7 @@ describe('checks of the server, before sending', () => {
   })
 
   it('accepts the name once corrected', () => {
-    const wrong = draft('Dune..mkv')
+    const wrong = draft('Dune|cut.mkv')
     expect(draftProblems({ ...wrong, fileName: 'Dune (2021).mkv' }, DESTINATIONS)).toEqual([])
   })
 })

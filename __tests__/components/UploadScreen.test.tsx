@@ -223,16 +223,16 @@ describe('preparation', () => {
     const server = stubServer()
     renderAdmin()
     const panel = await openUploadWay()
-    choose(panel, [file('Dune..mkv'), file('Court.mkv', 10 * MB), file('Affiche.jpg')])
+    choose(panel, [file('Dune|cut.mkv'), file('Court.mkv', 10 * MB), file('Affiche.jpg')])
 
-    expect(within(group(panel, 'Dune..mkv')).getByText('Le nom ne doit pas contenir « .. ».')).toBeTruthy()
+    expect(within(group(panel, 'Dune|cut.mkv')).getByText('Le nom contient un caractère non autorisé (< > | ` $().')).toBeTruthy()
     expect(within(group(panel, 'Court.mkv')).getByText('Le fichier est trop petit pour être un film ou un épisode (50 Mo au moins).')).toBeTruthy()
     expect(within(group(panel, 'Affiche.jpg')).getByText(/^Seuls les fichiers vidéo sont acceptés/)).toBeTruthy()
     const send = within(panel).getByRole('button', { name: 'Envoyer' })
     expect(send.hasAttribute('disabled')).toBe(true)
 
     // A film named like an episode, an episode without its mark
-    const dune = group(panel, 'Dune..mkv')
+    const dune = group(panel, 'Dune|cut.mkv')
     fireEvent.change(within(dune).getByLabelText('Nom d\'arrivée'), { target: { value: 'Dune S01E01.mkv' } })
     expect(within(dune).getByText(/^Ce nom contient une marque d'épisode/)).toBeTruthy()
     fireEvent.click(within(group(dune, 'Film ou épisode')).getByRole('button', { name: 'Épisode' }))

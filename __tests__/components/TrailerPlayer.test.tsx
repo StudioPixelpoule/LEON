@@ -4,6 +4,7 @@ import { render, cleanup, act } from '@testing-library/react'
 import { createRef, type ImgHTMLAttributes } from 'react'
 import { readFileSync } from 'fs'
 import path from 'path'
+import { YOUTUBE_IFRAME_API_TIMEOUT_MS } from '@/lib/youtube-iframe-api'
 import TrailerPlayer, {
   type TrailerPlayerRef,
   TRAILER_REVEAL_DELAY_MS,
@@ -410,5 +411,33 @@ describe('TrailerPlayer while the YouTube API is still loading', () => {
     expect(FakePlayer.created).toHaveLength(0)
     expect(view.getByTestId('trailer-backdrop').getAttribute('data-shown')).toBe('true')
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('[TRAILER]'), expect.any(Error))
+  })
+
+  it('keeps the picture, without error, when the API loads only half, and the next trailer tries again', async () => {
+    vi.useFakeTimers()
+    try {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      // The first script arrived (YT is there) but YouTube never calls back
+      vi.stubGlobal('YT', { loading: 1 })
+      const sheet = render(<TrailerPlayer youtubeKey="abc123" backdropUrl="/sheet.jpg" />)
+      await flushApiLoad()
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(YOUTUBE_IFRAME_API_TIMEOUT_MS) })
+
+      expect(FakePlayer.created).toHaveLength(0)
+      expect(sheet.getByTestId('trailer-backdrop').getAttribute('data-shown')).toBe('true')
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('[TRAILER]'), expect.any(Error))
+      expect(error).not.toHaveBeenCalled()
+      sheet.unmount()
+
+      // Another sheet: a new wait, which ends with a trailer once YouTube answers
+      render(<TrailerPlayer youtubeKey="def456" backdropUrl="/other.jpg" />)
+      await flushApiLoad()
+      await apiArrives()
+      expect(FakePlayer.created).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

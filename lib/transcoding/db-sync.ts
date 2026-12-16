@@ -12,6 +12,7 @@ import { findCompletedTranscodedDir } from './media-scanner'
 import { invalidateMediaCaches } from '../cache-invalidation'
 import { recordBecameAvailable, recordNoLongerAvailable } from '../availability-store'
 import type { AvailabilityTable } from '../availability'
+import { readAllPages } from '../watcher/db-consistency'
 
 /**
  * Marquer un média comme transcodé en BDD
@@ -169,44 +170,38 @@ export async function syncTranscodedStatus(): Promise<number> {
     // is converted again) stays hidden until its new folder is finished: the
     // former « Legacy fix », which put back every title created before
     // 2026-02-06 every 5 minutes, is gone (IMPORT-DÉFAUTS).
+    // Every title not yet watchable is read, page by page (at most 1000 rows
+    // per request), before any is changed: changing them while reading would
+    // shift the pages.
     const madeAvailable: Record<AvailabilityTable, string[]> = { media: [], episodes: [] }
-    const { data: untranscodedMedia } = await supabase
-      .from('media')
-      .select('id, title, pcloud_fileid')
-      .eq('is_transcoded', false)
+    const untranscodedMedia = await readAllPages<{ id: string; title: string; pcloud_fileid: string | null }>((from, to) =>
+      supabase.from('media').select('id, title, pcloud_fileid').eq('is_transcoded', false).order('id').range(from, to))
+    const untranscodedEpisodes = await readAllPages<{ id: string; filepath: string | null; season_number: number; episode_number: number }>((from, to) =>
+      supabase.from('episodes').select('id, filepath, season_number, episode_number').eq('is_transcoded', false).order('id').range(from, to))
 
-    if (untranscodedMedia) {
-      for (const media of untranscodedMedia) {
-        if (!media.pcloud_fileid) continue
-        if (await findCompletedTranscodedDir(media.pcloud_fileid)) {
-          await supabase
-            .from('media')
-            .update({ is_transcoded: true })
-            .eq('id', media.id)
-          console.log(`[TRANSCODE] Sync disk: film "${media.title}" marqué comme transcodé`)
-          madeAvailable.media.push(media.id)
-          fixed++
-        }
+    for (const media of untranscodedMedia) {
+      if (!media.pcloud_fileid) continue
+      if (await findCompletedTranscodedDir(media.pcloud_fileid)) {
+        await supabase
+          .from('media')
+          .update({ is_transcoded: true })
+          .eq('id', media.id)
+        console.log(`[TRANSCODE] Sync disk: film "${media.title}" marqué comme transcodé`)
+        madeAvailable.media.push(media.id)
+        fixed++
       }
     }
 
-    const { data: untranscodedEpisodes } = await supabase
-      .from('episodes')
-      .select('id, filepath, season_number, episode_number')
-      .eq('is_transcoded', false)
-
-    if (untranscodedEpisodes) {
-      for (const ep of untranscodedEpisodes) {
-        if (!ep.filepath) continue
-        if (await findCompletedTranscodedDir(ep.filepath)) {
-          await supabase
-            .from('episodes')
-            .update({ is_transcoded: true })
-            .eq('id', ep.id)
-          console.log(`[TRANSCODE] Sync disk: épisode S${ep.season_number}E${ep.episode_number} marqué comme transcodé`)
-          madeAvailable.episodes.push(ep.id)
-          fixed++
-        }
+    for (const ep of untranscodedEpisodes) {
+      if (!ep.filepath) continue
+      if (await findCompletedTranscodedDir(ep.filepath)) {
+        await supabase
+          .from('episodes')
+          .update({ is_transcoded: true })
+          .eq('id', ep.id)
+        console.log(`[TRANSCODE] Sync disk: épisode S${ep.season_number}E${ep.episode_number} marqué comme transcodé`)
+        madeAvailable.episodes.push(ep.id)
+        fixed++
       }
     }
 
