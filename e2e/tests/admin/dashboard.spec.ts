@@ -2,9 +2,11 @@
  * E2E: the admin dashboard (ADMIN-2), with the e2e-admin account.
  *
  * Read-only: the screen is opened, never acted upon. The first tests read the
- * real figures (whatever they are); the last one answers the overview route
- * with fixed figures, so the "À suivre" links and the queue counter can be
- * checked whatever the state of the server.
+ * real figures (whatever they are); the others answer the overview route
+ * with fixed figures, so the "À suivre" links, the queue counter and the
+ * error messages seen by members (ALERTES-3) can be checked whatever the
+ * state of the server. « Réglé » is answered here and never reaches the
+ * server.
  */
 
 import { test, expect, type Page } from '@playwright/test'
@@ -12,6 +14,8 @@ import path from 'path'
 
 const ADMIN_STATE = path.resolve(__dirname, '../../.auth/admin.json')
 const COLUMNS = ['Catalogue', 'Place sur le NAS', 'En ce moment', 'Conversion']
+const INCIDENTS = 'Messages d’erreur vus par les membres'
+const DUNE_ID = '11111111-1111-4111-8111-111111111111'
 
 async function openAdmin(page: Page, address = '/admin') {
   await page.goto(address)
@@ -33,6 +37,46 @@ async function expectDashboard(page: Page) {
     await expect(region(page, name)).toBeVisible()
   }
   await expect(region(page, 'À suivre').getByRole('listitem').first()).toBeVisible()
+  await expect(region(page, INCIDENTS).getByRole('listitem').first()).toBeVisible()
+}
+
+/** Overview answer with fixed figures, and the given groups of incidents */
+function fixedOverview(groups: unknown[]) {
+  return {
+    generatedAt: new Date().toISOString(),
+    catalog: { films: 522, series: 42, episodes: 2181, pendingConversion: 0 },
+    volume: null,
+    watching: { activeViewers: 0, accounts: 5 },
+    transcode: { active: 0, pending: 0, failed: 0, queueSize: 0, current: null },
+    followUps: [],
+    incidents: { groups, complete: true },
+    attentionCount: groups.length,
+    build: { version: 'a1b2c3d4e5f6', startedAt: new Date().toISOString() },
+  }
+}
+
+const DUNE_GROUP = {
+  kind: 'playback_start',
+  titleKey: `film:${DUNE_ID}`,
+  titleLabel: 'Dune',
+  sheet: { kind: 'film', id: DUNE_ID },
+  count: 3,
+  members: 2,
+  lastAt: '2026-12-16T19:32:10.123456+00:00',
+  lastDetail: 'manifestLoadError 404',
+  lastId: 42,
+}
+
+const PAGE_GROUP = {
+  kind: 'page',
+  titleKey: '',
+  titleLabel: null,
+  sheet: null,
+  count: 1,
+  members: 1,
+  lastAt: '2026-12-16T15:00:00+00:00',
+  lastDetail: null,
+  lastId: 12,
 }
 
 test.describe('Tableau de bord', () => {
@@ -104,6 +148,47 @@ test.describe('Tableau de bord', () => {
     await expect(items).toHaveCount(3)
     await items.filter({ hasText: 'Dune (2021)' }).getByRole('link', { name: 'Voir la file' }).click()
     await expect(page).toHaveURL(/\/admin\?vue=transcodage$/)
+  })
+
+  test('les messages d\'erreur vus par les membres : une ligne par titre et problème, « Réglé » règle le groupe', async ({ page }) => {
+    let groups: unknown[] = [DUNE_GROUP, PAGE_GROUP]
+    await page.route('**/api/admin/overview', (route) => route.fulfill({ json: fixedOverview(groups) }))
+    const resolved: unknown[] = []
+    await page.route('**/api/admin/incidents/resolve', async (route) => {
+      resolved.push(route.request().postDataJSON())
+      groups = [PAGE_GROUP]
+      await route.fulfill({ json: { success: true, resolved: 3 } })
+    })
+
+    await openAdmin(page)
+    await expect(page.getByText('Deux choses demandent votre attention.')).toBeVisible({ timeout: 15_000 })
+
+    const items = region(page, INCIDENTS).getByRole('listitem')
+    await expect(items).toHaveCount(2)
+    const dune = items.filter({ hasText: 'Dune : la lecture ne démarre pas' })
+    await expect(dune.getByText('3 fois, 2 membres, la dernière le 16 décembre 2026 à 14 h 32 (heure de Toronto)')).toBeVisible()
+    await expect(dune.getByText('manifestLoadError 404')).toBeVisible()
+    await expect(dune.getByRole('link', { name: 'Voir la fiche' })).toHaveAttribute('href', `/films?fiche=${DUNE_ID}`)
+    await expect(items.filter({ hasText: 'Une page ne s’affiche pas' })).toHaveCount(1)
+
+    await dune.getByRole('button', { name: /comme réglé$/ }).click()
+
+    await expect(region(page, INCIDENTS).getByRole('status')).toHaveText('« Dune : la lecture ne démarre pas » est marqué comme réglé.')
+    await expect(items).toHaveCount(1)
+    await expect(page.getByText('Une chose demande votre attention.')).toBeVisible()
+    expect(resolved).toEqual([{ kind: 'playback_start', titleKey: `film:${DUNE_ID}`, throughId: 42 }])
+
+    // Nothing left: the part says so
+    groups = []
+    await page.reload()
+    await expect(region(page, INCIDENTS).getByRole('listitem')).toHaveText(['Aucun message d’erreur à régler'])
+  })
+
+  test('le lien « Voir dans l\'admin » du courriel mène à ces messages', async ({ page }) => {
+    await page.route('**/api/admin/overview', (route) => route.fulfill({ json: fixedOverview([DUNE_GROUP]) }))
+    await openAdmin(page, '/admin#incidents')
+    await expect(page).toHaveURL(/\/admin#incidents$/)
+    await expect(page.getByRole('heading', { name: INCIDENTS })).toBeFocused({ timeout: 15_000 })
   })
 
   test.describe('a 390 px de large', () => {

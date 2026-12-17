@@ -10,11 +10,13 @@
  *   4. a few facts, a label and a value per line (Qui, Titre, Problème…)
  *   5. an optional list of links (the pull requests of a new version)
  *   6. an optional technical detail, small
- *   7. the button, then the footer
+ *   7. the button, an optional second link under it (« Voir dans l'admin »),
+ *      then the footer
  *
  * Pure: from a NoticeContent to HTML and plain text. Every text is escaped.
- * The button goes to leon.direct only; the links of the list are built by
- * the caller from known addresses (GitHub's pages of LEON's repository).
+ * The button and the second link go to leon.direct only (a second link
+ * elsewhere is left out); the links of the list are built by the caller from
+ * known addresses (GitHub's pages of LEON's repository).
  */
 
 import { SITE_URL } from '@/lib/email/config'
@@ -54,6 +56,8 @@ export interface NoticeContent {
   /** Small technical words at the end, such as a route's refusal */
   detail?: string | null
   button: { label: string; href: string }
+  /** A quieter link under the button, such as « Voir dans l'admin » */
+  secondary?: { label: string; href: string } | null
   /** Why this email came */
   reason: string
 }
@@ -100,9 +104,18 @@ function detailRow(detail: string): string {
 </td></tr>`
 }
 
+function secondaryRow(link: { label: string; href: string }): string {
+  return `<tr><td class="pad" style="padding:16px 40px 0;">
+<p style="margin:0;font-family:${FONT};font-size:14px;line-height:20px;color:${COLORS.text};"><a href="${escapeHtml(link.href)}" style="color:${COLORS.strong};text-decoration:underline;">${escapeHtml(link.label)}</a></p>
+</td></tr>`
+}
+
 /** Build the HTML and plain-text versions of a notice. */
 export function renderNotice(content: NoticeContent): RenderedEmail {
   const button = isLeonLink(content.button.href) && content.button.label.trim() ? content.button : DEFAULT_BUTTON
+  const secondary = content.secondary && isLeonLink(content.secondary.href) && content.secondary.label.trim()
+    ? content.secondary
+    : null
   const title = content.title.toLocaleUpperCase('fr-FR')
   const detail = content.detail?.trim() || null
 
@@ -118,6 +131,7 @@ ${content.list ? listRows(content.list) : ''}
 ${detail ? detailRow(detail) : ''}
 <tr><td style="padding:24px 0 0;font-size:0;line-height:0;">&nbsp;</td></tr>
 ${buttonRow(button)}
+${secondary ? secondaryRow(secondary) : ''}
 ${ruleRow(48)}
 ${footerNotesRow(content.reason, null)}`
 
@@ -133,7 +147,9 @@ ${footerNotesRow(content.reason, null)}`
     lines.push('')
   }
   if (detail) lines.push(`Détail technique : ${detail}`, '')
-  lines.push(`${button.label} : ${button.href}`, '', '—', content.reason, `LEON · ${SITE_URL}`)
+  lines.push(`${button.label} : ${button.href}`)
+  if (secondary) lines.push(`${secondary.label} : ${secondary.href}`)
+  lines.push('', '—', content.reason, `LEON · ${SITE_URL}`)
 
   return { html, text: `${lines.join('\n').replace(/\n{3,}/g, '\n\n')}\n` }
 }

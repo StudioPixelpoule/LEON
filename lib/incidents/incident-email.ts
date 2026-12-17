@@ -10,9 +10,12 @@
  *   Detail    the short technical detail, small
  *   Button    « Voir la fiche » (the film's sheet, or the series' sheet of an
  *             episode), « Ouvrir LEON » without a title
+ *   Link      « Voir dans l'admin », the list of the incidents not settled
+ *             yet on the admin dashboard, where « Réglé » is (ALERTES-3)
  */
 
 import { SITE_URL } from '@/lib/email/config'
+import { adminIncidentsHref } from '@/lib/admin-navigation'
 import { sheetPath } from '@/lib/sheet-link'
 import { INCIDENT_SENTENCES, type IncidentKind, type IncidentSource } from './kinds'
 import { renderNotice } from './notice-layout'
@@ -44,6 +47,11 @@ export const INCIDENT_REASON =
 /** The sentence with a small first letter, to follow « Dune : ». */
 function lowerFirst(text: string): string {
   return text.charAt(0).toLocaleLowerCase('fr-FR') + text.slice(1)
+}
+
+/** The incidents of the admin dashboard, where Lionel settles them. */
+export function incidentAdminUrl(): string {
+  return `${SITE_URL}${adminIncidentsHref()}`
 }
 
 /** The sheet the email links to: the film, or the series of an episode. */
@@ -106,6 +114,7 @@ export function buildIncidentEmail(input: IncidentEmailInput): IncidentEmail {
     facts,
     detail: input.detail,
     button: sheet ? { label: 'Voir la fiche', href: sheet } : { label: 'Ouvrir LEON', href: SITE_URL },
+    secondary: { label: 'Voir dans l’admin', href: incidentAdminUrl() },
     reason: INCIDENT_REASON,
   })
 

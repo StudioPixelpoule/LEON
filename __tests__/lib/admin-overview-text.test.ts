@@ -15,7 +15,12 @@ import {
   transcodeColumn,
   volumeColumn,
   watchingColumn,
+  incidentDetails,
+  incidentSheetLink,
+  incidentText,
 } from '@/lib/admin-overview-text'
+import { incidentSubject } from '@/lib/incidents/incident-email'
+import { INCIDENT_KINDS } from '@/lib/incidents/kinds'
 import type { OverviewTranscode } from '@/lib/admin-overview'
 
 const NNBSP = '\u202f'
@@ -174,5 +179,33 @@ describe('bottom of the navigation column', () => {
     expect(onlineSince('2026-12-06T13:40:00Z', 'UTC')).toBe('en ligne depuis le 6 décembre à 13 h 40')
     expect(onlineSince('2026-01-02T08:05:00Z', 'UTC')).toBe('en ligne depuis le 2 janvier à 8 h 05')
     expect(onlineSince('nonsense')).toBeNull()
+  })
+})
+
+describe('error messages seen by members (ALERTES-3)', () => {
+  it('uses the words of the email subject for a title, and the sentence alone without one', () => {
+    for (const kind of INCIDENT_KINDS) {
+      const title = { kind: 'film' as const, mediaId: 'm', episodeId: null, seriesId: null, label: 'Dune' }
+      expect(incidentText({ kind, titleLabel: 'Dune' })).toBe(incidentSubject(kind, title))
+    }
+    expect(incidentText({ kind: 'page', titleLabel: null })).toBe('Une page ne s’affiche pas')
+  })
+
+  it('says how many times, how many members and when the last one happened, in Toronto', () => {
+    // 19:32 UTC is 14:32 in Toronto in December
+    expect(incidentDetails({ count: 3, members: 2, lastAt: '2026-12-16T19:32:10.123456+00:00' }))
+      .toBe('3 fois, 2 membres, la dernière le 16 décembre 2026 à 14 h 32 (heure de Toronto)')
+    expect(incidentDetails({ count: 1, members: 1, lastAt: '2026-12-16T19:32:00Z' }))
+      .toBe('1 fois, 1 membre, le 16 décembre 2026 à 14 h 32 (heure de Toronto)')
+    expect(incidentDetails({ count: 1200, members: 0, lastAt: 'nonsense' }))
+      .toBe(`1${NNBSP}200 fois, aucun membre identifié`)
+    expect(incidentDetails({ count: 3, members: 2, lastAt: '2026-12-16T19:32:00Z' }, false))
+      .toBe('au moins 3 fois, au moins 2 membres, la dernière le 16 décembre 2026 à 14 h 32 (heure de Toronto)')
+  })
+
+  it('links to the sheet of the title when it is still in the catalogue', () => {
+    expect(incidentSheetLink({ sheet: { kind: 'film', id: 'abc' } })).toEqual({ label: 'Voir la fiche', href: '/films?fiche=abc' })
+    expect(incidentSheetLink({ sheet: { kind: 'series', id: 'xyz' } })).toEqual({ label: 'Voir la fiche', href: '/series?fiche=xyz' })
+    expect(incidentSheetLink({ sheet: null })).toBeNull()
   })
 })

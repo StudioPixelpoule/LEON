@@ -89,7 +89,7 @@ function AdminPageContent() {
         queueSize={queueSize}
         build={overview?.build ?? null}
       >
-        {view === 'dashboard' && <OverviewView overview={overview} failed={failed} />}
+        {view === 'dashboard' && <OverviewView overview={overview} failed={failed} onIncidentsChange={refreshOverview} />}
         {view === 'library' && <LibraryScreen catalog={overview?.catalog ?? null} onCatalogChange={refreshOverview} onRequestsChange={refreshOverview} />}
         {view === 'transcode' && <TranscodeScreen onQueueSizeChange={setScreenQueueSize} />}
         {view === 'people' && <PeopleScreen onPeopleChange={refreshOverview} />}

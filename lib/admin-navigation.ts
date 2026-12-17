@@ -49,6 +49,9 @@ export interface AdminSectionDef {
 /** Anchor of the film requests section of the Médiathèque (ADMIN-4B) */
 export const REQUESTS_ANCHOR = 'demandes'
 
+/** Anchor of the error messages seen by members, on the dashboard (ALERTES-3) */
+export const INCIDENTS_ANCHOR = 'incidents'
+
 export const ADMIN_SECTIONS: readonly AdminSectionDef[] = [
   { slug: 'tableau-de-bord', label: 'Tableau de bord', view: 'dashboard', tabs: [] },
   {
@@ -171,6 +174,14 @@ export function adminHref(location: AdminLocation): string {
   const params = new URLSearchParams({ [SECTION_PARAM]: location.section.slug })
   if (location.tab) params.set(TAB_PARAM, location.tab.slug)
   return `${ADMIN_PATH}?${params.toString()}`
+}
+
+/**
+ * Address of the error messages seen by members, on the dashboard (ALERTES-3):
+ * the link of the incident emails.
+ */
+export function adminIncidentsHref(): string {
+  return `${adminHref(DASHBOARD_LOCATION)}#${INCIDENTS_ANCHOR}`
 }
 
 /**

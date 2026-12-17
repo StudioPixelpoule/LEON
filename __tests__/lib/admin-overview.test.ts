@@ -235,3 +235,24 @@ describe('series safety (PROTECTION-SÉRIES)', () => {
     expect(overview.attentionCount).toBe(1)
   })
 })
+
+describe('error messages seen by members (ALERTES-3)', () => {
+  const reading = (id: number, kind: 'page' | 'subtitles', userId: string | null) => ({
+    id, kind, titleKey: '', titleLabel: null, mediaId: null, seriesId: null, userId, detail: null,
+    occurredAt: ago(id * 60_000),
+  })
+
+  it('counts each group not settled as one thing that asks for attention', () => {
+    const overview = computeOverview(sources({
+      incidents: { rows: [reading(1, 'page', 'marie'), reading(2, 'page', 'paul'), reading(3, 'subtitles', null)], complete: true },
+    }), NOW)
+    expect(overview.incidents?.groups.map((group) => [group.kind, group.count])).toEqual([['page', 2], ['subtitles', 1]])
+    expect(overview.attentionCount).toBe(2)
+  })
+
+  it('stays unknown when the incidents could not be read, and counts nothing then', () => {
+    const overview = computeOverview(sources({ incidents: null }), NOW)
+    expect(overview.incidents).toBeNull()
+    expect(overview.attentionCount).toBe(0)
+  })
+})
