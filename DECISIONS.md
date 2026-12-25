@@ -870,3 +870,15 @@
 - Pourquoi : rien ne prévenait d'une panne totale (NAS, courant, internet, tunnel) ; Lionel veut savoir quand LEON et le NAS changent de version.
 - Écartée : un service dédié (UptimeRobot), qui demandait un compte de plus.
 - Prise par : Lionel (« on fait aussi », 1 h 41 ; « oui les 2 », 1 h 43), sur recommandation de l'orchestration ; `[skip ci]` à la fusion par la session CP pour ne pas redémarrer LEON.
+
+## 2026-12-17 : courriels de DSM par deux canaux
+- Décision : les alertes du NAS (règle « Warning » : disques, volumes, pannes, mises à jour échouées) partent par le compte Synology de Lionel vers theboxoflio@gmail.com ; le courriel « mise à jour installée » part par un second canal, l'expéditeur Gmail theboxoflio@gmail.com relié à DSM par une autorisation Google, avec une règle personnelle « Mises à jour du NAS » limitée à l'événement « Mise à jour automatique du système ».
+- Pourquoi : le compte Synology ne suit qu'une règle à la fois ; mettre les mises à jour dans la même règle aurait fait perdre les alertes de disque, et la règle « All » enverrait trop de courriels.
+- Écartées : la règle « All » (trop bavarde) ; renoncer au courriel des mises à jour (Lionel le voulait).
+- Prise par : Lionel (« crée cette règle pour les mises à jour », 12 h 18 ; choix du second canal, 12 h 27), sur recommandation de l'orchestration.
+
+## 2026-12-25 : menu de l'admin sur téléphone, barre compacte
+- Décision : sous 800 px de large, le menu de l'admin devient une barre compacte : « LEON Administration » sur une ligne, les cinq rubriques sur une seule ligne qui défile au doigt (carré rouge sur la rubrique active), « Retour à LEON », « Se déconnecter » et la version en bas de la page. L'affichage sur ordinateur ne change pas.
+- Pourquoi : sur téléphone, le menu empilé occupait tout le premier écran et repoussait le tableau de bord.
+- Écartée : B, un bouton « Menu » ouvrant un panneau (deux gestes pour changer de rubrique, rubrique courante invisible).
+- Prise par : Lionel (« A », 2026-12-25 à 2 h 35), sur recommandation de l'orchestration.

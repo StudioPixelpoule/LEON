@@ -205,46 +205,89 @@
   outline-offset: 2px;
 }
 
-/* Under 800px: the menu goes above the content and the entries wrap */
+/*
+ * Under 800px (MENU-MOBILE): a compact bar instead of the column. The column
+ * itself disappears as a box (display: contents) so that its three parts can
+ * be placed around the content: brand and entries above, footer below.
+ */
 @media (max-width: 799px) {
   .shell {
     flex-direction: column;
   }
 
   .sidebar {
-    flex: none;
-    max-width: none;
-    position: static;
-    height: auto;
-    overflow: visible;
-    padding: 24px 20px 16px;
-    border-right: none;
+    display: contents;
+  }
+
+  /* « LEON » and « Administration » on one line */
+  .brand {
+    order: 1;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 0;
+    padding: 20px 20px 8px;
+  }
+
+  .brandSub {
+    margin-top: 0;
+  }
+
+  .nav {
+    order: 2;
+    min-width: 0;
+    padding-bottom: 8px;
     border-bottom: var(--admin-hairline) solid var(--admin-rule);
   }
 
-  .brand {
-    margin-bottom: 16px;
-  }
-
+  /*
+   * One line that scrolls sideways, without a visible scrollbar. The block
+   * padding leaves room for the focus outline; the right padding is as wide
+   * as the fade, so the last entry clears it once scrolled to the end.
+   */
   .navList {
+    --admin-nav-fade: 32px;
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 4px;
+    padding: 4px var(--admin-nav-fade) 4px 20px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 20px var(--admin-nav-fade);
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--admin-nav-fade)), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--admin-nav-fade)), transparent);
   }
 
+  .navList::-webkit-scrollbar {
+    display: none;
+  }
+
+  .navList > li {
+    flex: none;
+  }
+
+  .uploads {
+    padding: 0 20px;
+  }
+
+  .content {
+    order: 3;
+    padding: 24px 20px 32px;
+  }
+
+  /* After the content; the links keep their own 12px, so their text lines up at 20px */
   .footer {
+    order: 4;
     margin-top: 0;
-    padding-top: 8px;
+    padding: 8px 8px 24px;
+    border-top: var(--admin-hairline) solid var(--admin-rule);
   }
 
   .footerList {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
-  }
-
-  .content {
-    padding: 32px 20px;
   }
 
   .tabList {

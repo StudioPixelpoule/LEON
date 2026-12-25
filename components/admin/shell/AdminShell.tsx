@@ -6,9 +6,12 @@
  * Navigation is plain links: the chosen entry and sub-tab live in the address.
  * Under the entries, the indicator of the uploads in progress (TÉLÉVERSEMENT-2),
  * shown only while there are some.
+ * Under 800px the column becomes a compact bar (MENU-MOBILE): the brand on one
+ * line, the entries on one line that scrolls sideways, and the way back, the
+ * sign-out and the version after the content. Same markup, reordered in CSS.
  */
 
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useAuth } from '@/contexts/AuthContext'
 import {
@@ -38,6 +41,23 @@ export function AdminShell({ location, queueSize = null, build = null, children 
   const { signOut } = useAuth()
   const { section, tab: activeTab } = location
   const since = build ? onlineSince(build.startedAt) : null
+  const navListRef = useRef<HTMLUListElement>(null)
+
+  // Under 800px the entries scroll sideways: bring the active one into view,
+  // clear of the fade on the right edge. Only the list moves, never the page;
+  // on a wide screen the list does not scroll and nothing happens.
+  useEffect(() => {
+    const list = navListRef.current
+    const current = list?.querySelector('[aria-current="page"]')
+    if (!list || !current) return
+    const style = getComputedStyle(list)
+    const listBox = list.getBoundingClientRect()
+    const box = current.getBoundingClientRect()
+    const start = listBox.left + (parseFloat(style.paddingLeft) || 0)
+    const end = listBox.right - (parseFloat(style.paddingRight) || 0)
+    if (box.right > end) list.scrollLeft += box.right - end
+    else if (box.left < start) list.scrollLeft -= start - box.left
+  }, [section])
 
   // Same sign-out as the site header: AuthContext handles the session refresh
   // and the arrival on the login page, without a return address
@@ -56,7 +76,7 @@ export function AdminShell({ location, queueSize = null, build = null, children 
         </div>
 
         <nav aria-label="Administration" className={styles.nav}>
-          <ul className={styles.navList}>
+          <ul ref={navListRef} className={styles.navList}>
             {ADMIN_SECTIONS.map((entry) => {
               const active = entry === section
               const count = entry.slug === TRANSCODE_SECTION_SLUG && queueSize && queueSize > 0 ? queueSize : null
@@ -82,7 +102,9 @@ export function AdminShell({ location, queueSize = null, build = null, children 
               )
             })}
           </ul>
-          <UploadIndicator />
+          <div className={styles.uploads}>
+            <UploadIndicator />
+          </div>
         </nav>
 
         <div className={styles.footer}>

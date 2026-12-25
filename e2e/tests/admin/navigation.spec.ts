@@ -185,43 +185,81 @@ test.describe('Navigation admin', () => {
     await expect(page).not.toHaveURL(/\/login/)
   })
 
-  test.describe('a 390 px de large', () => {
-    test.use({ viewport: { width: 390, height: 844 } })
+  // Under 800 px the column becomes a compact bar (MENU-MOBILE)
+  test.describe('a 375 px de large', () => {
+    const WIDTH = 375
+    const HEIGHT = 667
+    test.use({ viewport: { width: WIDTH, height: HEIGHT } })
 
-    test('le menu passe au-dessus du contenu et ne deborde pas', async ({ page }) => {
-      await openAdmin(page, '/admin?vue=personnes')
-      await expect(menuEntry(page, 'Personnes')).toBeVisible()
+    test('le menu tient sur une ligne, le contenu commence dans le premier ecran', async ({ page }) => {
+      await openAdmin(page)
+      await expect(menuEntry(page, 'Tableau de bord')).toBeVisible()
 
-      const menuBox = await menu(page).boundingBox()
-      const mainBox = await page.getByRole('main').boundingBox()
-      expect(menuBox).not.toBeNull()
-      expect(mainBox).not.toBeNull()
-      // The menu sits above the content
-      expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(mainBox!.y)
-
-      // Every entry fits within the screen width (no entry has sub-tabs since ADMIN-5)
+      // The five entries sit on one line, each at least 44 px high
       const links = await menu(page).getByRole('link').all()
       expect(links).toHaveLength(5)
-
-      // The way back to the site and the sign-out stay reachable (not clicked)
-      const column = page.getByRole('complementary')
-      links.push(
-        column.getByRole('link', { name: 'Retour à LEON', exact: true }),
-        column.getByRole('button', { name: 'Se déconnecter', exact: true }),
-      )
-      for (const action of links.slice(-2)) await expect(action).toBeVisible()
+      const boxes = []
       for (const link of links) {
         const box = await link.boundingBox()
         expect(box).not.toBeNull()
-        expect(box!.x).toBeGreaterThanOrEqual(0)
-        expect(box!.x + box!.width).toBeLessThanOrEqual(390)
+        boxes.push(box!)
+      }
+      for (const box of boxes) {
+        expect(box.y).toBe(boxes[0].y)
+        expect(box.height).toBeGreaterThanOrEqual(44)
+      }
+      // In reading order, left to right, without overlap
+      for (let i = 1; i < boxes.length; i++) {
+        expect(boxes[i].x).toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width)
       }
 
-      // The shell itself adds no horizontal overflow (no entry shows a page header since ADMIN-5)
-      for (const part of [column, page.getByRole('main')]) {
-        const overflow = await part.evaluate((element) => element.scrollWidth - element.clientWidth)
-        expect(overflow).toBeLessThanOrEqual(0)
+      // The active entry is fully on screen, with its signal square
+      const dashboard = menuEntry(page, 'Tableau de bord')
+      await expect(dashboard).toHaveAttribute('aria-current', 'page')
+      await expect(dashboard).toBeInViewport({ ratio: 1 })
+
+      // The dashboard starts in the first screen, well above its middle
+      const main = page.getByRole('main')
+      const mainBox = await main.boundingBox()
+      expect(mainBox).not.toBeNull()
+      expect(boxes[0].y + boxes[0].height).toBeLessThanOrEqual(mainBox!.y)
+      expect(mainBox!.y).toBeLessThan(HEIGHT / 2)
+      await expect(main.getByRole('heading', { name: 'Tableau de bord', exact: true }).last()).toBeAttached({ timeout: 15_000 })
+
+      // The way back to the site and the sign-out come after the content (not clicked)
+      const back = page.getByRole('link', { name: 'Retour à LEON', exact: true })
+      const signOut = page.getByRole('button', { name: 'Se déconnecter', exact: true })
+      await expect(back).toHaveCount(1)
+      await expect(signOut).toHaveCount(1)
+      for (const action of [back, signOut]) {
+        await action.scrollIntoViewIfNeeded()
+        await expect(action).toBeVisible()
       }
+      // Measured in the page, whatever the scroll position
+      const pageTop = (locator: typeof main) => locator.evaluate((element) => element.getBoundingClientRect().top + window.scrollY)
+      const mainBottom = await main.evaluate((element) => element.getBoundingClientRect().bottom + window.scrollY)
+      expect(await pageTop(back)).toBeGreaterThanOrEqual(mainBottom)
+      expect(await pageTop(signOut)).toBeGreaterThanOrEqual(mainBottom)
+
+      // The line scrolls by itself; the page gets no horizontal overflow
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      expect(overflow).toBeLessThanOrEqual(0)
+    })
+
+    test('la rubrique active est visible au chargement, meme au bout de la ligne', async ({ page }) => {
+      await openAdmin(page, '/admin?vue=courriel')
+
+      const courriel = menuEntry(page, 'Courriel')
+      await expect(courriel).toHaveAttribute('aria-current', 'page')
+      // Brought into view by the shell: the last entry does not fit at 375 px otherwise
+      await expect(courriel).toBeInViewport({ ratio: 1 })
+      const box = await courriel.boundingBox()
+      expect(box).not.toBeNull()
+      expect(box!.x).toBeGreaterThanOrEqual(0)
+      expect(box!.x + box!.width).toBeLessThanOrEqual(WIDTH)
+
+      // The first entry went out on the left: the line did scroll
+      await expect(menuEntry(page, 'Tableau de bord')).not.toBeInViewport({ ratio: 1 })
     })
   })
 })
