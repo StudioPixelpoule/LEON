@@ -172,4 +172,46 @@ describe('admin shell', () => {
     const signOutButton = screen.getByRole('button', { name: 'Se déconnecter' })
     expect(signOutButton.compareDocumentPosition(version) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
+
+  // MENU-MOBILE: under 800px the entries are one line that scrolls sideways
+  describe('active entry on a scrolling line', () => {
+    const [, , , , courriel] = ADMIN_SECTIONS
+    const rect = (left: number, right: number) => ({ left, right, top: 0, bottom: 44, width: right - left, height: 44, x: left, y: 0, toJSON: () => ({}) })
+
+    function layout(positions: { list: [number, number]; current: [number, number] }) {
+      return vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (this.tagName === 'UL') return rect(...positions.list)
+        if (this.getAttribute('aria-current') === 'page') return rect(...positions.current)
+        return rect(0, 0)
+      })
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('brings an active entry hidden on the right into view', () => {
+      layout({ list: [0, 375], current: [480, 575] })
+      render(<AdminShell location={{ section: courriel, tab: null }}><p /></AdminShell>)
+
+      const list = within(screen.getByRole('navigation', { name: 'Administration' })).getByRole('list')
+      expect(list.scrollLeft).toBe(200)
+    })
+
+    it('brings an active entry hidden on the left back into view', () => {
+      layout({ list: [0, 375], current: [-120, -10] })
+      render(<AdminShell location={DASHBOARD_LOCATION}><p /></AdminShell>)
+
+      const list = within(screen.getByRole('navigation', { name: 'Administration' })).getByRole('list')
+      expect(list.scrollLeft).toBe(-120)
+    })
+
+    it('leaves the line alone when the active entry already shows (wide screens)', () => {
+      layout({ list: [24, 236], current: [24, 236] })
+      render(<AdminShell location={{ section: transcodage, tab: null }}><p /></AdminShell>)
+
+      const list = within(screen.getByRole('navigation', { name: 'Administration' })).getByRole('list')
+      expect(list.scrollLeft).toBe(0)
+    })
+  })
 })
