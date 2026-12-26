@@ -228,7 +228,8 @@ export default function SimpleVideoPlayer({
   const { showControls, setShowControls, handleMouseMove } = useControlsVisibility({
     videoRef: videoRef as React.RefObject<HTMLVideoElement>,
     isPlaying,
-    showSettingsMenu
+    showSettingsMenu,
+    isDragging
   })
 
   // Fullscreen (extrait Phase 5)
@@ -415,7 +416,7 @@ export default function SimpleVideoPlayer({
       ref={containerRef}
       className={`${styles.container} ${!showControls ? styles.hideCursor : ''}`} 
       onMouseMove={handleMouseMove}
-      onMouseLeave={() => !showSettingsMenu && setShowControls(false)}
+      onMouseLeave={() => !showSettingsMenu && !isDragging && setShowControls(false)}
     >
       {/* Barre de titre : « Titre », ou « Série · S1 É3 · Titre » */}
       <div className={`${styles.titleBar} ${showControls ? styles.visible : ''}`}>
@@ -468,7 +469,6 @@ export default function SimpleVideoPlayer({
         buffered={buffered}
         isPreTranscoded={isPreTranscoded}
         maxSeekableTime={maxSeekableTime}
-        isDragging={isDragging}
         src={src}
         videoRef={videoRef}
         realDurationRef={realDurationRef}

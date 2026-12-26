@@ -17,7 +17,7 @@
 /** Icons of the bar: the header's stroke, a size that reads over a video */
 const ICON = { size: 22, strokeWidth: 1.5, 'aria-hidden': true } as const
 
-import React, { useEffect, useRef, type MutableRefObject } from 'react'
+import React, { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import {
   FastForward, ListVideo, Maximize, Minimize, Pause, Play, Rewind,
   SkipForward, Subtitles, Volume2, VolumeX,
@@ -37,7 +37,6 @@ interface PlayerControlsProps {
   buffered: number
   isPreTranscoded: boolean
   maxSeekableTime: number
-  isDragging: boolean
   src: string
   videoRef: React.RefObject<HTMLVideoElement | null>
   realDurationRef: MutableRefObject<number>
@@ -85,7 +84,7 @@ interface PlayerControlsProps {
 
 export default function PlayerControls({
   showControls, currentTime, duration, buffered,
-  isPreTranscoded, maxSeekableTime, isDragging, src,
+  isPreTranscoded, maxSeekableTime, src,
   videoRef, realDurationRef, setIsDragging, setSeekWarning,
   isPlaying, onPlayPause, onSkip,
   volume, isMuted, onVolumeToggle, onVolumeChange,
@@ -112,118 +111,147 @@ export default function PlayerControls({
     settingsWasOpenRef.current = showSettingsMenu
   }, [showSettingsMenu])
 
+  /*
+   * Scrubbing (BARRE-TACTILE): one code path for mouse, finger and pen, on
+   * pointer events with pointer capture. While the pointer is down the bar and
+   * the times follow it; the video seeks once, on release, so HLS loads one
+   * position instead of one per move. `active: false` keeps the released
+   * position on screen until the video reports its new time.
+   */
+  const [scrub, setScrub] = useState<{ time: number; active: boolean } | null>(null)
+  const scrubRef = useRef<{ pointerId: number; time: number; limited: boolean } | null>(null)
+  const warningTimeoutRef = useRef<ReturnType<typeof setTimeout>>()
+
+  useEffect(() => {
+    setScrub(current => (current && !current.active ? null : current))
+  }, [currentTime])
+
+  useEffect(() => () => {
+    if (warningTimeoutRef.current) clearTimeout(warningTimeoutRef.current)
+  }, [])
+
+  const shownTime = scrub ? scrub.time : currentTime
+  const isScrubbing = scrub?.active === true
+
   // Calcul du pourcentage de progression
   const progressPercent = (() => {
     if (!duration || duration === 0) return 0
-    if (currentTime > duration) return 100
-    const percent = (currentTime / duration) * 100
+    if (shownTime > duration) return 100
+    const percent = (shownTime / duration) * 100
     return Math.min(100, Math.max(0, percent))
   })()
 
-  // Clic sur la barre de progression
-  const handleProgressClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!videoRef.current || !progressRef.current || isDragging) return
-    
-    const rect = progressRef.current.getBoundingClientRect()
-    const percent = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
-    const actualDuration = realDurationRef.current || duration || videoRef.current.duration
+  /**
+   * Position under the pointer, held back to what is already converted while a
+   * conversion is running (never for a pre-transcoded file).
+   */
+  const resolveSeek = (clientX: number): { time: number; limited: boolean } | null => {
+    const video = videoRef.current
+    const bar = progressRef.current
+    if (!video || !bar) return null
+
+    const rect = bar.getBoundingClientRect()
+    if (rect.width <= 0) return null
+    const actualDuration = realDurationRef.current || duration || video.duration
+    if (!isFinite(actualDuration) || actualDuration <= 0) return null
+
+    const percent = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
     const targetTime = percent * actualDuration
-    
-    if (isPreTranscoded) {
-      setSeekWarning(null)
-      if (isFinite(actualDuration) && actualDuration > 0) {
-        videoRef.current.currentTime = targetTime
-      }
-      return
-    }
-    
+    if (isPreTranscoded) return { time: targetTime, limited: false }
+
     const isHLS = src.includes('/api/hls')
     if (isHLS && targetTime > maxSeekableTime && maxSeekableTime < actualDuration * 0.95) {
-      const availableMinutes = Math.floor(maxSeekableTime / 60)
-      const availableSeconds = Math.floor(maxSeekableTime % 60)
-      
-      setSeekWarning(`Transcodage en cours... Disponible jusqu'à ${availableMinutes}:${availableSeconds.toString().padStart(2, '0')}`)
-      setTimeout(() => setSeekWarning(null), 3000)
-      
-      if (isFinite(maxSeekableTime) && maxSeekableTime > 0) {
-        videoRef.current.currentTime = Math.min(targetTime, maxSeekableTime - 5)
-      }
-      return
+      if (!isFinite(maxSeekableTime) || maxSeekableTime <= 0) return null
+      return { time: Math.max(0, Math.min(targetTime, maxSeekableTime - 5)), limited: true }
     }
-    
-    setSeekWarning(null)
-    if (isFinite(actualDuration) && actualDuration > 0) {
-      videoRef.current.currentTime = targetTime
+    return { time: targetTime, limited: false }
+  }
+
+  const endScrub = (e: React.PointerEvent<HTMLDivElement>) => {
+    scrubRef.current = null
+    setIsDragging(false)
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId)
     }
   }
 
-  // Drag sur la barre de progression
-  const handleProgressDrag = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!videoRef.current || !progressRef.current) return
-    
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // One pointer at a time; mouse: main button only
+    if (scrubRef.current) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    const target = resolveSeek(e.clientX)
+    if (!target) return
+
+    // Every later event of this pointer comes to the bar, wherever it goes
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    scrubRef.current = { pointerId: e.pointerId, ...target }
+    setScrub({ time: target.time, active: true })
     setIsDragging(true)
-    const rect = progressRef.current.getBoundingClientRect()
-    const isHLS = src.includes('/api/hls')
-    
-    const updatePosition = (clientX: number) => {
-      if (!videoRef.current || !progressRef.current) return
-      const currentRect = progressRef.current.getBoundingClientRect()
-      const percent = Math.max(0, Math.min(1, (clientX - currentRect.left) / currentRect.width))
-      const actualDuration = realDurationRef.current || duration || videoRef.current.duration
-      
-      if (isFinite(actualDuration) && actualDuration > 0) {
-        const targetTime = percent * actualDuration
-        
-        if (isPreTranscoded) {
-          videoRef.current.currentTime = targetTime
-          return
-        }
-        
-        if (isHLS && targetTime > maxSeekableTime && maxSeekableTime < actualDuration * 0.95) {
-          const safeTime = Math.max(0, maxSeekableTime - 2)
-          videoRef.current.currentTime = safeTime
-        } else {
-          videoRef.current.currentTime = targetTime
-        }
-      }
-    }
-    
-    updatePosition(e.clientX)
-    
-    const handleMouseMove = (e: MouseEvent) => {
-      if (isDragging) updatePosition(e.clientX)
-    }
-    
-    const handleMouseUp = () => {
-      setIsDragging(false)
+  }
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const current = scrubRef.current
+    if (!current || current.pointerId !== e.pointerId) return
+    const target = resolveSeek(e.clientX)
+    if (!target) return
+    current.time = target.time
+    current.limited = target.limited
+    setScrub({ time: target.time, active: true })
+  }
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const current = scrubRef.current
+    if (!current || current.pointerId !== e.pointerId) return
+    const target = resolveSeek(e.clientX) ?? current
+    endScrub(e)
+
+    if (warningTimeoutRef.current) clearTimeout(warningTimeoutRef.current)
+    if (target.limited) {
+      const availableMinutes = Math.floor(maxSeekableTime / 60)
+      const availableSeconds = Math.floor(maxSeekableTime % 60)
+      setSeekWarning(`Transcodage en cours... Disponible jusqu'à ${availableMinutes}:${availableSeconds.toString().padStart(2, '0')}`)
+      warningTimeoutRef.current = setTimeout(() => setSeekWarning(null), 3000)
+    } else {
       setSeekWarning(null)
-      document.removeEventListener('mousemove', handleMouseMove)
-      document.removeEventListener('mouseup', handleMouseUp)
     }
-    
-    document.addEventListener('mousemove', handleMouseMove)
-    document.addEventListener('mouseup', handleMouseUp)
+
+    // The only seek of the gesture
+    if (videoRef.current) videoRef.current.currentTime = target.time
+    setScrub({ time: target.time, active: false })
+  }
+
+  // Incoming call, system gesture, capture lost: the video stays where it was
+  const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    const current = scrubRef.current
+    if (!current || current.pointerId !== e.pointerId) return
+    endScrub(e)
+    setScrub(null)
   }
 
   return (
     <div className={`${styles.controls} ${showControls ? styles.visible : ''}`}>
       {/* Timeline */}
       <div className={styles.timeline}>
-        <span className={styles.currentTime}>{formatTime(currentTime)}</span>
+        <span className={styles.currentTime}>{formatTime(shownTime)}</span>
         {/* The arrow keys already move the video by 10 s (useKeyboardShortcuts):
-            the bar is a slider that the keyboard and the remote can select */}
+            the bar is a slider that the keyboard and the remote can select.
+            No onClick: a press and release without moving is the same gesture
+            as a drag, so a click never seeks a second time. */}
         <div
           ref={progressRef}
-          className={`${styles.progressBar} ${isDragging ? styles.dragging : ''}`}
-          onClick={handleProgressClick}
-          onMouseDown={handleProgressDrag}
+          className={`${styles.progressBar} ${isScrubbing ? styles.dragging : ''}`}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerCancel}
+          onLostPointerCapture={handlePointerCancel}
           role="slider"
           tabIndex={0}
           aria-label="Position de lecture"
           aria-valuemin={0}
           aria-valuemax={Math.max(0, Math.round(duration))}
-          aria-valuenow={Math.round(Math.min(currentTime, duration || currentTime))}
-          aria-valuetext={`${formatTime(currentTime)} sur ${formatTime(duration)}`}
+          aria-valuenow={Math.round(Math.min(shownTime, duration || shownTime))}
+          aria-valuetext={`${formatTime(shownTime)} sur ${formatTime(duration)}`}
         >
           <div className={styles.progressBuffered} style={{ width: `${buffered}%` }} />
           <div className={styles.progressFilled} style={{ width: `${progressPercent}%` }} />
@@ -232,7 +260,7 @@ export default function PlayerControls({
             style={{ left: `${Math.min(Math.max(0, progressPercent), 100)}%` }}
           />
         </div>
-        <span className={styles.duration}>{formatRemaining(currentTime, duration)}</span>
+        <span className={styles.duration}>{formatRemaining(shownTime, duration)}</span>
       </div>
 
       {/* Contrôles du bas */}

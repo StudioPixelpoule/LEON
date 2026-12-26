@@ -1060,6 +1060,23 @@
   }
 }
 
+/*
+ * Touch screens: a 44px band takes the finger around the 24px bar (12px above,
+ * 8px below, which is the gap to the buttons). Nothing is drawn: the line and
+ * the layout stay as they are. It belongs to the bar, so it has its
+ * touch-action: the page does not scroll under a drag.
+ */
+@media (hover: none), (pointer: coarse) {
+  .progressBar::after {
+    content: '';
+    position: absolute;
+    top: -12px;
+    right: 0;
+    bottom: -8px;
+    left: 0;
+  }
+}
+
 /* Portrait phones: picture in the middle, title and controls above and below */
 @media (max-width: 768px) and (orientation: portrait) {
   .container {
