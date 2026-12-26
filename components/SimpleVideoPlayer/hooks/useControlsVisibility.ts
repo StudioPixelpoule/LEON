@@ -5,6 +5,7 @@
  * - Affiche les contrôles au mouvement de souris
  * - Les masque automatiquement après 3 secondes si la vidéo joue
  * - Bloque le masquage si le menu settings est ouvert
+ * - Keeps them shown while the progress bar is being dragged
  */
 
 import { useState, useRef, useEffect, useCallback, RefObject } from 'react'
@@ -15,6 +16,8 @@ interface UseControlsVisibilityOptions {
   videoRef: RefObject<HTMLVideoElement>
   isPlaying: boolean
   showSettingsMenu: boolean
+  /** The progress bar is being dragged: the controls stay */
+  isDragging?: boolean
 }
 
 interface UseControlsVisibilityReturn {
@@ -29,13 +32,24 @@ interface UseControlsVisibilityReturn {
 export function useControlsVisibility({
   videoRef,
   isPlaying,
-  showSettingsMenu
+  showSettingsMenu,
+  isDragging = false
 }: UseControlsVisibilityOptions): UseControlsVisibilityReturn {
   const [showControls, setShowControls] = useState(true)
   const hideControlsTimeout = useRef<NodeJS.Timeout>()
 
   // Masquer automatiquement les contrôles quand la vidéo joue
   useEffect(() => {
+    // A finger on the bar sends no mouse move: without this the controls
+    // would go away under it. The timer starts again when the drag ends.
+    if (isDragging) {
+      if (hideControlsTimeout.current) {
+        clearTimeout(hideControlsTimeout.current)
+      }
+      setShowControls(true)
+      return
+    }
+
     if (isPlaying && !showSettingsMenu) {
       if (hideControlsTimeout.current) {
         clearTimeout(hideControlsTimeout.current)
@@ -50,7 +64,7 @@ export function useControlsVisibility({
         clearTimeout(hideControlsTimeout.current)
       }
     }
-  }, [isPlaying, showSettingsMenu])
+  }, [isPlaying, showSettingsMenu, isDragging])
 
   // Afficher les contrôles au mouvement de souris, relancer le timer
   const handleMouseMove = useCallback(() => {
@@ -64,12 +78,12 @@ export function useControlsVisibility({
     const videoElement = videoRef.current
     const actuallyPlaying = videoElement && !videoElement.paused && !videoElement.ended
 
-    if ((actuallyPlaying || isPlaying) && !showSettingsMenu) {
+    if ((actuallyPlaying || isPlaying) && !showSettingsMenu && !isDragging) {
       hideControlsTimeout.current = setTimeout(() => {
         setShowControls(false)
       }, HIDE_DELAY_MS)
     }
-  }, [isPlaying, showSettingsMenu, videoRef])
+  }, [isPlaying, showSettingsMenu, isDragging, videoRef])
 
   return {
     showControls,
